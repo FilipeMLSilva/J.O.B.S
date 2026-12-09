@@ -1,0 +1,21 @@
+[package]
+name = "jobs-docs"
+version.workspace = true
+edition.workspace = true
+
+build = "build.rs"
+
+[lib]
+name = "jobs_docs"
+path = "src/lib.rs"
+
+# Deliberately small: no `reqwest`/network crate (this index is local and
+# offline by construction — see lib.rs's module doc), and no hashing crate
+# either — hash.rs hand-rolls a non-cryptographic content hash since content
+# change detection has no cryptographic requirement, the same reasoning
+# jobs-lint uses for choosing a pure-Rust zip backend over a C toolchain.
+[dependencies]
+jobs-expose = { path = "../jobs-expose" }
+jobs-guard = { path = "../jobs-guard" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

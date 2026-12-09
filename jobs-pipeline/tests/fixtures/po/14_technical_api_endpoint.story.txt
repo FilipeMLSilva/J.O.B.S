@@ -1,0 +1,7 @@
+As a developer
+I want to expose a new rest api endpoint for order status
+So that our mobile app can poll it
+
+Given an order exists
+When the mobile app calls the endpoint
+Then it returns the current status

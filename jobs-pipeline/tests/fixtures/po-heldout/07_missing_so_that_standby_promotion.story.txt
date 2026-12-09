@@ -1,0 +1,11 @@
+# Standby Waitlist Auto-Promotion
+
+## As a
+commuter passenger
+
+## I want
+to be automatically moved from the waitlist to a confirmed seat if someone cancels
+
+## Acceptance Criteria
+- Given I am #2 on the waitlist for the 18:00 crossing, when the passenger in seat 9C cancels, then I am promoted to seat 9C and notified by push notification.
+- Given I am promoted from the waitlist, when I open the app, then my ticket status changes from "Waitlisted" to "Confirmed".

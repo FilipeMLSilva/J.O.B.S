@@ -1,0 +1,3 @@
+As a harbour manager
+I want to export berth reports as pdf, csv, etc.
+So that I can share them with the council

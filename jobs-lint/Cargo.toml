@@ -1,0 +1,23 @@
+[package]
+name = "jobs-lint"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "jobs_lint"
+path = "src/lib.rs"
+
+[[bin]]
+name = "jobs-lint"
+path = "src/main.rs"
+
+[dependencies]
+# Full-token-shape secret rules used by package_scan.rs; see this crate's
+# lib.rs doc for why jobs-core, unlike jobs-lint, never depends on this
+# crate's package_scan side of things (only jobs-guard's secrets side, and
+# only from B1 on).
+jobs-guard = { path = "../jobs-guard" }
+# Only used to look inside a packaged .vsix for the lab-path / secret scan.
+# Pure-Rust deflate backend (no zlib/C toolchain) so it doesn't complicate
+# the darwin-arm64 cross-compile in scripts/package.mjs.
+zip = { version = "2", default-features = false, features = ["deflate"] }

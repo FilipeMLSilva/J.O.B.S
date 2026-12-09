@@ -1,0 +1,18 @@
+{
+  "about": "Fix it live, propagate downstream: the improvement patch package. After editing the exposed source (a line carrying an invented token, e-mail address, host, ticket key and home path) and dropping a verify result into results/, 'Diff my source edits' makes a package for the maintainers and the lab: improvement.patch, BASE.json (base version and the SHA-256 of the base source), WHAT-AND-WHY.md, RESULTS.md and SANITISATION.md. The breakage reports' sanitiser has run over the note, the result and the added diff lines, so none of the raw values is anywhere in the package; and the patch applies cleanly (git apply) to the pristine source it was made from.",
+  "assertions": [
+    { "name": "a package was made under improvement-patches", "type": "output", "stream": "stdout", "matches": "pkg\\.made=true[\\s\\S]*pkg\\.dir=under-improvement-patches" },
+    { "name": "it holds the diff, the base, the note, the results and the sanitisation pass", "type": "output", "stream": "stdout", "matches": "pkg\\.files=BASE\\.json,README\\.md,RESULTS\\.md,SANITISATION\\.md,WHAT-AND-WHY\\.md,improvement\\.patch" },
+    { "name": "its title says it goes to the maintainers and the lab", "type": "output", "stream": "stdout", "matches": "pkg\\.titleSaysMlopsAndLab=true" },
+    { "name": "none of the raw token, e-mail, host, ticket key or home path is anywhere in the package", "type": "output", "stream": "stdout", "matches": "pkg\\.rawValuesLeaked=none" },
+    { "name": "the sanitiser left placeholders in the diff and in the note", "type": "output", "stream": "stdout", "matches": "pkg\\.placeholdersPresent=true" },
+    { "name": "the base version and a 64-hex SHA-256 of the base source are recorded", "type": "output", "stream": "stdout", "matches": "pkg\\.base=\\d+\\.\\d+\\.\\d+ sha256=true" },
+    { "name": "the patch hash in BASE.json is the file's, and the raw diff hash is kept apart", "type": "output", "stream": "stdout", "matches": "pkg\\.patchShaMatchesFile=true[\\s\\S]*pkg\\.keepsRawDiffHash=true" },
+    { "name": "the local verify result was included", "type": "output", "stream": "stdout", "matches": "pkg\\.resultIncluded=true" },
+    { "name": "SANITISATION.md names the file whose added lines were redacted", "type": "output", "stream": "stdout", "matches": "pkg\\.sanitisationNamesTheFile=true" },
+    { "name": "the patch applies cleanly to the source it was made from (git apply --check)", "type": "output", "stream": "stdout", "matches": "apply\\.check=ok" },
+    { "name": "applied, the base carries the edit and not the raw token", "type": "output", "stream": "stdout", "matches": "apply\\.result=ok" },
+    { "name": "with no note a template is pre-filled", "type": "output", "stream": "stdout", "matches": "template\\.prefilled=true" },
+    { "name": "the run ended by itself with exit 0", "type": "exit", "equals": 0 }
+  ]
+}

@@ -1,0 +1,7 @@
+As a volunteer
+I want the shift schedule to keep a local copy so it loads offline
+So that I can check my shifts even without a signal at the garden
+
+Given I have opened the schedule at least once with a connection
+When I open the app without a connection
+Then the last loaded schedule is shown from the local copy

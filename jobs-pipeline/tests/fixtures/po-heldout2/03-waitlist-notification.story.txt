@@ -1,0 +1,10 @@
+## User Story: Waitlist Notification
+
+As a waitlisted applicant
+I want to be notified when a plot becomes available
+So that I can decide whether to accept it before it is offered to the next person
+
+Given I am on the waitlist for a plot size
+When a matching plot is cancelled
+Then I receive a notification with a 48 hour window to accept
+And if I do not respond the offer goes to the next person on the list

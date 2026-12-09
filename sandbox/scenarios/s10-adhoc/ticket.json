@@ -1,0 +1,7 @@
+{
+  "key": "ABC-110",
+  "summary": "Fix a typo in the comment",
+  "description": "As a maintainer I want the typo fixed.\n\nAcceptance criteria:\nACC-1: The comment says \"catalogue\".",
+  "status": "To Do",
+  "labels": []
+}

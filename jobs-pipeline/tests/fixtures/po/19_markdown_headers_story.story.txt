@@ -1,0 +1,9 @@
+## User Story
+As a shopper
+I want to save items for later
+So that I can buy them another time
+
+## Acceptance Criteria
+- Given an item is in my cart
+- When I choose save for later
+- Then the item moves to my saved list

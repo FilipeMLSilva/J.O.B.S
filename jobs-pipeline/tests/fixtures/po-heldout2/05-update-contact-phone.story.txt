@@ -1,0 +1,6 @@
+I want to update my contact phone number on my membership profile
+So that the coordinator can reach me about my plot
+
+Given I am on my profile page
+When I edit the phone field and save
+Then the new number is stored and shown on the profile

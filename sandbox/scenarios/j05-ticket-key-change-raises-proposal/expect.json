@@ -1,0 +1,41 @@
+{
+  "about": "Stage J item 8: topic-shift detection. Deterministic signals first: a ticket-key change raises a proposal at once, with the reason, and the light model is NOT asked; a pasted link is not a topic; a weak signal (\"by the way\") asks the light model once, and its yes raises a proposal, its no raises none. Nothing is compacted by proposing.",
+  "assertions": [
+    {
+      "name": "the first turn and a follow-up on the same ticket propose nothing",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "t1\\.proposal=none\\n\\[master-run\\] t2\\.proposal=none\\n"
+    },
+    {
+      "name": "a pasted link is not a topic shift",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "link\\.proposal=none\\n\\[master-run\\] light\\.callsSoFar=0\\n"
+    },
+    {
+      "name": "a weak signal asks the light model once; its yes raises a proposal with the reason",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "weak\\.proposal=topic-shift\\n\\[master-run\\] weak\\.reason=true\\n\\[master-run\\] light\\.callsAfterWeak=1\\n"
+    },
+    {
+      "name": "a weak signal the light model says no to raises none",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "weakNo\\.proposal=none\\n\\[master-run\\] light\\.callsAfterWeakNo=2\\n"
+    },
+    {
+      "name": "a ticket-key change raises a proposal naming the change, as the question New topic? with Open a new chat and Stay here",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "t3\\.proposal=topic-shift\\n\\[master-run\\] t3\\.reason=true\\n\\[master-run\\] t3\\.buttons=\\[\\\"Open a new chat\\\",\\\"Stay here\\\"\\]\\n"
+    },
+    {
+      "name": "only the accepted one was compacted, and the strong signal did not ask the light model",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "t3\\.compactionsSoFar=1\\n\\[master-run\\] light\\.callsAfterStrong=2\\n"
+    }
+  ]
+}

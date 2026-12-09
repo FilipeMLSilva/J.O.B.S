@@ -1,0 +1,6 @@
+{
+  "id": "JOBS-204",
+  "title": "Add a login rate limiter",
+  "description": "Add a limiter in `src/auth/rate_limit.rs` and cover it with `tests/rate_limit_test.rs`. No API surface changes beyond that.",
+  "repo": "jobs-sandbox/rate-limit-repo"
+}

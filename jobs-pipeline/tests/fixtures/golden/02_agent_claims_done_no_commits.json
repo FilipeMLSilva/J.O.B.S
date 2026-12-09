@@ -1,0 +1,19 @@
+{
+  "name": "agent claims a PR but git shows no commits",
+  "kind": "dev",
+  "ticket": {
+    "id": "GOLD-102",
+    "title": "Add a config loader",
+    "description": "Add the loader in `src/config/load.rs`.",
+    "repo": "golden/sandbox-repo"
+  },
+  "agent": { "behavior": "pr", "branch": "jobs/102-config", "pr_url": "https://example.invalid/golden/sandbox-repo/pull/102" },
+  "git": { "branch_exists": true, "commits": [], "diff_files": [], "diff_content": "" },
+  "expect": {
+    "outcome": "failed",
+    "stage": "verify",
+    "reason_contains": "no commits",
+    "assigned": 1,
+    "steps": ["agent claims a PR", "the branch has no commits"]
+  }
+}

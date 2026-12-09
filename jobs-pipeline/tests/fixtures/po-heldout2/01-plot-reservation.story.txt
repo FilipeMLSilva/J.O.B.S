@@ -1,0 +1,7 @@
+As a gardener
+I want to reserve an available plot for the season
+So that I have a dedicated space to grow vegetables
+
+Given I am logged in and viewing the plot map
+When I select an open plot and confirm the reservation
+Then the plot is marked as reserved under my account and I receive a confirmation email

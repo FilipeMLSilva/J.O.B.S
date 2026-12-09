@@ -1,0 +1,7 @@
+{
+  "key": "ABC-103",
+  "branch": "jobs/abc-103-rename-the-id-parameter",
+  "config": {
+    "jobs.git.branchPattern": "jobs/{ticket}-{slug}"
+  }
+}

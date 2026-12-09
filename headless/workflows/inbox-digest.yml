@@ -1,0 +1,68 @@
+# J.O.B.S inbox digest (E5), weekdays. Lists what is waiting for you (assigned tickets, PRs to review) in the job
+# summary. Read-only: no model call, nothing is posted anywhere. Weekdays at 07:07 UTC (GitHub schedules are UTC
+# and can start late); edit the cron for your time zone.
+# Needs: secret JOBS_ATLASSIAN_TOKEN, variable JOBS_JIRA_URL. Install: headless/workflows/README.md.
+name: "J.O.B.S inbox digest"
+on:
+  schedule:
+    - cron: "7 7 * * 1-5"
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: "jobs-inbox-digest"
+  cancel-in-progress: false
+jobs:
+  inbox-digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        name: "Check out"
+      - name: "Install J.O.B.S (vendored .jobs/ or the release asset)"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          JOBS_RELEASE_REPO: "${{ vars.JOBS_RELEASE_REPO || github.repository }}"
+        run: |
+          set -euo pipefail
+          # A committed .jobs/ folder first. Otherwise the release asset, fetched with the job token from GitHub
+          # and nowhere else, and checked against its published sha256.
+          if [ ! -f .jobs/jobs-headless ]; then
+            dl="$RUNNER_TEMP/jobs-dl"
+            mkdir -p "$dl"
+            gh release download --repo "$JOBS_RELEASE_REPO" --pattern 'jobs-headless-linux-x64.tgz*' --dir "$dl"
+            (cd "$dl" && sha256sum -c jobs-headless-linux-x64.tgz.sha256)
+            mkdir -p .jobs
+            (cd "$dl" && tar -xzf jobs-headless-linux-x64.tgz -C "$GITHUB_WORKSPACE/.jobs")
+          fi
+          chmod +x .jobs/jobs-headless .jobs/jobs-core
+          echo "$GITHUB_WORKSPACE/.jobs" >> "$GITHUB_PATH"
+      - uses: astral-sh/setup-uv@v6
+        name: "Install uv (runs the Atlassian MCP)"
+      - name: "Build the digest"
+        env:
+          JOBS_HEADLESS_STORAGEPATH: "${{ runner.temp }}/jobs-storage"
+          JOBS_ATLASSIAN_TOKEN: "${{ secrets.JOBS_ATLASSIAN_TOKEN }}"
+          JOBS_HEADLESS_JIRAURL: "${{ vars.JOBS_JIRA_URL }}"
+          JOBS_HEADLESS_CONFLUENCEURL: "${{ vars.JOBS_CONFLUENCE_URL }}"
+          GH_TOKEN: "${{ github.token }}"
+          JOBS_REPO: "${{ github.repository }}"
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/inbox.txt"
+          set +e
+          jobs-headless run inbox > "$out"
+          code=$?
+          set -e
+          { echo '### J.O.B.S inbox digest'; echo; echo '~~~'; cat "$out"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$out"
+          exit "$code"
+      - uses: actions/upload-artifact@v4
+        name: "Upload incident reports"
+        if: "${{ always() }}"
+        with:
+          name: "jobs-incident-reports"
+          path: "${{ runner.temp }}/jobs-storage/incident-reports/"
+          if-no-files-found: "ignore"
+          retention-days: "30"

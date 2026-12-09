@@ -1,0 +1,2 @@
+# Some test fixtures and sources carry CRLF on purpose: never rewrite line endings on checkout.
+* -text

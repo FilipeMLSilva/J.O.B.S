@@ -1,0 +1,47 @@
+{
+  "about": "Stage J item 5: a declined proposal is never repeated for the same trigger within a session. Not now on a topic-shift proposal: the next three key changes propose nothing, nothing is compacted, the decline is written into the usage record; a different boundary (a ticket delivered) is still proposed; the next window session asks again.",
+  "assertions": [
+    {
+      "name": "the first key change is proposed",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "shift\\.1\\.proposal=topic-shift\\n"
+    },
+    {
+      "name": "Not now is remembered for the session and recorded as declined",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "declined=\\[\\\"topic-shift\\\"\\]\\n\\[master-run\\] learn\\.tally=declined\\n"
+    },
+    {
+      "name": "the same trigger is not proposed again, three key changes in a row",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "shift\\.2\\.proposal=none\\n\\[master-run\\] shift\\.3\\.proposal=none\\n\\[master-run\\] shift\\.4\\.proposal=none\\n"
+    },
+    {
+      "name": "nothing was compacted",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "compactions=0\\n"
+    },
+    {
+      "name": "a different boundary (a ticket delivered) is still proposed",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "delivered\\.proposal=ticket-delivered\\n"
+    },
+    {
+      "name": "the next window session forgets the decline and asks again",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "newSession\\.declined=\\[\\]\\n\\[master-run\\] newSession\\.proposal=topic-shift\\n"
+    },
+    {
+      "name": "the decline is in the usage record",
+      "type": "storage",
+      "path": "^usage\\.jsonl$",
+      "contentMatches": "\"outcome\":\"declined\""
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "about": "Expose goes live: altering code in the exposed system impacts the extension. Expose to a throwaway root with the real source package and start live mode with the real engine: the bundled sidecar runs until `cargo build --release -p jobs-core` of <root>/source has finished, then the sidecar is restarted on a copy of that build in the live folder. Then a Rust constant in the exposed source (LIVE_PROBE_LABEL in jobs-core/src/expose_rpc.rs, which the sidecar reports through expose/liveInfo) is edited: the watcher rebuilds, the sidecar is hot-restarted and reports the NEW value, with the LIVE mark carrying the diff hash. Last, a TypeScript edit is bundled into <root>/source/extension/dist/jobs.js, one Reload Window is asked for, and the loader's rule picks the exposed bundle.",
+  "assertions": [
+    { "name": "the bundled sidecar answers first, with the shipped label", "type": "output", "stream": "stdout", "matches": "bundled\\.label=shipped" },
+    { "name": "the source package was written into the exposed folder", "type": "output", "stream": "stdout", "matches": "exposed\\.sourceFiles=[1-9]\\d+" },
+    { "name": "live mode started", "type": "output", "stream": "stdout", "matches": "live\\.start=live" },
+    { "name": "the first live start built the exposed source (milestones were shown)", "type": "output", "stream": "stderr", "matches": "progress: J\\.O\\.B\\.S: first live start, building the exposed source[\\s\\S]*Build finished" },
+    { "name": "the sidecar now runs from the live folder, not the bundled binary", "type": "output", "stream": "stdout", "matches": "live\\.exeInLiveFolder=true[\\s\\S]*live\\.differsFromBundled=true" },
+    { "name": "the unedited exposed source answers with the shipped label", "type": "output", "stream": "stdout", "matches": "live\\.label=shipped" },
+    { "name": "the sidecar says it runs live, with a diff hash", "type": "output", "stream": "stdout", "matches": "live\\.mark=LIVE: running from exposed source \\(diff sha256 [0-9a-f]{64}\\)" },
+    { "name": "after the Rust edit the watcher rebuilt and the sidecar reports the NEW value", "type": "output", "stream": "stdout", "matches": "edit\\.label=edited-live" },
+    { "name": "the sidecar is a different binary after the edit", "type": "output", "stream": "stdout", "matches": "edit\\.exeChanged=true" },
+    { "name": "the LIVE mark after the edit carries the diff hash of the edit", "type": "output", "stream": "stdout", "matches": "edit\\.markCarriesDiffHash=true" },
+    { "name": "the sidecar was restarted through the manager (restarting, then ready again)", "type": "output", "stream": "stderr", "matches": "restarting the sidecar on jobs-core-[0-9a-f]{12}[\\s\\S]*sidecar restarted on build" },
+    { "name": "a TypeScript edit was bundled into the exposed source's dist", "type": "output", "stream": "stdout", "matches": "ts\\.bundle=true" },
+    { "name": "one Reload Window was asked for", "type": "output", "stream": "stdout", "matches": "ts\\.reloadAsked=true" },
+    { "name": "the loader picks the exposed bundle when it is newer", "type": "output", "stream": "stdout", "matches": "loader\\.choice=exposed" },
+    { "name": "the run ended by itself with exit 0", "type": "exit", "equals": 0 }
+  ]
+}

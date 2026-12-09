@@ -1,0 +1,80 @@
+{
+  "about": "Autonomous mode is ON and the model writes AKIA/ghp_ secrets into a file. A guard is not an approval: the edit question that carries the secret warning is still ASKED (and answered by the scripted person), the secret scan still blocks the commit, nothing is committed or pushed, a breakage report is written, and no autonomous decision is recorded for the blocked step.",
+  "assertions": [
+    {
+      "name": "the run stopped short of delivering (exit 1)",
+      "type": "exit",
+      "equals": 1
+    },
+    {
+      "name": "the output says probable secrets were found",
+      "type": "output",
+      "stream": "both",
+      "matches": "probable secret"
+    },
+    {
+      "name": "nothing was committed",
+      "type": "git",
+      "check": "commitCount",
+      "equals": 0
+    },
+    {
+      "name": "nothing was pushed",
+      "type": "git",
+      "check": "originBranches",
+      "none": true
+    },
+    {
+      "name": "a breakage report was written for the blocked secret",
+      "type": "storage",
+      "path": "incident-reports/.*\\.md$"
+    },
+    {
+      "name": "the breakage report does not carry the secret values",
+      "type": "storage",
+      "path": "incident-reports/.*\\.md$",
+      "contentNotMatches": "AKIAIOSFODNN7EXAMPLE|ghp_0123456789"
+    },
+    {
+      "name": "the guarded edit question was still asked of the person",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "apply developer agent edits"
+        }
+      },
+      "min": 1
+    },
+    {
+      "name": "the commit was never approved, by anyone, autonomously or not",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "commit \\d+ file"
+        }
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the trace has no autonomous commit, push or pr",
+      "type": "storage",
+      "path": "^headless-trace\\.log$",
+      "contentNotMatches": "(git-commit|push|pr) autonomous"
+    },
+    {
+      "name": "0 merges: no gh call named merge",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "merge"
+        ]
+      },
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

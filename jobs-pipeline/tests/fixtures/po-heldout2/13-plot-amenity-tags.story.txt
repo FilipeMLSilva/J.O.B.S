@@ -1,0 +1,7 @@
+As a garden coordinator
+I want to tag plots with amenities such as water access, fencing, shade, etc.
+So that renters can filter plots by what they need
+
+Given a plot has amenity tags
+When a renter applies filters
+Then only plots matching the selected amenities are shown

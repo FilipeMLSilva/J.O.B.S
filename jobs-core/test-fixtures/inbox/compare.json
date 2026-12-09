@@ -1,0 +1,15 @@
+{
+  "status": "ahead",
+  "ahead_by": 2,
+  "behind_by": 0,
+  "total_commits": 2,
+  "commits": [
+    { "sha": "aaaaaaa1111111111111111111111111111111aa", "commit": { "message": "ABC-101 swap the http client\n\nlonger body", "author": { "name": "Bob Dev" } }, "author": { "login": "bob-dev" } },
+    { "sha": "2222222222222222222222222222222222222222", "commit": { "message": "ABC-101 update the tests", "author": { "name": "Bob Dev" } }, "author": { "login": "bob-dev" } }
+  ],
+  "files": [
+    { "filename": "src/client.js", "status": "modified", "additions": 40, "deletions": 3, "changes": 43 },
+    { "filename": "test/client.test.js", "status": "modified", "additions": 6, "deletions": 2, "changes": 8 },
+    { "filename": "src/legacy.js", "status": "removed", "additions": 0, "deletions": 12, "changes": 12 }
+  ]
+}

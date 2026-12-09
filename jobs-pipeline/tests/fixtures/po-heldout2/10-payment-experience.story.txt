@@ -1,0 +1,7 @@
+As a plot renter
+I want the payment process to feel seamless and take just a bit of time
+So that I am not frustrated when I pay my seasonal fee
+
+Given I have a fee due
+When I pay online
+Then the payment completes in a reasonable amount of time

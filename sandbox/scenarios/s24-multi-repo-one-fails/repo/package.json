@@ -1,0 +1,9 @@
+{
+  "name": "widget-api",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node scripts/run-tests.mjs"
+  },
+  "dependencies": {}
+}

@@ -1,0 +1,4 @@
+{"match":"refining a development ticket","answer":"Small change in src/client.js; no other files are named in the ticket."}
+{"match":"careful developer making a small change","answer":{"summary":"Document the client.","plan":["Make the change"],"edits":[{"path":"docs/api.md","content":"# API\n\n`getWidget(baseUrl, id)` resolves one widget.\n"}]}}
+{"match":".","answer":"No documentation drift found."}
+{"match": "checking a change against its acceptance criteria", "answer": {"verdicts": [{"acc": "ACC-1", "met": true, "reason": "read the changed file in the checkout: the criterion holds."}]}}

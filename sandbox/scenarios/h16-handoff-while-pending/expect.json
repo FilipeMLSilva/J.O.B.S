@@ -1,0 +1,164 @@
+{
+  "about": "A PO hand-off requested while a decision is pending. The mode lock is global (mode/set counts every pending decision), so the hand-off QUEUES whichever ticket the decision belongs to: it says 'waiting for: <the decision>, answer it and this continues', asks no approval and writes nothing while it waits, and resumes by itself when another process answers the decision through the real 'answer' command. Then it asks its one approval, creates the ticket in PO mode, returns to Dev, and re-keys the branch.",
+  "assertions": [
+    {
+      "name": "the review draft leaves a decision pending (step 4 exit 2, nothing posted)",
+      "type": "exit",
+      "step": 4,
+      "equals": 2
+    },
+    {
+      "name": "Create ticket QUEUES: it says what it waits for, in the words of the rule",
+      "type": "output",
+      "step": 5,
+      "stream": "stderr",
+      "matches": "Create ticket is waiting for: ABC-101: Post the drafted review on [^\n]*, answer it and this continues\\."
+    },
+    {
+      "name": "it did not give up: no 'Still waiting' and no queued status",
+      "type": "output",
+      "step": 5,
+      "stream": "stdout",
+      "notMatches": "\"status\":\"queued\""
+    },
+    {
+      "name": "the other process answered the pending decision (the real 'answer' command)",
+      "type": "output",
+      "step": 5,
+      "stream": "stdout",
+      "matches": "Answered ABC-101:review:[^\n]* with option 1"
+    },
+    {
+      "name": "after the answer it resumed by itself and continued",
+      "type": "output",
+      "step": 5,
+      "stream": "stderr",
+      "matches": "the pending decision was answered, continuing"
+    },
+    {
+      "name": "the decision store is empty at the end",
+      "type": "storage",
+      "path": "decision-pending\\.json",
+      "contentMatches": "^\\s*\\[\\s*\\]\\s*$"
+    },
+    {
+      "name": "Create: the ticket is drafted by the model once (ticket-draft prompt; the review draft was the other call)",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "matched": 0
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "Create: the hand-off asked ONE approval, for the creation",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "Create the ticket"
+        },
+        "answer": "y"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "no other approval was needed",
+      "type": "journal",
+      "where": {
+        "who": "approval"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "exactly one Jira write: the ticket creation, with the J.O.B.S marker and the acceptance criteria in the Acceptance Criteria field (2.2.2, change 25)",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "POST",
+        "path": {
+          "re": "/rest/api/2/issue$"
+        },
+        "write": "viewer-approved",
+        "project_key": "ABC",
+        "description": {
+          "re": "Written by J\\.O\\.B\\.S"
+        },
+        "acceptance_criteria": {
+          "re": "a counter is incremented"
+        }
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "and no other Jira write",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "write": "viewer-approved"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the create call is after the approval",
+      "type": "order",
+      "of": [
+        {
+          "who": "approval",
+          "title": {
+            "re": "Create the ticket"
+          }
+        },
+        {
+          "who": "jira-rest",
+          "method": "POST",
+          "path": {
+            "re": "/rest/api/2/issue$"
+          }
+        }
+      ]
+    },
+    {
+      "name": "the write was made in PO mode (the hand-off log says so) and the outcome is recorded",
+      "type": "storage",
+      "path": "viewers-handoff\\.jsonl",
+      "contentMatches": "handoff_started[^\\n]*\"mode\":\"po\"[\\s\\S]*handoff_done[^\\n]*ABC-900"
+    },
+    {
+      "name": "the hand-off log holds no ticket text",
+      "type": "storage",
+      "path": "viewers-handoff\\.jsonl",
+      "contentNotMatches": "request metrics|operator"
+    },
+    {
+      "name": "J.O.B.S is back in Dev mode afterwards",
+      "type": "storage",
+      "path": "mode\\.json",
+      "contentMatches": "\"mode\":\\s*\"dev\""
+    },
+    {
+      "name": "the new key is reported and the branch is re-keyed to it",
+      "type": "output",
+      "step": 5,
+      "stream": "stdout",
+      "matches": "\"status\":\"linked\",\"key\":\"ABC-900\",\"title\":\"Emit request metrics\",\"source\":\"created\",\"rekeyed\":true,\"branch\":\"feature/ABC-900-emit-metrics\""
+    },
+    {
+      "name": "the checkout is on the re-keyed branch",
+      "type": "git",
+      "check": "branch",
+      "matches": "^feature/ABC-900-emit-metrics$"
+    },
+    {
+      "name": "0 merges, nothing pushed",
+      "type": "git",
+      "check": "originBranches",
+      "none": true
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+# J.O.B.S docs drift (E5), weekly. Compares the repo docs with the docs index kept from the last run and reports
+# how many doc files changed since then (the first run records the baseline). The index is kept in the Actions
+# cache, not in the repo. Read-only: no model call, no write to the repo. Needs no secrets.
+# GitHub schedules are UTC and can start late; the cron below is Monday 06:17 UTC.
+# Install: headless/workflows/README.md.
+name: "J.O.B.S docs drift"
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: "jobs-docs-drift"
+  cancel-in-progress: false
+jobs:
+  docs-drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        name: "Check out"
+      - name: "Install J.O.B.S (vendored .jobs/ or the release asset)"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          JOBS_RELEASE_REPO: "${{ vars.JOBS_RELEASE_REPO || github.repository }}"
+        run: |
+          set -euo pipefail
+          # A committed .jobs/ folder first. Otherwise the release asset, fetched with the job token from GitHub
+          # and nowhere else, and checked against its published sha256.
+          if [ ! -f .jobs/jobs-headless ]; then
+            dl="$RUNNER_TEMP/jobs-dl"
+            mkdir -p "$dl"
+            gh release download --repo "$JOBS_RELEASE_REPO" --pattern 'jobs-headless-linux-x64.tgz*' --dir "$dl"
+            (cd "$dl" && sha256sum -c jobs-headless-linux-x64.tgz.sha256)
+            mkdir -p .jobs
+            (cd "$dl" && tar -xzf jobs-headless-linux-x64.tgz -C "$GITHUB_WORKSPACE/.jobs")
+          fi
+          chmod +x .jobs/jobs-headless .jobs/jobs-core
+          echo "$GITHUB_WORKSPACE/.jobs" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        name: "Restore the docs index from the last run"
+        with:
+          path: "${{ runner.temp }}/jobs-storage/docs-index.json"
+          key: "jobs-docs-index-${{ github.run_id }}"
+          restore-keys: "jobs-docs-index-"
+      - name: "Measure the drift"
+        env:
+          JOBS_HEADLESS_STORAGEPATH: "${{ runner.temp }}/jobs-storage"
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/docs-drift.txt"
+          set +e
+          jobs-headless run docs-drift > "$out"
+          code=$?
+          set -e
+          { echo '### J.O.B.S docs drift'; echo; echo '~~~'; cat "$out"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$out"
+          exit "$code"
+      - uses: actions/upload-artifact@v4
+        name: "Upload incident reports"
+        if: "${{ always() }}"
+        with:
+          name: "jobs-incident-reports"
+          path: "${{ runner.temp }}/jobs-storage/incident-reports/"
+          if-no-files-found: "ignore"
+          retention-days: "30"

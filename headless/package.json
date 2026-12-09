@@ -1,0 +1,22 @@
+{
+  "name": "jobs-headless",
+  "version": "1.0.0",
+  "private": true,
+  "description": "J.O.B.S headless host (E4): the sidecar's outbound ports without VS Code.",
+  "bin": {
+    "jobs-headless": "./bin/jobs.mjs"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit -p test",
+    "test": "node ../scripts/with-data-tmp.mjs node --import tsx --import ../extension/src/testEnv.ts --import ../scripts/test-tmp-sweep.mjs --test \"src/**/*.test.ts\" \"test/**/*.test.ts\"",
+    "run": "node bin/jobs.mjs",
+    "pack": "node scripts/pack.mjs",
+    "gen-workflows": "node scripts/gen-workflows.mjs"
+  },
+  "devDependencies": {
+    "@stryker-mutator/core": "^10.0.0",
+    "@types/node": "^20.14.0",
+    "tsx": "^4.16.0",
+    "typescript": "^5.5.0"
+  }
+}

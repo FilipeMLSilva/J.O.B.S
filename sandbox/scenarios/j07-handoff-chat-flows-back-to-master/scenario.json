@@ -1,0 +1,6 @@
+{
+  "key": "ABC-101",
+  "branch": "main",
+  "timeoutSec": 120,
+  "steps": [{ "argv": ["master-run", "chat"], "timeoutMs": 100000 }]
+}

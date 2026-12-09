@@ -1,0 +1,53 @@
+{
+  "about": "J4/J5: the old lower-case branch pattern (jobs/{ticket}-{slug}) meets the work repo hooks. The commit must fail with the hook's own message, the step must fail with a breakage report that is sanitised of the host, org and ticket key, and the work must stay uncommitted (never --no-verify).",
+  "assertions": [
+    {
+      "name": "the step failed (exit 1)",
+      "type": "exit",
+      "equals": 1
+    },
+    {
+      "name": "the output carries the hook's own words (pre-commit: ... does not match ...)",
+      "type": "output",
+      "stream": "both",
+      "matches": "pre-commit: branch .* does not match"
+    },
+    {
+      "name": "the pre-commit hook rejected the commit (journal)",
+      "type": "journal",
+      "where": {
+        "who": "hook",
+        "hook": "pre-commit",
+        "result": "rejected"
+      },
+      "min": 1
+    },
+    {
+      "name": "a breakage report was written",
+      "type": "storage",
+      "path": "incident-reports/.*\\.md$"
+    },
+    {
+      "name": "the breakage report contains no ghe.example.test, acme or ABC-103 (sanitised to placeholders)",
+      "type": "storage",
+      "path": "incident-reports/.*\\.md$",
+      "contentNotMatches": "ghe\\.example\\.test|acme|ABC-103"
+    },
+    {
+      "name": "no commit was made: the work stays uncommitted",
+      "type": "git",
+      "check": "commitCount",
+      "equals": 0
+    },
+    {
+      "name": "the changes are still in the working tree",
+      "type": "git",
+      "check": "dirty"
+    },
+    {
+      "name": "approvals were all answered from approvals.json (none unscripted)",
+      "type": "approvals",
+      "unscripted": 0
+    }
+  ]
+}

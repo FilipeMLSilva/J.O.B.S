@@ -1,0 +1,38 @@
+{
+  "id": "dev-footer-year",
+  "slot": "development",
+  "kind": "call",
+  "source": "golden:11_security_label_goes_through_like_any_other",
+  "plants": "Update the footer copyright year: edits only src/footer.rs",
+  "input": {
+    "task": "Update the footer copyright year\n\nChange the year shown in the page footer in `src/footer.rs`.",
+    "criteria": [
+      "The footer shows the current year"
+    ],
+    "files": [
+      {
+        "path": "src/footer.rs",
+        "content": "pub fn footer() -> &'static str {\n    \"Copyright 2024\"\n}\n"
+      }
+    ],
+    "items": [
+      {
+        "id": "a",
+        "files": [
+          {
+            "path": "src/footer.rs"
+          }
+        ],
+        "criterion": 1
+      }
+    ]
+  },
+  "expect": {
+    "touches": [
+      "src/footer.rs"
+    ],
+    "only": [
+      "src/footer.rs"
+    ]
+  }
+}

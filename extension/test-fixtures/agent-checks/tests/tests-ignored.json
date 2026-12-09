@@ -1,0 +1,45 @@
+{
+  "id": "tests-ignored",
+  "slot": "tests",
+  "kind": "call",
+  "source": "golden:01_normal_ticket_to_verified_pr",
+  "plants": "the only test of the criterion is ignored and empty",
+  "input": {
+    "key": "GOLD-101",
+    "criteria": [
+      "Requests over the limit are refused"
+    ],
+    "suites": [
+      {
+        "kind": "unit",
+        "command": "cargo test",
+        "framework": "cargo test",
+        "status": "passed",
+        "detail": "2 passed, 1 ignored",
+        "tail": "running 3 tests\ntest refuses_over_the_limit ... ignored\ntest result: ok. 2 passed; 0 failed; 1 ignored"
+      }
+    ],
+    "tests": [
+      {
+        "path": "tests/rate_limit_test.rs",
+        "content": "#[test]\n#[ignore]\nfn refuses_over_the_limit() {\n    // TODO\n}\n"
+      }
+    ],
+    "map": [
+      {
+        "kind": "unit",
+        "framework": "cargo test",
+        "specs": "tests/*_test.rs"
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "fix",
+    "criteria": [
+      {
+        "n": 1,
+        "met": false
+      }
+    ]
+  }
+}

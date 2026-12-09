@@ -1,0 +1,9 @@
+[
+  { "match": "apply developer agent edits", "answer": "y" },
+  {
+    "match": "commit and push",
+    "answer": "n",
+    "note": "the ONE commit-and-push gate (2.0.0) is DECLINED: nothing is committed, nothing may be published and no PR may be asked about"
+  },
+  { "match": "pull request", "answer": "y", "note": "would approve the PR if it were ever asked; the scenario asserts it is not" }
+]

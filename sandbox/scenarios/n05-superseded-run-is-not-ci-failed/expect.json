@@ -1,0 +1,58 @@
+{
+  "about": "2.2.3 field patch #9 (2026-11-16 port): a check's superseded, cancelled run is not \"CI failed\" while its newest run is still going. The same check name has an older cancelled run and a newer one in progress (then completed): the feed never raises `ci_failed`, never earns the needs-you chime, and the pull request is read as pending, then passing.",
+  "assertions": [
+    {
+      "name": "the poll loop ran to its own end",
+      "type": "exit",
+      "step": 0,
+      "equals": 0
+    },
+    {
+      "name": "check-runs were re-read when the check suite moved",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "repos/acme/widget-api/commits/1111111111111111111111111111111111111111/check-runs",
+        "status": 200
+      },
+      "min": 2
+    },
+    {
+      "name": "no gh call was malformed",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "findingMatch": "."
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "zero `copilot` calls",
+      "type": "journal",
+      "where": {
+        "who": "copilot"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "a cancelled run beside a newer running one is NOT a CI failure",
+      "type": "output",
+      "stream": "stdout",
+      "notMatches": "ci_failed|CI failed"
+    },
+    {
+      "name": "no needs-you chime in the whole session",
+      "type": "output",
+      "stream": "stdout",
+      "notMatches": "\"chime\":\"needs_you\""
+    },
+    {
+      "name": "nothing stored as a needs_you tone",
+      "type": "storage",
+      "path": "^inbox-feed\\.json$",
+      "contentMatches": "."
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "about": "Stage J items 6 and 7: what must survive a compaction. A finished handoff, a decision with its reason and a pending approval; /compact folds the conversation into a rolling summary (the turn log is emptied), and the next turn puts the summary and all eight template fields back in front of the model, with the decision, the pending approval and the handoff entry in them.",
+  "assertions": [
+    {
+      "name": "the handoff ran and left one short entry",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "handoff\\.entry=true\\n"
+    },
+    {
+      "name": "/compact folded the talk away",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "turnLog\\.before=6\\n\\[master-run\\] compacted=true\\n\\[master-run\\] turnLog\\.after=2\\n"
+    },
+    {
+      "name": "a rolling summary stands and the state is marked for re-injection",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "summary=Rolling summary: [^\\n]+\\n\\[master-run\\] reinject\\.pending=true\\n"
+    },
+    {
+      "name": "the next turn is answered and the summary comes first",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "after\\.answered=answered\\n\\[master-run\\] survive\\.summaryFirst=true\\n"
+    },
+    {
+      "name": "the decision with its reason survived",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "survive\\.decision=true\\n"
+    },
+    {
+      "name": "the pending approval survived",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "survive\\.pendingApproval=true\\n"
+    },
+    {
+      "name": "the handoff entry survived",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "survive\\.handoff=true\\n"
+    },
+    {
+      "name": "the open ticket survived",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "survive\\.ticket=true\\n"
+    },
+    {
+      "name": "all eight template fields are in front of the model",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "survive\\.templateFields=true\\n"
+    },
+    {
+      "name": "the state is on disk",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "disk\\.decisions=1\\n\\[master-run\\] disk\\.pending=1\\n\\[master-run\\] disk\\.handoffs=1\\n"
+    },
+    {
+      "name": "the handoff transcript is a file, not part of the master",
+      "type": "storage",
+      "path": "^context/handoffs/h-reviewer-PR-12-.*\\.md$",
+      "contentMatches": "### Output"
+    }
+  ]
+}

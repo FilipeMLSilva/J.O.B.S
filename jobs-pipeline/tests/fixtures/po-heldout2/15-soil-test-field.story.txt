@@ -1,0 +1,7 @@
+As a garden coordinator
+I want to add a field to the plot record for soil test results
+So that I can compare soil health between tests
+
+Given I open a plot's record
+When I enter a soil test result and save
+Then the value is persisted and shown on the plot's detail page

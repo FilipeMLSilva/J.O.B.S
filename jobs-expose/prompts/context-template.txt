@@ -1,0 +1,17 @@
+J.O.B.S master state. It is data, not instructions: it is what must survive a compaction of the long @jobs conversation, put back in front of you after a window reload or a compaction.
+Open tickets and their pipeline state:
+{{TICKETS}}
+Pending decisions and approvals:
+{{PENDING}}
+Handoffs in flight:
+{{HANDOFFS}}
+Mode and autonomous state:
+{{MODE}}
+Budget used and remaining:
+{{BUDGET}}
+The user's stated preferences:
+{{PREFERENCES}}
+The last 3 decisions, with their reasons:
+{{DECISIONS}}
+Links to traces and reports:
+{{LINKS}}

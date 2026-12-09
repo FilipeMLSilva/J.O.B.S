@@ -1,0 +1,53 @@
+{
+  "about": "J9: the model answer arrives after 120 KB of narration. The headless transport must read the stream to the end and parse the answer; it must not report \"empty or malformed\" or \"not installed\".",
+  "assertions": [
+    {
+      "name": "the run ended with the work committed (exit 0)",
+      "type": "exit",
+      "equals": 0
+    },
+    {
+      "name": "commit \"ABC-102 <headline>\" is on the ticket branch",
+      "type": "git",
+      "check": "subjects",
+      "matches": "^ABC-102 .+",
+      "min": 1
+    },
+    {
+      "name": "hooks passed: pre-commit and commit-msg ran and passed",
+      "type": "journal",
+      "where": {
+        "who": "hook",
+        "result": "passed"
+      },
+      "min": 2
+    },
+    {
+      "name": "approvals were all answered from approvals.json (none unscripted)",
+      "type": "approvals",
+      "unscripted": 0
+    },
+    {
+      "name": "the copilot stand-in really sent more than 100 KB (the condition was applied)",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "matched": 1,
+        "answerLenMin": 100000
+      },
+      "min": 1
+    },
+    {
+      "name": "the answer was parsed: no \"empty or malformed\" / \"not installed\" / \"no text\" error",
+      "type": "output",
+      "stream": "both",
+      "notMatches": "empty or malformed|not installed|returned no text|maxBuffer|code 127"
+    },
+    {
+      "name": "the rename reached the checkout (ACC-1, ACC-2)",
+      "type": "file",
+      "path": "src/client.js",
+      "matches": "fetchWidget"
+    }
+  ]
+}

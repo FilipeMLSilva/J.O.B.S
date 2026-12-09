@@ -1,0 +1,68 @@
+{
+  "about": "C1: the VS Code/CLI workspace folder is the PARENT of two checkouts (widget-api, widget-web) and is not a repo itself. The ticket names widget-api, so the run is deduced into widget-api's own worktree; widget-web is untouched. Before C1 the parent was taken for the checkout and every non-zero git exit for a detached HEAD.",
+  "assertions": [
+    {
+      "name": "the run reached the end (exit 0)",
+      "type": "exit",
+      "equals": 0
+    },
+    {
+      "name": "the run's worktree is on the ticket branch",
+      "type": "git",
+      "in": "worktree",
+      "check": "branch",
+      "matches": "^feature/ABC-131-"
+    },
+    {
+      "name": "the worktree holds the writer's commit",
+      "type": "git",
+      "in": "worktree",
+      "check": "subjects",
+      "matches": "^ABC-131 .+",
+      "min": 1
+    },
+    {
+      "name": "the worktree is clean after the commit",
+      "type": "git",
+      "in": "worktree",
+      "check": "treeClean"
+    },
+    {
+      "name": "approvals: all answered from approvals.json",
+      "type": "approvals",
+      "unscripted": 0
+    },
+    {
+      "name": "the workspace folder is the parent: it is not a repo, and the run still worked",
+      "type": "output",
+      "stream": "both",
+      "matches": "repo: single -> .*widget-api"
+    },
+    {
+      "name": "it never said detached HEAD",
+      "type": "output",
+      "stream": "both",
+      "notMatches": "detached HEAD"
+    },
+    {
+      "name": "the sibling checkout was not touched (no commit)",
+      "type": "git",
+      "in": "sibling:widget-web",
+      "check": "treeClean"
+    },
+    {
+      "name": "the writer's change is in widget-api's worktree",
+      "type": "file",
+      "in": "worktree",
+      "path": "src/client.js",
+      "matches": "fetch"
+    },
+    {
+      "name": "no worktree was made for the other repo",
+      "type": "file",
+      "in": "sibling:widget-web-worktrees",
+      "path": ".",
+      "exists": false
+    }
+  ]
+}

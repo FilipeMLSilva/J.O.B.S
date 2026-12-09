@@ -1,0 +1,71 @@
+{
+  "about": "Stage J item 2: the credit budget stops at the cap. The real sidecar, the editor's real model routing over a fake vscode.lm (Haiku 5.5 at $1 / 1M input), the real credit service and ledger. A day cap of 100 credits and 300K input tokens a call (30 credits): four calls go through, a warning is raised at 80%, the fifth is refused BEFORE anything is sent with the cap named, a breakage report is written and the kill switch is latched; when the day rolls over the cap is no longer reached but the stop stays until a person resumes (the user, 2026-10-14).",
+  "assertions": [
+    {
+      "name": "the day cap is the configured 100 credits",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "cap\\.day=100\\n"
+    },
+    {
+      "name": "calls under the cap go through, each costing 30 credits at Haiku's input rate",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "call\\.1=ok\\n\\[master-run\\] used\\.1=30\\.0[0-9]*\\n[\\s\\S]*call\\.3=ok\\n\\[master-run\\] used\\.3=90\\.0[0-9]*\\n[\\s\\S]*call\\.4=ok\\n"
+    },
+    {
+      "name": "a warning was raised before the cap (80%)",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "warned=true\\n"
+    },
+    {
+      "name": "the call that reaches the cap is refused with the cap named and 'Nothing was sent'",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "call\\.5\\.ok=false\\n\\[master-run\\] call\\.5\\.message=credit budget: per-day cap of 100 credits reached \\([0-9.]+ used\\)\\. Nothing was sent\\."
+    },
+    {
+      "name": "nothing reached the model for the refused call",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "sends\\.beforeRefusal=4\\n[\\s\\S]*sends\\.afterRefusal=4\\n"
+    },
+    {
+      "name": "the cap latched the kill switch (running work is stopped)",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "stopped\\.beforeRefusal=false\\n[\\s\\S]*stopped\\.afterRefusal=true\\n"
+    },
+    {
+      "name": "credits are counted per role",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "byRole=\\{\\\"summarize\\\":\\{\\\"credits\\\":1[0-9.]+,\\\"calls\\\":4\\}\\}"
+    },
+    {
+      "name": "when the day rolls over the cap is no longer reached, yet the stop stays until a person resumes",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "rollover\\.capReached=false\\n\\[master-run\\] rollover\\.stillStopped=true\\n"
+    },
+    {
+      "name": "resuming lifts the stop and the next call goes through",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "resume\\.stopped=false\\n\\[master-run\\] afterResume\\.ok=true\\n\\[master-run\\] sends\\.final=5\\n"
+    },
+    {
+      "name": "every call is a row in credits.jsonl with the exact model id and the rate row used",
+      "type": "storage",
+      "path": "^credits\\.jsonl$",
+      "contentMatches": "\"model\":\"haiku-5.5-id\",\"inputTokens\":300000,\"cachedInputTokens\":0,\"outputTokens\":10,\"credits\":30\\.005,\"rates\":\"haiku\""
+    },
+    {
+      "name": "a breakage report was written for the cap",
+      "type": "storage",
+      "path": "incident-reports/.*model-fallback\\.report\\.md$",
+      "contentMatches": "day-credit-cap[\\s\\S]*day cap 100 reached"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+STATUS: done | blocked | failed
+MILESTONE: the milestone you reached, one line
+SUMMARY: what was done and what changed, as the top of a next-session report; at most {{REPORT_CAP}} characters in all
+OUTPUTS: the links, one per line: files, pull requests, drafts, traces, each with its path or URL
+OPEN: what this waits on (a decision, a person, a check), one per line, or none
+NEXT: the exact next step, one line, written so the next session can start from it cold
+Do not paste diffs, logs or transcripts into the report; they stay on disk and the entry links to them. Ticket {{TICKET}}, role {{ROLE}}.

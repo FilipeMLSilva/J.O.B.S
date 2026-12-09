@@ -1,0 +1,18 @@
+Title: Reserve a specific seat on a ferry crossing
+
+As a commuter passenger
+I want to select and reserve a specific seat number when booking a crossing
+So that I can sit next to the window for the 45-minute trip
+
+Scenario: Seat is available
+Given I have selected the 07:15 Northbound crossing
+And seat 14B is unreserved
+When I choose seat 14B during checkout
+Then seat 14B is held for my booking for 10 minutes
+And I see a confirmation with my seat number
+
+Scenario: Seat is already taken
+Given seat 14B has already been reserved by another passenger
+When I try to select seat 14B
+Then I see an error message "Seat 14B is already reserved"
+And I am shown the next 3 available seats in the same row

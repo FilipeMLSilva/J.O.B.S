@@ -1,0 +1,219 @@
+{
+ "_about": "Tests test:changed always runs: they read the source tree as text (guards, allow-lists, registries), so they can fail on a change they import nothing from. A test that scans OUTSIDE its own folder must be listed here or in `exempt` with a reason; extension/src/testChanged.test.ts fails otherwise.",
+ "always": [
+  {
+   "test": "extension/test/regression/noRequireCycles.test.ts",
+   "why": "reads every non-test .ts under extension/src and fails on a top-level import cycle (any edit can close one)"
+  },
+  {
+   "test": "extension/src/roster/slots.test.ts",
+   "why": "reads devagent/pipeline/host.ts (the picks wiring) and package.json (jobs.agents.slots) as text"
+  },
+  {
+   "test": "extension/src/provision/r0.test.ts",
+   "why": "reads publish.ts (the multi-repo sink writes the Provisioned section) and package.json (the jobs.rules.warn enum)"
+  },
+  {
+   "test": "extension/src/cockpit/actCoverage.test.ts",
+   "why": "scans the source tree as text (every cockpit button has a handler)"
+  },
+  {
+   "test": "extension/src/contract/catalogue.test.ts",
+   "why": "scans the source tree and package.json (every contributed command, tool and PO action has a catalogue entry; every timer file is placed)"
+  },
+  {
+   "test": "extension/src/lmtools/toolManifest.test.ts",
+   "why": "scans the source tree as text (every registered tool is contributed in package.json)"
+  },
+  {
+   "test": "extension/src/agentChecks/tool.test.ts",
+   "why": "reads the fixture files under extension/test-fixtures/agent-checks and the wizard/agentsPanel.ts source (outside its own folder)"
+  },
+  {
+   "test": "extension/src/agentChecks/wiring.test.ts",
+   "why": "reads package.json and lmtools/register.ts as text (jobs_checkAgent and its command are contributed and wired)"
+  },
+  {
+   "test": "extension/src/devagent/devWiring.test.ts",
+   "why": "reads the production wiring as text (vscodeHost, register, session, engine): a green module proves nothing about the path that runs"
+  },
+  {
+   "test": "extension/src/automations/store.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/budget/spendHardline.test.ts",
+   "why": "scans the source tree as text (every writer path routes through the spend guard)"
+  },
+  {
+   "test": "extension/src/chat/guard.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/devagent/guard.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/docs/noRepoWrite.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/expose/configKeys.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/github/mergeConsent.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/lmtools/guard.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/po/actions/intent.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/po/create/onePath.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/po/create/store.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/po/tracker/groups.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/provenance/provenance.guard.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/research/po/service.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/review/engine.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/standup/engine.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/ui/harness.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/wizard/fieldRound2.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/test/regression/e2e_behaviours.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/test/regression/findings.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/test/regression/handoff_agents.test.ts",
+   "why": "reads every agents/*.agent.md and the package.json chatAgents as text (the agent roster and their tool lists)"
+  },
+  {
+   "test": "extension/test/regression/rosterB3.test.ts",
+   "why": "reads every agents/*.agent.md and package.json as text (the 2.5.0 B3 roster: seven agents, no conducting instructions in any agent file)"
+  },
+  {
+   "test": "extension/test/regression/mutation_rosterBlanket.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/test/regression/mutation_rosterEngine.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/test/regression/mutation_setup.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/test/regression/roster_blanket.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/test/regression/roster_hardline.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "headless/src/golden.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "headless/src/noVscode.test.ts",
+   "why": "scans the source tree as text"
+  },
+  {
+   "test": "extension/src/agentChecks/refreshCommand.test.ts",
+   "why": "2.5.1 test gaps: drives the registered baseline command over the real fixtures under test-fixtures/agent-checks and the agents/ folder (outside its imports)"
+  },
+  {
+   "test": "extension/src/lmtools/killSwitchLimit.test.ts",
+   "why": "2.5.1 test gaps (ruling #11): reads package.json, test-fixtures/notice and lmtools/register.ts as text"
+  },
+  {
+   "test": "extension/src/devagent/pipeline/selfReviewWiring.test.ts",
+   "why": "2.5.1 test gaps: reads agents/jobs-review.agent.md (the Self mode section) through buildSelfReviewer"
+  },
+  {
+   "test": "extension/src/lmtools/configWireDrive.test.ts",
+   "why": "2.5.1 test gaps: reads package.json (the setting definitions) through configuratorDeps"
+  },
+  {
+   "test": "extension/src/po/actions/armWriter.test.ts",
+   "why": "2.5.1 test gaps: reads lmtools/register.ts and viewers/panel.ts as text (the Criteria source and the review session model lines)"
+  },
+  {
+   "test": "extension/src/po/cockpit/render.test.ts",
+   "why": "2.5.4: reads src/cockpit/render.ts (the page script the PO pages rely on) and walks every non-test file under src/po (one Dev-size button rule), so an edit anywhere in PO or the page script can fail it"
+  }
+ ],
+ "exempt": [
+  {
+   "test": "extension/src/testChanged.test.ts",
+   "why": "it is the selector's own test and only matches the scan heuristic through the patterns it quotes; it imports the selector, and a change to the script runs everything"
+  },
+  {
+   "test": "extension/src/devagent/pipeline/session.test.ts",
+   "why": "lists its own folder and the parent as text, but is a 80 s real-git file: the folder rule (a changed file next to it) selects it"
+  },
+  {
+   "test": "extension/src/research/po/codeAccess.test.ts",
+   "why": "reads only throwaway temp repos; 40 s"
+  },
+  {
+   "test": "extension/src/po/cockpit/poActs.test.ts",
+   "why": "reads cockpit/panel.ts, cockpit/render.ts and every po/** source as text (every PO button has a handler)"
+  },
+  {
+   "test": "extension/src/github/restListing.test.ts",
+   "why": "2.5.1 S3a: the REST fallback carries the same facts as the GraphQL listing; checks its paths against the live allow-list"
+  },
+  {
+   "test": "extension/src/wizard/agentsRedraw.test.ts",
+   "why": "2.5.1 M6 item 4: reads lmtools/configWire.ts and wizard/agentsPanel.ts as text (the map write signals, the open screen redraws)"
+  },
+  {
+   "test": "extension/src/lmtools/noticeTools.test.ts",
+   "why": "2.5.1 M7: reads the fixture repos under extension/test-fixtures/notice"
+  },
+  {
+   "test": "extension/src/lmtools/configurator.test.ts",
+   "why": "2.5.1 M6: reads package.json, agents/jobs-configuration.agent.md and test-fixtures/configurator/proficiency.json (outside its imports)"
+  },
+  {
+   "test": "extension/src/wizard/noticeCards.test.ts",
+   "why": "2.5.1 M7ui: reads the fixture repos under extension/test-fixtures/notice"
+  }
+ ]
+}

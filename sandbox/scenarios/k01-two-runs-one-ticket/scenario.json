@@ -1,0 +1,18 @@
+{
+  "key": "ABC-101",
+  "branch": "feature/ABC-101-remove-deprecated-request-dependency",
+  "timeoutSec": 180,
+  "steps": [
+    {
+      "argv": [
+        "run",
+        "run-ticket",
+        "{KEY}"
+      ],
+      "alongside": [
+        "second-run",
+        "ABC-101"
+      ]
+    }
+  ]
+}

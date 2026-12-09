@@ -1,0 +1,16 @@
+{
+  "name": "mode lock: PO cannot touch code, Dev cannot write stories",
+  "kind": "mode_gate",
+  "checks": [
+    { "mode": "po",  "tool": "coding_agent_assign", "allowed": false, "pointer": "Switch to Dev mode" },
+    { "mode": "po",  "tool": "repo_write",          "allowed": false, "pointer": "Switch to Dev mode" },
+    { "mode": "po",  "tool": "branch_create",       "allowed": false, "pointer": "Switch to Dev mode" },
+    { "mode": "po",  "tool": "pr_open",             "allowed": false, "pointer": "Switch to Dev mode" },
+    { "mode": "po",  "tool": "pr_review_post",      "allowed": false, "pointer": "Switch to Dev mode" },
+    { "mode": "dev", "tool": "refine_story",        "allowed": false, "pointer": "Switch to PO mode" },
+    { "mode": "dev", "tool": "create_story",        "allowed": false, "pointer": "Switch to PO mode" },
+    { "mode": "dev", "tool": "coding_agent_assign", "allowed": true },
+    { "mode": "po",  "tool": "refine_story",        "allowed": true },
+    { "mode": "po",  "tool": "create_story",        "allowed": true }
+  ]
+}

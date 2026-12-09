@@ -1,0 +1,6 @@
+Title: Speed up the schedule lookup screen
+
+As a commuter passenger
+I want the weekly crossing schedule to load in no time when I open the app
+
+Notes for engineering: we think we can just cache the schedule in memory for 5 minutes since it barely changes, and maybe split it into its own microservice down the line if load keeps growing.

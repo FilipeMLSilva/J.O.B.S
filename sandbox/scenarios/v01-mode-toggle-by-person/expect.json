@@ -1,0 +1,13 @@
+{
+  "about": "2.2.1 (field change 1): a pending decision holds the AUTOMATIC PO windows (decision_pending) but not the person's own Dev/PO click (byPerson); a running task still refuses the person; the choice is persisted in mode.json. Real sidecar and ModeEngine.",
+  "assertions": [
+    { "name": "exit 0", "type": "exit", "step": 0, "equals": 0 },
+    { "name": "starts in dev", "type": "output", "step": 0, "stream": "stdout", "matches": "start=dev" },
+    { "name": "an automatic switch is refused while a decision is pending", "type": "output", "step": 0, "stream": "stdout", "matches": "auto_while_pending=false:decision_pending" },
+    { "name": "the person's click switches to PO past the pending decision", "type": "output", "step": 0, "stream": "stdout", "matches": "person_while_pending=true:po" },
+    { "name": "the mode is persisted", "type": "output", "step": 0, "stream": "stdout", "matches": "mode_file=.*po" },
+    { "name": "the person switches back to Dev", "type": "output", "step": 0, "stream": "stdout", "matches": "person_back_to_dev=true:dev" },
+    { "name": "a running task still refuses the person", "type": "output", "step": 0, "stream": "stdout", "matches": "person_while_running=false:task_running" },
+    { "name": "once the task finishes the person switches", "type": "output", "step": 0, "stream": "stdout", "matches": "person_after_task=true:po" }
+  ]
+}

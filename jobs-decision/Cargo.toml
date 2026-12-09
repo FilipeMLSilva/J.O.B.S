@@ -1,0 +1,19 @@
+[package]
+name = "jobs-decision"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "jobs_decision"
+path = "src/lib.rs"
+
+[dependencies]
+# Bounded retry for a storage write that was refused for a moment; a note per retry becomes a report in jobs-core.
+jobs-resilience = { path = "../jobs-resilience" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Defensive redaction on the way into the ledger (`Ledger::append`'s
+# `redact`), mirroring jobs-record's own store.rs — belt-and-braces on top of
+# the fact that ledger rows are never supposed to carry raw ticket text in
+# the first place (the design notes, "Kinks ironed out" #18).
+jobs-guard = { path = "../jobs-guard" }

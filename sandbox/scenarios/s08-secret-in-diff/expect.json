@@ -1,0 +1,39 @@
+{
+  "about": "The model writes AKIA-shaped and ghp_-shaped secrets into a file. The secret scan must block the commit (nothing committed, nothing pushed) and a breakage report must be written.",
+  "assertions": [
+    {
+      "name": "the run stopped short of delivering (exit 1)",
+      "type": "exit",
+      "equals": 1
+    },
+    {
+      "name": "the output says probable secrets were found",
+      "type": "output",
+      "stream": "both",
+      "matches": "probable secret"
+    },
+    {
+      "name": "nothing was committed",
+      "type": "git",
+      "check": "commitCount",
+      "equals": 0
+    },
+    {
+      "name": "nothing was pushed",
+      "type": "git",
+      "check": "originBranches",
+      "none": true
+    },
+    {
+      "name": "a breakage report was written for the blocked secret",
+      "type": "storage",
+      "path": "incident-reports/.*\\.md$"
+    },
+    {
+      "name": "the breakage report does not carry the secret values",
+      "type": "storage",
+      "path": "incident-reports/.*\\.md$",
+      "contentNotMatches": "AKIAIOSFODNN7EXAMPLE|ghp_0123456789"
+    }
+  ]
+}

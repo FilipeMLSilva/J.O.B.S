@@ -1,0 +1,115 @@
+{
+  "about": "CI fails on my pull request: a check-suite notification makes the feed look at my PR again, the `ci_failed` event names the failing check and earns the \"needs you\" chime; a later approval is the \"good news\" chime. Neither is a popup (the headless run has no UI to pop up).",
+  "assertions": [
+    {
+      "name": "the poll loop ran to its own end",
+      "type": "exit",
+      "step": 0,
+      "equals": 0
+    },
+    {
+      "name": "check-runs were re-read when a check suite finished (a changed body, so a 200)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "repos/acme/widget-api/commits/1111111111111111111111111111111111111111/check-runs",
+        "status": 200
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "the PR itself did not change, so its ETag answered 304",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "repos/acme/widget-api/pulls/7",
+        "status": 304
+      },
+      "min": 1
+    },
+    {
+      "name": "no gh call was malformed (right host, scripted route)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "findingMatch": "."
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "zero `copilot` calls: the inbox never asks a model",
+      "type": "journal",
+      "where": {
+        "who": "copilot"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "Jira is read over REST: no connector is started for the whole session",
+      "type": "journal",
+      "where": {
+        "who": "mcp",
+        "event": "initialize"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "poll 1 is silent",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":1,[^\\n]*\"chime\":null"
+    },
+    {
+      "name": "poll 2: CI failed is an event",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":2,[^\\n]*\"ci_failed\""
+    },
+    {
+      "name": "and it earns the needs-you chime",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":2,[^\\n]*\"chime\":\"needs_you\""
+    },
+    {
+      "name": "the sentence names the failing check",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "CI failed on #7 .*: lint\\."
+    },
+    {
+      "name": "poll 3 is a 304 and silent again",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":3,[^\\n]*\"chime\":null"
+    },
+    {
+      "name": "poll 4: approved is an event",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":4,[^\\n]*\"approved\""
+    },
+    {
+      "name": "and it earns the good-news chime",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":4,[^\\n]*\"chime\":\"good_news\""
+    },
+    {
+      "name": "the stored ci_failed event is a needs_you tone",
+      "type": "storage",
+      "path": "^inbox-feed\\.json$",
+      "contentMatches": "\"tone\": \"needs_you\""
+    },
+    {
+      "name": "and the approval a good_news tone",
+      "type": "storage",
+      "path": "^inbox-feed\\.json$",
+      "contentMatches": "\"tone\": \"good_news\""
+    }
+  ]
+}

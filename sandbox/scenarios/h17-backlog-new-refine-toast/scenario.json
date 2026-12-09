@@ -1,0 +1,58 @@
+{
+  "key": "ABC-101",
+  "branch": "main",
+  "timeoutMs": 120000,
+  "config": {
+    "jobs.repo": "ghe.example.test/acme/widget-api",
+    "jobs.jira.projectKey": "ABC",
+    "jobs.routing.repos": [
+      {
+        "name": "ghe.example.test/acme/widget-api"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "argv": [
+        "inbox-poll",
+        "--project",
+        "ABC",
+        "--polls",
+        "2",
+        "--first-manual",
+        "--notify"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "pr-review",
+        "--repo",
+        "ghe.example.test/acme/widget-api",
+        "--pr",
+        "12"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "backlog-refine",
+        "--key",
+        "ABC-205"
+      ],
+      "alongside": [
+        "answer-pending",
+        "--after-ms",
+        "4000"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "backlog-status",
+        "--key",
+        "ABC-205"
+      ]
+    }
+  ]
+}

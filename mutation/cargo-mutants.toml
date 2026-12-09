@@ -1,0 +1,13 @@
+# cargo-mutants config for `jobs mutation --rust` (read with --config).
+# The module list (which crate and which files) is in modules.json.
+
+# A mutant that makes a loop spin or a wait never end is a "timeout", which counts as caught.
+# The baseline test run is timed first; a mutant gets this multiple of it, never less than the minimum.
+timeout_multiplier = 5.0
+minimum_test_timeout = 20.0
+
+# Mutants inside test code or the tests directories are noise.
+exclude_globs = ["**/tests/**", "**/test_support/**"]
+
+# Logging macros and the like change nothing a test can see.
+skip_calls = ["tracing::debug", "tracing::trace"]

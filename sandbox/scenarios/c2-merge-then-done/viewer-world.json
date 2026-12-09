@@ -1,0 +1,22 @@
+{
+  "me": "alice-dev",
+  "repos": {
+    "acme/widget-api": {
+      "prs": {
+        "12": {
+          "title": "[ABC-101] Retry failed calls", "author": "alice-dev", "head": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", "headRef": "feature/ABC-101-retries", "createdDaysAgo": 2,
+          "requested": [], "mergeable": true, "mergeableState": "clean",
+          "reviews": [{ "id": 1, "user": "bob-dev", "state": "APPROVED" }],
+          "checks": [{ "name": "build", "status": "completed", "conclusion": "success" }],
+          "threads": [{ "isResolved": true }]
+        },
+        "13": {
+          "title": "[ABC-102] Not ready", "author": "alice-dev", "head": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2", "headRef": "feature/ABC-102-x", "createdDaysAgo": 2,
+          "requested": [], "mergeable": true, "mergeableState": "behind",
+          "reviews": [{ "id": 2, "user": "bob-dev", "state": "APPROVED" }],
+          "checks": [{ "name": "build", "status": "completed", "conclusion": "success" }]
+        }
+      }
+    }
+  }
+}

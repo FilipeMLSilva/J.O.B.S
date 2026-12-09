@@ -1,0 +1,51 @@
+{
+  "about": "J13/J14: the copilot CLI exits 0 with no stdout for the first 2 calls. At most 3 attempts per call are made, so the run continues normally. Nothing is extracted from the empty answers.",
+  "assertions": [
+    {
+      "name": "the run ended with the work committed (exit 0)",
+      "type": "exit",
+      "equals": 0
+    },
+    {
+      "name": "commit \"ABC-114 <headline>\" is on the ticket branch",
+      "type": "git",
+      "check": "subjects",
+      "matches": "^ABC-114 .+",
+      "min": 1
+    },
+    {
+      "name": "hooks passed: pre-commit and commit-msg ran and passed",
+      "type": "journal",
+      "where": {
+        "who": "hook",
+        "result": "passed"
+      },
+      "min": 2
+    },
+    {
+      "name": "approvals were all answered from approvals.json (none unscripted)",
+      "type": "approvals",
+      "unscripted": 0
+    },
+    {
+      "name": "the first 2 calls were empty (condition applied)",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "empty": true
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "no extraction or repair call: no copilot call failed on an unscripted prompt",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "exit": 1
+      },
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

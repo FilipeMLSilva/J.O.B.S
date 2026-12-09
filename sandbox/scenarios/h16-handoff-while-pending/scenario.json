@@ -1,0 +1,66 @@
+{
+  "key": "ABC-900",
+  "branch": "main",
+  "timeoutMs": 90000,
+  "config": {
+    "jobs.repo": "ghe.example.test/acme/widget-api",
+    "jobs.jira.projectKey": "ABC",
+    "jobs.routing.repos": [
+      {
+        "name": "ghe.example.test/acme/widget-api"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "git": [
+        "switch",
+        "-q",
+        "-c",
+        "feature/TASK-0000-emit-metrics"
+      ]
+    },
+    {
+      "write": {
+        "path": "src/telemetry/emitMetrics.js",
+        "content": "'use strict';\nlet count = 0;\nmodule.exports = { emitMetrics() { count += 1; return count; } };\n"
+      }
+    },
+    {
+      "git": [
+        "add",
+        "-A"
+      ]
+    },
+    {
+      "git": [
+        "commit",
+        "-q",
+        "-m",
+        "TASK-0000 emit metrics for each request"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "pr-review",
+        "--repo",
+        "ghe.example.test/acme/widget-api",
+        "--pr",
+        "12"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "adhoc-promote",
+        "--create"
+      ],
+      "alongside": [
+        "answer-pending",
+        "--after-ms",
+        "4000"
+      ]
+    }
+  ]
+}

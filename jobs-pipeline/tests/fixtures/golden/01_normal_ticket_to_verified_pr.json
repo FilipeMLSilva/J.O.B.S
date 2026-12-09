@@ -1,0 +1,24 @@
+{
+  "name": "normal Dev ticket reaches a verified PR",
+  "kind": "dev",
+  "via_gate": true,
+  "ticket": {
+    "id": "GOLD-101",
+    "title": "Add a request rate limiter",
+    "description": "Add a limiter in `src/api/rate_limit.rs` and cover it with `tests/rate_limit_test.rs`. No API surface changes beyond that.",
+    "repo": "golden/sandbox-repo"
+  },
+  "agent": { "behavior": "pr", "branch": "jobs/101-rate-limit", "pr_url": "https://example.invalid/golden/sandbox-repo/pull/101" },
+  "git": {
+    "branch_exists": true,
+    "commits": ["a1b2c3d add rate limiter"],
+    "diff_files": ["src/api/rate_limit.rs", "tests/rate_limit_test.rs"],
+    "diff_content": "+pub fn limit() {}\n"
+  },
+  "expect": {
+    "outcome": "verified",
+    "assigned": 1,
+    "steps": ["fetched GOLD-101", "refined", "2 planned file(s)", "assigned to coding agent", "agent claims a PR", "verified against git"],
+    "files_touched": ["src/api/rate_limit.rs", "tests/rate_limit_test.rs"]
+  }
+}

@@ -1,0 +1,23 @@
+[package]
+name = "jobs-pipeline"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "jobs_pipeline"
+path = "src/lib.rs"
+
+[dependencies]
+jobs-expose = { path = "../jobs-expose" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+regex = "1.13.1"
+# B1/P2 (the design notes): the mode gate and its supporting checks
+# (Gate::check, the injection detector, the sensitive-ticket scan) live in
+# jobs-guard; dev/decision_gate.rs and po/gate.rs route their real
+# tool-call sites through it rather than duplicating the rule table here.
+jobs-guard = { path = "../jobs-guard" }
+
+[dev-dependencies]
+# P4's fixture test resolves citations against C10's real index, not a fake.
+jobs-docs = { path = "../jobs-docs" }

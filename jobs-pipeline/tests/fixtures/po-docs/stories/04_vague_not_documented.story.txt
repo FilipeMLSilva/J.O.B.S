@@ -1,0 +1,3 @@
+As a dockhand
+I want the tide chart to be user-friendly
+So that I can plan arrivals

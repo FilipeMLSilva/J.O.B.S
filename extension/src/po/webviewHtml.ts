@@ -1,0 +1,128 @@
+// The PO question popup's HTML shell (the design notes P5: "reusing A7's
+// popup component"). The look is A7's exactly: both pages take the one shared
+// stylesheet (ui/theme.ts), so the two can never drift. What differs is the content: 2-4 options (not always 3), the
+// recommended one first, a citation line under a doc-filled option, free
+// text, an optional "why", and a progress count. No confidence numbers:
+// PO options have none to show, and an unavailable figure is not invented.
+//
+// Nothing here blocks anything else: every action posts a message and the
+// panel moves on. Keys 1-4 pick an option; any other key is left alone.
+
+import { documentShell, type UiOptions } from '../ui/theme.js';
+
+// The stylesheet is the shared one in ui/theme.ts (the same one decide uses),
+// so the two can never drift; only the PO-specific rules are added here.
+const EXTRA_STYLE = [
+  '<style>',
+  '  .cite { display: block; margin-top: 3px; font-size: 0.74rem; color: var(--muted); }',
+  '  .prog { color: var(--dim); font-size: 0.8rem; margin: 0 0 12px; }',
+  '  .bar { display: flex; gap: 8px; }',
+  '  .bar button { font: inherit; font-size: 0.82rem; color: var(--dim); background: var(--s2); border: 0; border-radius: 9px; padding: 6px 12px; cursor: pointer; }',
+  '  .bar button:hover, .bar button:focus-visible { background: var(--s3); outline: none; }',
+  '  .opt .ot { display: block; }',
+  '</style>',
+].join('\n');
+
+export function buildQuestionHtml(ui?: UiOptions): string {
+  return documentShell({
+    title: 'J.O.B.S Refine story',
+    ui,
+    extraStyles: [EXTRA_STYLE],
+    body: [
+    '  <h1>Refine story<span id="badge" class="waiting-badge mono" hidden></span></h1>',
+    '  <p class="lead" id="lead">Nothing here blocks anything else. Close it or press Pause and resume later from the command palette.</p>',
+    '  <div id="stop"><div class="empty">Waiting for the first question.</div></div>',
+    ],
+    script: [
+    '    const vscode = acquireVsCodeApi();',
+    "    vscode.postMessage({ type: 'ready' });",
+    '    let current = null;',
+    '',
+    '    function escapeHtml(s) {',
+    "      return String(s).replace(/[&<>\"']/g, (c) => ({",
+    "        '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;',",
+    '      })[c]);',
+    '    }',
+    '',
+    '    function render() {',
+    "      const stop = document.getElementById('stop');",
+    "      const badge = document.getElementById('badge');",
+    '      if (!current) {',
+    "        stop.innerHTML = '<div class=\"empty\">Waiting for the first question.</div>';",
+    '        badge.hidden = true;',
+    '        return;',
+    '      }',
+    '      const q = current.question;',
+    '      badge.hidden = false;',
+    "      badge.textContent = (current.progress.answered + 1) + ' / ' + current.progress.total;",
+    "      const opts = q.options.map((o, i) => {",
+    '        const n = i + 1;',
+    "        const rec = o.recommended ? ' recommended' : '';",
+    "        const recLabel = o.recommended ? '<span class=\"rec\">recommended</span>' : '';",
+    "        const cite = o.citation ? '<span class=\"cite mono\">' + escapeHtml(o.citation.file + (o.citation.anchor ? '#' + o.citation.anchor : '')) + '</span>' : '';",
+    "        return '<button class=\"opt' + rec + '\" type=\"button\" data-option=\"' + n + '\">' +",
+    "          '<span class=\"k mono\">' + n + '</span><span class=\"ot\">' + escapeHtml(o.label) + recLabel + cite + '</span></button>';",
+    "      }).join('');",
+    "      stop.innerHTML = '<div class=\"item\">' +",
+    "        '<p class=\"q\">' + escapeHtml(q.prompt) + '</p>' +",
+    "        '<p class=\"ctx\">' + escapeHtml(q.context) + '</p>' +",
+    "        '<div class=\"opts\">' + opts +",
+    "        '<div class=\"other\"><span class=\"k mono\">' + (q.options.length + 1) + '</span>' +",
+    "        '<input type=\"text\" placeholder=\"Other: write the answer yourself\" id=\"other\" aria-label=\"Other answer\" />' +",
+    "        '<button type=\"button\" id=\"other-submit\">Send</button></div></div>' +",
+    "        '<div class=\"why\"><input type=\"text\" placeholder=\"Why? (optional)\" id=\"why\" aria-label=\"Reason for your choice\" /></div>' +",
+    "        '<div class=\"bar\"><button type=\"button\" id=\"pause\">Pause</button></div>' +",
+    "        '</div>';",
+    "      stop.querySelectorAll('[data-option]').forEach((el) => {",
+    "        el.addEventListener('click', () => pick(Number(el.dataset.option)));",
+    '      });',
+    "      document.getElementById('other-submit').addEventListener('click', sendOther);",
+    "      document.getElementById('other').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') sendOther(); });",
+    "      document.getElementById('pause').addEventListener('click', () => vscode.postMessage({ type: 'pause' }));",
+    '    }',
+    '',
+    '    function whyText() {',
+    "      const el = document.getElementById('why');",
+    "      const v = el && el.value ? el.value.trim() : '';",
+    '      return v.length > 0 ? v : null;',
+    '    }',
+    '',
+    '    function pick(option) {',
+    '      if (!current) return;',
+    "      vscode.postMessage({ type: 'answer', questionId: current.question.id, answer: { kind: 'chosen', option, why: whyText() } });",
+    '    }',
+    '',
+    '    function sendOther() {',
+    '      if (!current) return;',
+    "      const el = document.getElementById('other');",
+    "      const text = el && el.value ? el.value.trim() : '';",
+    '      if (!text) return;',
+    "      vscode.postMessage({ type: 'answer', questionId: current.question.id, answer: { kind: 'other', text, why: whyText() } });",
+    '    }',
+    '',
+    // Keys 1-4 pick option N (for N <= the option count); typing in a field
+    // never triggers it, since a why/other input needs its own digits.
+    "    document.addEventListener('keydown', (ev) => {",
+    '      const target = ev.target;',
+    "      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;",
+    '      if (!current) return;',
+    "      if (ev.key >= '1' && ev.key <= '4') {",
+    '        const n = Number(ev.key);',
+    '        if (n <= current.question.options.length) pick(n);',
+    '        else if (n === current.question.options.length + 1) document.getElementById("other").focus();',
+    "      } else if (ev.key.toLowerCase() === 'o') {",
+    "        const el = document.getElementById('other');",
+    '        if (el) { ev.preventDefault(); el.focus(); }',
+    '      }',
+    '    });',
+    '',
+    "    window.addEventListener('message', (event) => {",
+    '      const msg = event.data;',
+    "      if (msg && msg.type === 'question') {",
+    '        current = { question: msg.question, progress: msg.progress };',
+    '        render();',
+    '      }',
+    '    });',
+    ],
+  });
+}

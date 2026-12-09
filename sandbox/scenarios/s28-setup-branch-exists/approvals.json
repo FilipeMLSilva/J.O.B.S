@@ -1,0 +1,16 @@
+[
+  {
+    "match": "apply developer agent edits",
+    "answer": "y"
+  },
+  {
+    "match": "commit and push",
+    "answer": "y",
+    "note": "the ONE commit-and-push gate (2.0.0)"
+  },
+  {
+    "match": "open a pull request on",
+    "answer": "n",
+    "note": "the PR is declined: this scenario is about Setup, not publishing"
+  }
+]

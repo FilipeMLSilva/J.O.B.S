@@ -1,0 +1,10 @@
+Title: Berth Tier upgrade at checkout
+
+As a commuter passenger
+I want to be offered a Berth Tier upgrade during checkout when one is available
+So that I can travel in a quieter part of the ferry for an additional $8
+
+Given I am booking a Standard ticket on a crossing with an available Berth Tier cabin
+When I reach the checkout screen
+Then I am shown the Berth Tier upgrade option with its price
+And I can add it to my booking with one tap

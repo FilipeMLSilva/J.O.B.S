@@ -1,0 +1,42 @@
+{
+  "key": "ABC-120",
+  "branch": "feature/ABC-120-show-the-widget-colour-in-the-catalogue",
+  "config": {
+    "jobs.routing.repos": [
+      {
+        "name": "ghe.example.test/acme/widget-api",
+        "path": ".",
+        "labels": [
+          "widget-api"
+        ]
+      },
+      {
+        "name": "ghe.example.test/acme/widget-web",
+        "path": "../widget-web",
+        "labels": [
+          "widget-web"
+        ],
+        "dependsOn": [
+          "ghe.example.test/acme/widget-api"
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "argv": [
+        "seed-sibling",
+        "s24-multi-repo-one-fails/repo-web",
+        "widget-web",
+        "feature/ABC-120-show-the-widget-colour-in-the-catalogue"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "run-ticket",
+        "{KEY}"
+      ]
+    }
+  ]
+}

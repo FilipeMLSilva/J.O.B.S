@@ -1,0 +1,14 @@
+✔ the hash changes when any covered file changes, is added, or is removed (223.384ms)
+✔ outputs, the sandbox, mutation output and root notes do not change the hash (53.1513ms)
+✔ on the real tree: everything a test can read is covered, no output folder is (671.8653ms)
+✔ a stamp is reused only when it is green and its hash equals the tree (75.7351ms)
+✔ the CLI check exits 0 only for a matching green stamp (736.9317ms)
+✔ parseCounts reads the totals node prints, last summary wins (1.3504ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1954.7682

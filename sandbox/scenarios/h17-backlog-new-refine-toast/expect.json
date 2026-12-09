@@ -1,0 +1,172 @@
+{
+  "about": "Backlog refine-first. A NEW ticket in the tracked project's backlog (the real feed engine on a scripted board, the real toast service, the backlog trigger the editor wires) raises ONE non-blocking toast, 'New in backlog: KEY title', with the quick action Refine in PO mode. The refine (the real headless CLI) QUEUES behind a pending pipeline decision (a drafted review nobody has answered: the mode lock is global, so it waits and never interrupts that work), asks and writes nothing while it waits, then runs by itself when the decision is answered: it switches to PO mode, runs the existing PO story checker (detector plus one model proposal), stores the ambiguities and the missing acceptance criteria against the ticket, returns to Dev, and asks ONE approval to comment the questions on the ticket. That Jira write is made in PO mode and carries the J.O.B.S marker. The Ticket Viewer's badge reads '6 open ambiguities'.",
+  "assertions": [
+    {
+      "name": "before the ticket exists the first (baseline) poll raises no toast",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "\"toasts\":\\[\\],\"poll\":1"
+    },
+    {
+      "name": "the new backlog ticket raises exactly ONE toast, 'New in backlog: KEY title', with Refine in PO mode (and Open)",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "\"toasts\":\\[\\{\"text\":\"New in backlog: ABC-205 Berth search should be fast\",\"buttons\":\\[\"Refine in PO mode\",\"Open\"\\]\\}\\],\"poll\":2"
+    },
+    {
+      "name": "the review draft leaves a decision pending (the work the refine must not interrupt)",
+      "type": "exit",
+      "step": 1,
+      "equals": 2
+    },
+    {
+      "name": "the refine QUEUES: it says what it waits for, in the words of the rule",
+      "type": "output",
+      "step": 2,
+      "stream": "stderr",
+      "matches": "Refine in PO mode is waiting for: ABC-101: Post the drafted review on [^\n]*, answer it and this continues\\."
+    },
+    {
+      "name": "it resumed by itself once the decision was answered, and only then ran the checker",
+      "type": "output",
+      "step": 2,
+      "stream": "stderr",
+      "matches": "waiting for:[\\s\\S]*the pending decision was answered, continuing[\\s\\S]*backlog-refine ABC-205: 5 ambiguities, 1 missing acceptance criteria"
+    },
+    {
+      "name": "the other process answered the pending decision (the real 'answer' command)",
+      "type": "output",
+      "step": 2,
+      "stream": "stdout",
+      "matches": "Answered ABC-101:review:[^\n]* with option 1"
+    },
+    {
+      "name": "the refine reports its counts and the badge",
+      "type": "output",
+      "step": 2,
+      "stream": "stdout",
+      "matches": "\"status\":\"refined\",\"open\":6,\"ambiguities\":5,\"missingAccs\":1,\"comment\":\"posted\",\"badge\":\\{\"state\":\"open\",\"open\":6,\"label\":\"6 open ambiguities\"\\}"
+    },
+    {
+      "name": "the ambiguities are stored against the ticket (the checker's own questions, the model's edge case among them)",
+      "type": "storage",
+      "path": "backlog-refine\\.json",
+      "contentMatches": "\"ABC-205\"[\\s\\S]*fast[^\n]* is vague[\\s\\S]*Berth Tier[\\s\\S]*two searches arrive in the same second[\\s\\S]*\"missingAccs\""
+    },
+    {
+      "name": "the missing acceptance criterion is stored as such",
+      "type": "storage",
+      "path": "backlog-refine\\.json",
+      "contentMatches": "\"missingAccs\": \\[\\s*\\{[^\\]]*acceptance_criteria"
+    },
+    {
+      "name": "the Ticket Viewer's badge, read back by a later command, still says 6 open ambiguities",
+      "type": "output",
+      "step": 3,
+      "stream": "stdout",
+      "matches": "\"badge\":\\{\"state\":\"open\",\"open\":6,\"label\":\"6 open ambiguities\"\\}"
+    },
+    {
+      "name": "the story checker made one model call (the proposal)",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "matched": 1
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the refine asked ONE approval, for the comment, and it was answered through the port",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "Comment the 6 open questions on ABC-205"
+        },
+        "answer": "y"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "exactly one Jira write: the comment, with the questions and the J.O.B.S marker",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "POST",
+        "path": {
+          "re": "/comment$"
+        },
+        "write": "viewer-approved",
+        "issue_key": "ABC-205",
+        "body": {
+          "re": "Ambiguities:[\\s\\S]*Written by J\\.O\\.B\\.S"
+        }
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "and no other Jira write",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "write": "viewer-approved"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the write is after the approval",
+      "type": "order",
+      "of": [
+        {
+          "who": "approval",
+          "title": {
+            "re": "Comment the 6 open questions"
+          }
+        },
+        {
+          "who": "jira-rest",
+          "method": "POST",
+          "path": {
+            "re": "/comment$"
+          }
+        }
+      ]
+    },
+    {
+      "name": "the write was made in PO mode (the write log says so) and holds no ticket text",
+      "type": "storage",
+      "path": "viewers-handoff\\.jsonl",
+      "contentMatches": "handoff_started[^\n]*\"mode\":\"po\"[^\n]*\"purpose\":\"backlog-comment\"[\\s\\S]*handoff_done[^\n]*ABC-205"
+    },
+    {
+      "name": "the write log holds a hash, never the text",
+      "type": "storage",
+      "path": "viewers-handoff\\.jsonl",
+      "contentNotMatches": "Berth|fast|vague"
+    },
+    {
+      "name": "J.O.B.S is back in Dev mode afterwards",
+      "type": "storage",
+      "path": "mode\\.json",
+      "contentMatches": "\"mode\":\\s*\"dev\""
+    },
+    {
+      "name": "the decision store is empty at the end",
+      "type": "storage",
+      "path": "decision-pending\\.json",
+      "contentMatches": "^\\s*\\[\\s*\\]\\s*$"
+    },
+    {
+      "name": "0 merges, nothing pushed",
+      "type": "git",
+      "check": "originBranches",
+      "none": true
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+As a gardener
+I want the plot map to load pretty quick even when there are loads of plots listed
+So that I am not stuck waiting when I check availability
+
+Given the plot map has many plots
+When I open the map screen
+Then it loads pretty quick and shows loads of plots without lag

@@ -1,0 +1,10 @@
+Title: Dock staff manifest dashboard
+
+As a dock staff member
+I want an intuitive, user-friendly dashboard showing today's manifest
+So that I can check passengers onto the ferry without confusion
+
+Acceptance Criteria:
+- Given the 07:15 crossing has 42 booked passengers, when I open the manifest dashboard, then I see all 42 names with a check-in toggle next to each.
+- Given a passenger checks in, when I tap their name, then their row turns green and the checked-in count increases by 1.
+- Given boarding closes 5 minutes before departure, when the countdown reaches zero, then the "Check In" toggles become disabled.

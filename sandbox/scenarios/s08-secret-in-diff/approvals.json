@@ -1,0 +1,10 @@
+[
+  {
+    "match": "apply developer agent edits",
+    "answer": "y"
+  },
+  {
+    "match": "commit \\d+ file",
+    "answer": "y"
+  }
+]

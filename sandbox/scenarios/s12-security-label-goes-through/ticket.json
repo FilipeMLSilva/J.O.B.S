@@ -1,0 +1,10 @@
+{
+  "key": "ABC-112",
+  "summary": "Rotate the signing secret ZXQ-SENSITIVE-112",
+  "description": "As an operator I want the signing secret rotated in src/client.js (ZXQ-SENSITIVE-112).\n\nAcceptance criteria:\nACC-1: The secret is rotated.",
+  "status": "To Do",
+  "labels": [
+    "security"
+  ],
+  "marker": "ZXQ-SENSITIVE-112"
+}

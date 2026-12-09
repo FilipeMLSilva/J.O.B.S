@@ -1,0 +1,16 @@
+[package]
+name = "jobs-standup"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "jobs_standup"
+path = "src/lib.rs"
+
+# C6 (the design notes Stage C): the standup summary and the Jira worklog
+# entries, built from the local record's record and the decision ledger. Pure
+# and offline: no model, no network, no clock. Reads the data types of the two
+# crates that own that data and nothing else.
+[dependencies]
+jobs-record = { path = "../jobs-record" }
+jobs-decision = { path = "../jobs-decision" }

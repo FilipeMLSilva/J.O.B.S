@@ -1,0 +1,150 @@
+{
+  "about": "Start development on a ticket whose backlog refinement left questions open WARNS first, through the one approval port: 'Resolve first' stops the run before anything is asked of the writer or written, 'Start anyway' lets the same pipeline go on. Both choices are recorded against the ticket. A ticket with nothing open (or never refined) starts as before (every other scenario).",
+  "assertions": [
+    {
+      "name": "the refine found and stored the questions (1 ambiguity from the model's edge case, 1 missing acceptance criterion)",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "\"status\":\"refined\",\"open\":2,\"ambiguities\":1,\"missingAccs\":1,\"comment\":\"declined\""
+    },
+    {
+      "name": "the badge reads '2 open ambiguities' and no start choice is recorded yet",
+      "type": "output",
+      "step": 1,
+      "stream": "stdout",
+      "matches": "\"badge\":\\{\"state\":\"open\",\"open\":2,\"label\":\"2 open ambiguities\"\\},\"ambiguities\":1,\"missingAccs\":1,\"startChoices\":\\[\\]"
+    },
+    {
+      "name": "Start development warns, naming the open questions, and 'Resolve first' stops the run with the way forward",
+      "type": "output",
+      "step": 2,
+      "stream": "stdout",
+      "matches": "ABC-101 has 2 open ambiguities\\. Resolve them first: run \"J\\.O\\.B\\.S: Refine story\""
+    },
+    {
+      "name": "the first start exits 1 (refused, not an error)",
+      "type": "exit",
+      "step": 2,
+      "equals": 1
+    },
+    {
+      "name": "the first start never reached the writer: no edit approval was asked",
+      "type": "output",
+      "step": 2,
+      "stream": "stderr",
+      "notMatches": "apply developer agent edits"
+    },
+    {
+      "name": "the warning shows the stored questions",
+      "type": "output",
+      "step": 2,
+      "stream": "stderr",
+      "matches": "The backlog refinement left these open:[\\s\\S]*the dependency is still imported by a test helper[\\s\\S]*How will we know this story is done\\?"
+    },
+    {
+      "name": "the second start asks again, and 'Start anyway' lets the pipeline go on to a committed, verified branch",
+      "type": "exit",
+      "step": 3,
+      "equals": 0
+    },
+    {
+      "name": "the second start says it is starting anyway",
+      "type": "output",
+      "step": 3,
+      "stream": "stderr",
+      "matches": "ABC-101: 2 open, Start anyway \\(asked\\)"
+    },
+    {
+      "name": "the warning was asked exactly twice: declined, then approved",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "ABC-101 has 2 open ambiguities"
+        }
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "the writer ran once, only after 'Start anyway'",
+      "type": "order",
+      "of": [
+        {
+          "who": "approval",
+          "title": {
+            "re": "has 2 open ambiguities"
+          },
+          "answer": "n"
+        },
+        {
+          "who": "approval",
+          "title": {
+            "re": "has 2 open ambiguities"
+          },
+          "answer": "y"
+        },
+        {
+          "who": "copilot",
+          "matched": 1
+        }
+      ]
+    },
+    {
+      "name": "two writer calls in the whole run, both after Start anyway: Development, then the Tests milestone (2.0.0); the declined start made none",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "matched": 1
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "the commit exists on the ticket branch",
+      "type": "git",
+      "check": "subjects",
+      "matches": "^ABC-101 .+",
+      "min": 1
+    },
+    {
+      "name": "both choices are recorded against the ticket, with how many were open and who answered",
+      "type": "storage",
+      "path": "backlog-refine\\.json",
+      "contentMatches": "\"choice\": \"resolve-first\",\\s*\"open\": 2,\\s*\"how\": \"asked\"[\\s\\S]*\"choice\": \"start-anyway\",\\s*\"open\": 2,\\s*\"how\": \"asked\""
+    },
+    {
+      "name": "read back by a later command: resolve-first then start-anyway",
+      "type": "output",
+      "step": 4,
+      "stream": "stdout",
+      "matches": "\"startChoices\":\\[\"resolve-first\",\"start-anyway\"\\]"
+    },
+    {
+      "name": "J.O.B.S is in Dev mode at the end",
+      "type": "storage",
+      "path": "mode\\.json",
+      "contentMatches": "\"mode\":\\s*\"dev\""
+    },
+    {
+      "name": "0 merges and no PR; only the ticket branch reached origin (after the commit-and-push approval of the second start)",
+      "type": "git",
+      "check": "originBranches",
+      "matches": "^feature/ABC-101-"
+    },
+    {
+      "name": "no pull request was opened (the PR approval is declined)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "pr",
+          "create"
+        ]
+      },
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

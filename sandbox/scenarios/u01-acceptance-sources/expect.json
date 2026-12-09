@@ -1,0 +1,65 @@
+{
+  "about": "A+I 27: the criteria chain reads the ticket's own words first. A ticket with an Acceptance Criteria custom field gives source 'field', one with an 'h2. Acceptance Criteria' section gives 'description', one with neither gives 'none' (no model is asked without 'Propose with AI'). Reading writes nothing to Jira.",
+  "assertions": [
+    {
+      "name": "it finished",
+      "type": "exit",
+      "step": 0,
+      "equals": 0
+    },
+    {
+      "name": "ABC-301 came from the field with its two criteria",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"key\":\"ABC-301\",\"source\":\"field\",\"rows\":\\[\"The export lists every row\",\"An empty export says so\"\\]"
+    },
+    {
+      "name": "ABC-302 came from the description heading",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"key\":\"ABC-302\",\"source\":\"description\",\"rows\":\\[\"Retries stop after three tries\",\"A failure is logged once\"\\]"
+    },
+    {
+      "name": "ABC-303 has none and nothing is invented",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"key\":\"ABC-303\",\"source\":\"none\",\"rows\":\\[\\]"
+    },
+    {
+      "name": "Jira was read for the three tickets",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "GET",
+        "path": {
+          "re": "/issue/ABC-30[123]$"
+        }
+      },
+      "min": 3
+    },
+    {
+      "name": "ZERO Jira writes: no POST, PUT or DELETE reached the stand-in",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": {
+          "re": "^(POST|PUT|DELETE)$"
+        }
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "no journal line is a write of either kind (write:true or viewer-approved)",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "write": {
+          "re": "^(true|viewer-approved)$"
+        }
+      },
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "key": "ABC-101",
+  "summary": "Remove deprecated `request` dependency",
+  "description": "As a maintainer of widget-api I want the deprecated `request` package gone so that we stop shipping an unmaintained HTTP client.\n\nAcceptance criteria:\nACC-1: No `request` import remains anywhere under src/.\nACC-2: package.json no longer lists `request` as a dependency.\nACC-3: Outbound calls use the built-in `fetch`.\nACC-4: The test suite (`npm test`) passes.",
+  "status": "In Progress",
+  "labels": [
+    "tech-debt"
+  ]
+}

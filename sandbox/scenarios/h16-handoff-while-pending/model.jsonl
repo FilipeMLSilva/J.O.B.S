@@ -1,0 +1,2 @@
+{"match": "You draft a Jira ticket", "answer": {"title": "Emit request metrics", "story": "As an operator, I want request metrics emitted, so that I can see the load on the service.", "acceptance_criteria": ["a counter is incremented for every request", "the counters are readable on /metrics"]}}
+{"match": "You review a pull request", "answer": {"summary": "The limiter keeps per-client counts.", "criteria": [{"index": 1, "verdict": "met", "evidence": "allow() caps at 100"}, {"index": 2, "verdict": "unclear", "evidence": "no 429 path in the diff"}], "comments": []}}

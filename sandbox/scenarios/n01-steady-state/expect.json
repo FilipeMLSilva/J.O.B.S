@@ -1,0 +1,144 @@
+{
+  "about": "Steady state: after the first look, four polls in a row are a single `/notifications` request answered 304 (free against the rate limit), nothing else is asked of GitHub, the board is read on the one open Atlassian connection, a failed-looking Done ticket older than 7 days is not on it, and no model is called.",
+  "assertions": [
+    {
+      "name": "the poll loop ran to its own end",
+      "type": "exit",
+      "step": 0,
+      "equals": 0
+    },
+    {
+      "name": "/notifications is read in full once (the baseline)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "notifications",
+        "status": 200
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "every later poll is a 304 on If-Modified-Since",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "notifications",
+        "status": 304
+      },
+      "min": 3,
+      "max": 3
+    },
+    {
+      "name": "the three 304s were conditional requests",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "notifications",
+        "conditional": "since"
+      },
+      "min": 3,
+      "max": 3
+    },
+    {
+      "name": "the pull request itself is read once, not every poll",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "repos/acme/widget-api/pulls/7"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "its reviews are read once",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "repos/acme/widget-api/pulls/7/reviews"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "no gh call was malformed (right host, scripted route)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "findingMatch": "."
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "zero `copilot` calls: the inbox never asks a model",
+      "type": "journal",
+      "where": {
+        "who": "copilot"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "Jira is read over REST: no connector is started for the whole session",
+      "type": "journal",
+      "where": {
+        "who": "mcp",
+        "event": "initialize"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the board is read every poll (sprint + recent) over REST",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "event": "board"
+      },
+      "min": 8
+    },
+    {
+      "name": "poll 4 is a full poll with nothing unread",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":4,.*\"unread\":0"
+    },
+    {
+      "name": "the pull request is tracked",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "ghe\\.example\\.test/acme/widget-api#7 open"
+    },
+    {
+      "name": "the board has the sprint grouped data with assignee",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "ABC-1:In Progress:Alice Dev"
+    },
+    {
+      "name": "and a ticket created this week outside the sprint",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "ABC-4:Backlog:-"
+    },
+    {
+      "name": "a Done ticket older than 7 days dropped off",
+      "type": "output",
+      "stream": "stdout",
+      "notMatches": "ABC-9"
+    },
+    {
+      "name": "no source failed",
+      "type": "output",
+      "stream": "stdout",
+      "notMatches": "\"errors\":\\{\""
+    },
+    {
+      "name": "the Last-Modified is kept in J.O.B.S storage",
+      "type": "storage",
+      "path": "^inbox-feed\\.json$",
+      "contentMatches": "\"notifLastModified\": \"Wed, 07 Oct 2026 08:00:00 GMT\""
+    }
+  ]
+}

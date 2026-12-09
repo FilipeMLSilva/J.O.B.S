@@ -1,0 +1,102 @@
+{
+  "about": "The user, 2026-10-09: retry a bounded number of times, only on transient errors, and write a sanitised report every time a retry fires, even when it worked. The GHE host answers the first `gh pr list` with a 502 (Bad Gateway) and then behaves. J.O.B.S repeats the call once, the run goes on, the PR is opened and delivered as in s01b, and a `recovered` report for the maintainers holds the raw 502 wording with no company value in it. Nothing was repeated that is not safe to repeat: exactly one `gh pr create`.",
+  "assertions": [
+    {
+      "name": "the host failed exactly one gh call, with a 502 (the scenario is real)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "injected": "502"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the same lookup was asked again and answered (retried, not abandoned)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "pr",
+          "list"
+        ],
+        "exit": 0
+      },
+      "min": 1
+    },
+    {
+      "name": "the failed lookup came before the successful one",
+      "type": "order",
+      "of": [
+        {
+          "who": "gh",
+          "injected": "502"
+        },
+        {
+          "who": "gh",
+          "argvHas": [
+            "pr",
+            "list"
+          ],
+          "exit": 0
+        },
+        {
+          "who": "gh",
+          "argvHas": [
+            "pr",
+            "create"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "exactly one pull request was created (a retry never duplicates a write)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "pr",
+          "create"
+        ]
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the run succeeded: delivered, with the PR URL shown",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "delivered[\\s\\S]*https://ghe\\.example\\.test/acme/widget-api/pull/1"
+    },
+    {
+      "name": "the CLI said a recovery report was written",
+      "type": "output",
+      "stream": "stderr",
+      "matches": "Recovery report written: "
+    },
+    {
+      "name": "a `recovered` report was written for the retry: kind, 2 tries, the way out, and the host's own 502 wording",
+      "type": "storage",
+      "path": "incident-reports/.*gh-transient.*\\.report\\.md$",
+      "contentMatches": "recovery_gh_transient[\\s\\S]*recovered after 2 tries \\(way out: retry\\)[\\s\\S]*HTTP 502: Bad Gateway"
+    },
+    {
+      "name": "the report names the command word only, and holds no company value (host, repo, ticket, URL)",
+      "type": "storage",
+      "path": "incident-reports/.*gh-transient.*\\.report\\.md$",
+      "contentNotMatches": "ghe\\.example\\.test|widget-api|ABC-101|https?://"
+    },
+    {
+      "name": "no gh call named merge",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "merge"
+        ]
+      },
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

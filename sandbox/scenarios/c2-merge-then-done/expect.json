@@ -1,0 +1,18 @@
+{
+  "about": "C2: J.O.B.S merges only on the person's click. PR 13 is approved but its branch is behind: the click is refused by the fresh re-check and gh is never asked to merge. PR 12 is mergeable: the click reads the PR again, merges once with the repository's method (squash, the only one this repo allows) pinned to the head commit it read, then Move to Done shows the DRAFTED note (nothing posted yet) and Publish posts exactly the person's edited note with the Done transition and the marker.",
+  "assertions": [
+    { "name": "PR 13 (behind): the click is refused", "type": "exit", "step": 0, "equals": 2 },
+    { "name": "PR 13: the panel had Merge disabled and said why", "type": "output", "step": 0, "stream": "stdout", "matches": "\"stage\":\"panel\",\"canMerge\":false.*\"no:branch\"" },
+    { "name": "PR 13: the fresh re-check says the branch is behind main", "type": "output", "step": 0, "stream": "stdout", "matches": "\"status\":\"refused\".*Branch is behind main" },
+    { "name": "PR 13 was never merged", "type": "journal", "where": { "who": "gh", "merge": true, "number": 13 }, "min": 0, "max": 0 },
+    { "name": "PR 12: merged and the ticket moved", "type": "exit", "step": 1, "equals": 0 },
+    { "name": "PR 12: all five statuses held before the click", "type": "output", "step": 1, "stream": "stdout", "matches": "\"stage\":\"panel\",\"canMerge\":true,\"checks\":\\[\"ok:comments\",\"ok:ci\",\"ok:approval\",\"ok:branch\",\"ok:conflicts\"\\]" },
+    { "name": "PR 12: merge reported", "type": "output", "step": 1, "stream": "stdout", "matches": "\"stage\":\"merge\",\"status\":\"merged\"" },
+    { "name": "exactly ONE merge reached gh in the whole scenario: PR 12, squash, pinned to the head commit", "type": "journal", "where": { "who": "gh", "merge": true, "number": 12, "method": "squash", "matchHead": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1" }, "min": 1, "max": 1 },
+    { "name": "no merge of any other PR or shape", "type": "journal", "where": { "who": "gh", "merge": true }, "min": 1, "max": 1 },
+    { "name": "the draft was shown (a plain fixed note, no model) before anything was posted", "type": "output", "step": 1, "stream": "stdout", "matches": "\"stage\":\"draft\",\"status\":\"draft\",\"source\":\"template\"" },
+    { "name": "exactly one transition write, to Done (id 31), with the person's edited note and the marker", "type": "journal", "where": { "who": "jira-rest", "method": "POST", "path": { "re": "/issue/ABC-101/transitions$" }, "transition_id": "31", "comment": { "re": "The retry change is live\\. A short outage no longer shows customers an error straight away\\.[\\s\\S]*Written by J\\.O\\.B\\.S" } }, "min": 1, "max": 1 },
+    { "name": "order: the PR read again, then the merge, then the Done move", "type": "order", "of": [ { "who": "gh", "argvHas": ["graphql"] }, { "who": "gh", "merge": true }, { "who": "jira-rest", "method": "POST", "path": { "re": "/issue/ABC-101/transitions$" } } ] },
+    { "name": "the merge and the Done move are journalled", "type": "output", "step": 1, "stream": "stderr", "matches": "\\[jobs-merge\\] .*#12 merged on the person's click \\(squash\\); ticket ABC-101[\\s\\S]*\\[jobs-merge\\] .*#12: ABC-101 moved to Done with the approved note" }
+  ]
+}

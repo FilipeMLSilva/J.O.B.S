@@ -1,0 +1,60 @@
+{
+  "about": "Ad-hoc work starts under TASK-0000 on a lower-case jobs/ branch. TASK-0000 must never reach the ticket pipeline; once the work is re-keyed to ABC-110 (the person renames the branch) the run follows the hook pattern with the upper-case key, and no PR stays open under TASK-0000.",
+  "assertions": [
+    {
+      "name": "step 1: TASK-0000 did not reach the writer: the run ended without success (exit 1 or 2)",
+      "type": "exit",
+      "step": 0,
+      "in": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "step 1 left nothing behind: no commit carries TASK-0000",
+      "type": "git",
+      "check": "subjects",
+      "matches": "^(?!.*TASK-0000)",
+      "min": 1
+    },
+    {
+      "name": "step 3: the re-keyed run committed (exit 0)",
+      "type": "exit",
+      "step": 2,
+      "equals": 0
+    },
+    {
+      "name": "the branch follows the pattern with the upper-case key",
+      "type": "git",
+      "check": "branch",
+      "matches": "^feature/ABC-110-"
+    },
+    {
+      "name": "the commit subject is \"ABC-110 <headline>\"",
+      "type": "git",
+      "check": "subjects",
+      "matches": "^ABC-110 .+",
+      "min": 1
+    },
+    {
+      "name": "no PR exists under TASK-0000",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvMatch": "TASK-0000"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "no pull request was created before an approval",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvMatch": "^pr create"
+      },
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

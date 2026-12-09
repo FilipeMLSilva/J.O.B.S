@@ -1,0 +1,12 @@
+{
+  "viewerWrites": true,
+  "search": [
+    {
+      "match": "text ~",
+      "issues": []
+    }
+  ],
+  "created": {
+    "key": "ABC-900"
+  }
+}

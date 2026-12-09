@@ -1,0 +1,21 @@
+{
+  "key": "ABC-1",
+  "branch": "main",
+  "timeoutMs": 120000,
+  "steps": [
+    {
+      "argv": [
+        "inbox-poll",
+        "--project",
+        "ABC",
+        "--polls",
+        "4",
+        "--first-manual",
+        "--sleep-after",
+        "3",
+        "--sleep-ms",
+        "2600"
+      ]
+    }
+  ]
+}

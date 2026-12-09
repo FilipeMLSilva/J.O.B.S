@@ -1,0 +1,7 @@
+As a gardener
+I want to earn Bloom Credits when I complete a raised bed maintenance task
+So that I can redeem them for gardening supplies at the shed
+
+Given I complete an assigned raised bed task
+When a coordinator verifies it
+Then Bloom Credits are added to my account balance

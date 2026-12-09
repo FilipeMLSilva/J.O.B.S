@@ -1,0 +1,36 @@
+{
+  "about": "Dev mode's 'Needs refinement' FOLLOWS the Refine by Devs tag the PO puts on a ticket (labels mode: the label; statuses mode: the status). It is the real queue builder (buildQueue). A tagged backlog ticket shows Needs refinement; an untagged one does NOT, even when the backlog story checker left open questions on it: those stay ADVICE (the Ticket Viewer's badge '2 open ambiguities'), never the state. h17 and h18 exercise the checker, the badge and the Start gate; they do not read the queue state and pass unchanged (their invariants hold: the findings are still stored, shown and warned about).",
+  "assertions": [
+    { "name": "exit 0", "type": "exit", "step": 0, "equals": 0 },
+    {
+      "name": "the tagged ticket shows Needs refinement in Dev (Needs you)",
+      "type": "output", "step": 0, "stream": "stdout",
+      "matches": "tagged=needs-you/Needs refinement"
+    },
+    {
+      "name": "the untagged ticket with checker findings is NOT Needs refinement: it is Backlog",
+      "type": "output", "step": 0, "stream": "stdout",
+      "matches": "untagged_with_findings=backlog/Backlog"
+    },
+    {
+      "name": "its findings are still shown, as advice (the badge)",
+      "type": "output", "step": 0, "stream": "stdout",
+      "matches": "advice=2 open ambiguities"
+    },
+    {
+      "name": "an untagged ticket the checker never saw is Backlog too (untagged = refined)",
+      "type": "output", "step": 0, "stream": "stdout",
+      "matches": "untagged_unchecked=backlog/Backlog"
+    },
+    {
+      "name": "statuses mode: the Refine by Devs STATUS is the tag; the same label is not",
+      "type": "output", "step": 0, "stream": "stdout",
+      "matches": "statuses_mode=needs-you/Needs refinement,backlog/Backlog"
+    },
+    {
+      "name": "one counted Needs you row in the queue: the tagged one only",
+      "type": "output", "step": 0, "stream": "stdout",
+      "matches": "needs_you_rows=1"
+    }
+  ]
+}

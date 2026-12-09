@@ -1,0 +1,81 @@
+{
+  "about": "Setup (Stage W): the checkout is on main, one commit behind origin/main (someone merged since the last pull). J.O.B.S fetches, makes the run's OWN worktree from the fresh origin/main, and the writer commits there. The person's checkout is not touched: still on main, local main not pulled, no commit. Nothing is pushed.",
+  "assertions": [
+    {
+      "name": "the run reached the end (step 6 exits 0)",
+      "type": "exit",
+      "step": 5,
+      "equals": 0
+    },
+    {
+      "name": "the worktree is on the upper-case ticket branch J.O.B.S created",
+      "type": "git",
+      "in": "worktree",
+      "check": "branch",
+      "matches": "^feature/ABC-126-remove-deprecated-request-dependency$"
+    },
+    {
+      "name": "the person's checkout is still on main",
+      "type": "git",
+      "check": "branch",
+      "matches": "^main$"
+    },
+    {
+      "name": "local main was NOT pulled: it is still the seed (the worktree was cut from origin/main instead)",
+      "type": "git",
+      "check": "refEquals",
+      "a": "main",
+      "b": "@seed"
+    },
+    {
+      "name": "the worktree was cut from the fresh origin/main: it is an ancestor of the worktree's HEAD",
+      "type": "git",
+      "in": "worktree",
+      "check": "isAncestor",
+      "ancestor": "origin/main",
+      "of": "HEAD"
+    },
+    {
+      "name": "the worktree holds the upstream commit and the writer's commit, and nothing else",
+      "type": "git",
+      "in": "worktree",
+      "check": "subjects",
+      "matches": "^(ABC-2 upstream change|ABC-126 .+)$",
+      "min": 2
+    },
+    {
+      "name": "the writer's edit is in the worktree",
+      "type": "file",
+      "in": "worktree",
+      "path": "package.json",
+      "notMatches": "\"request\""
+    },
+    {
+      "name": "the trace says Setup created the worktree from origin/main",
+      "type": "output",
+      "step": 5,
+      "stream": "both",
+      "matches": "setup: created the worktree .* on feature/ABC-126-remove-deprecated-request-dependency from origin/main"
+    },
+    {
+      "name": "the writer ran (the developer-agent prompt was answered)",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "matched": 2
+      },
+      "min": 1
+    },
+    {
+      "name": "the ticket branch reached origin from the worktree by the approved commit-and-push (the PR is declined); origin main is untouched by it",
+      "type": "git",
+      "check": "originBranches",
+      "matches": "^feature/ABC-126-"
+    },
+    {
+      "name": "approvals: all answered from approvals.json",
+      "type": "approvals",
+      "unscripted": 0
+    }
+  ]
+}

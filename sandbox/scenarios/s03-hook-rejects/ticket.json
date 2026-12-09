@@ -1,0 +1,7 @@
+{
+  "key": "ABC-103",
+  "summary": "Rename the id parameter",
+  "description": "As a maintainer I want the parameter named widgetId.\n\nAcceptance criteria:\nACC-1: The parameter in src/client.js is widgetId.",
+  "status": "To Do",
+  "labels": []
+}

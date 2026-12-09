@@ -1,0 +1,10 @@
+Title: Berth Tier availability for group bookings
+
+As a tour operator booking a group crossing
+I want to reserve multiple Berth Tier cabins in a single group booking
+So that everyone in my tour group can select their own quiet space
+
+Given I am creating a group booking for 12 passengers
+When I select "Add Berth Tier cabins"
+Then I can reserve up to 4 Berth Tier cabins for the group
+And the total price updates to include each cabin's $8 fee

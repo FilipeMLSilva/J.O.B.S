@@ -1,0 +1,13 @@
+{
+  "about": "The user, 2026-10-09. The sidecar is killed in the middle of the writer's request (the model stand-in kills the sidecar of the CLI that is waiting for it, once). The manager restarts it; J.O.B.S repeats the request (it is a question to the model, so asking again does no harm) and the run goes on to a single commit. Two sanitised reports are left for the maintainers: the crash (the existing sidecar_crash report) and the recovery (`sidecar_restart` and `sidecar_request_retry`, both recovered).",
+  "assertions": [
+    { "name": "the sidecar was killed in the middle of a request, as scripted", "type": "journal", "where": { "who": "copilot", "event": "sidecar-killed", "killed": true }, "min": 1, "max": 1 },
+    { "name": "the writer was asked again after the restart (two writer calls)", "type": "journal", "where": { "who": "copilot", "matched": 1 }, "min": 2 },
+    { "name": "the run reached its end: verified", "type": "output", "stream": "stdout", "matches": "ABC-101: verified" },
+    { "name": "exactly one commit (the repeat did not commit twice)", "type": "git", "check": "commitCount", "equals": 1 },
+    { "name": "the crash itself was reported (sidecar_crash)", "type": "storage", "path": "incident-reports/.*sidecar.*\\.report\\.md$", "contentMatches": "error_kind: sidecar_crash" },
+    { "name": "the restart was reported as recovered", "type": "storage", "path": "incident-reports/.*sidecar-restart.*\\.report\\.md$", "contentMatches": "recovery_sidecar_restart[\\s\\S]*recovered after" },
+    { "name": "the repeated request was reported as recovered", "type": "storage", "path": "incident-reports/.*sidecar-request-retry.*\\.report\\.md$", "contentMatches": "recovery_sidecar_request_retry[\\s\\S]*recovered after 2 tries \\(way out: retry\\)" },
+    { "name": "no report holds a company value", "type": "storage", "path": "incident-reports/.*\\.report\\.md$", "contentNotMatches": "ghe\\.example\\.test|widget-api|ABC-101" }
+  ]
+}

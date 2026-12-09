@@ -1,0 +1,5 @@
+[
+  { "match": "apply developer agent edits", "answer": "y" },
+  { "match": "commit and push", "answer": "y", "note": "the ONE commit-and-push gate: the branch already has an open PR, which the push updates" },
+  { "match": "open a pull request on", "answer": "y", "note": "would approve a new PR if one were ever proposed; the scenario asserts none is" }
+]

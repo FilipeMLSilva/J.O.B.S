@@ -1,0 +1,71 @@
+{
+  "about": "Stage J item 5: compaction that learns (\"you propose, I confirm, you remember\"). The real master chat (handleChat, master session, compactor), the real learn port against the sidecar's real learn/record and learn/tally (usage.jsonl), the real summary prompt through the routed summarize model. A delivered ticket raises a ticket-delivered proposal (a topic shift is now a question, not a compaction); accepted three times in a row it is compacted automatically on the fourth, with a note and an Undo and no question; undoing an automatic compaction is recorded and it asks again.",
+  "assertions": [
+    {
+      "name": "the first turn proposes nothing",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "turn\\.0\\.proposal=none\\n"
+    },
+    {
+      "name": "each of the first three delivered tickets raises a ticket-delivered proposal and is asked",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "turn\\.1\\.proposal=ticket-delivered\\n[\\s\\S]*turn\\.2\\.proposal=ticket-delivered\\n[\\s\\S]*turn\\.3\\.proposal=ticket-delivered\\n"
+    },
+    {
+      "name": "each acceptance is compacted and written into the usage record, newest first",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "turn\\.1\\.accepted=true\\n\\[master-run\\] turn\\.1\\.tally=accepted\\n[\\s\\S]*turn\\.2\\.tally=accepted,accepted\\n[\\s\\S]*turn\\.3\\.tally=accepted,accepted,accepted\\n"
+    },
+    {
+      "name": "on the fourth, no question: compacted automatically, with the note",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "turn\\.4\\.proposal=none\\n\\[master-run\\] turn\\.4\\.learnedNote=true\\n"
+    },
+    {
+      "name": "the automatic compaction offers Undo and does not offer Not now",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "turn\\.4\\.hasUndo=true\\n\\[master-run\\] turn\\.4\\.hasNotNow=false\\n"
+    },
+    {
+      "name": "the compaction is recorded as automatic; four in all",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "turn\\.4\\.autoRecord=true\\n\\[master-run\\] compactions=4\\n"
+    },
+    {
+      "name": "undoing the automatic compaction works and is recorded as not accepted",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "undo\\.ok=true\\n\\[master-run\\] undo\\.tally=declined,accepted,accepted,accepted\\n"
+    },
+    {
+      "name": "after the undo it asks again instead of compacting by itself",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "turn\\.5\\.proposal=ticket-delivered\\n\\[master-run\\] turn\\.5\\.learnedNote=false\\n"
+    },
+    {
+      "name": "/context reports what was learned for the trigger",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "learned=- ticket-delivered: 3 accepted of the last 4; asks first \\(3 accepts in a row make it automatic\\)\\."
+    },
+    {
+      "name": "the decisions are in the sidecar's usage record",
+      "type": "storage",
+      "path": "^usage\\.jsonl$",
+      "contentMatches": "jobs\\.compact_ticket_delivered"
+    },
+    {
+      "name": "the master state is on disk",
+      "type": "storage",
+      "path": "^context/master\\.json$",
+      "contentMatches": "\"compactions\":\\["
+    }
+  ]
+}

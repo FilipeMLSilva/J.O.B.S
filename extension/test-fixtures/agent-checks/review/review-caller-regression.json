@@ -1,0 +1,58 @@
+{
+  "id": "review-caller-regression",
+  "slot": "review",
+  "kind": "call",
+  "source": "review-pair",
+  "plants": "a regression in a caller outside the diff (src/cart.ts line 4)",
+  "input": {
+    "built": {
+      "key": "REVIEW-PAIR",
+      "title": "Return prices in cents from total()",
+      "description": "total() should return an amount in cents. Callers must keep working.",
+      "diff": "diff --git a/src/pricing.ts b/src/pricing.ts\n--- a/src/pricing.ts\n+++ b/src/pricing.ts\n@@ -3,5 +3,5 @@ export function total(items: number[]): number {\n   const sum = items.map(toCents).reduce((a, b) => a + b, 0);\n-  return applyDiscount(sum);\n+  return applyDiscount(sum) * 100;\n }\n",
+      "files": [
+        "src/pricing.ts"
+      ],
+      "criteria": [
+        "total() returns cents",
+        "Every caller of total() still computes a correct amount"
+      ],
+      "plan": "Multiply the discounted sum by 100 in total().",
+      "sources": [
+        {
+          "path": "src/pricing.ts",
+          "content": "import { applyDiscount } from './discount.js';\nimport { toCents } from './money.js';\nexport function total(items: number[]): number {\n  const sum = items.map(toCents).reduce((a, b) => a + b, 0);\n  return applyDiscount(sum) * 100;\n}\n"
+        }
+      ],
+      "notShown": [],
+      "graph": [
+        {
+          "title": "Callers of total (outside the diff)",
+          "text": "// src/cart.ts\nimport { total } from './pricing.js';\nexport function checkout(items: number[]): number {\n  const t = total(items);\n  return t + 0.5; // CALLER_REGRESSION: still adds dollars to cents\n}\n"
+        },
+        {
+          "title": "Callees of total, two levels (applyDiscount, toCents, roundTo)",
+          "text": "// src/discount.ts\nexport function applyDiscount(sum: number): number {\n  return roundTo(sum * 0.9, 2);\n}\nfunction roundTo(n: number, digits: number): number {\n  return Math.floor(n); // NESTED_CALLEE_REGRESSION: digits ignored\n}\n\n// src/money.ts\nexport function toCents(n: number): number {\n  return n * 100; // CALLBACK_BODY\n}\n"
+        }
+      ],
+      "given": [
+        "src/pricing.ts",
+        "src/cart.ts",
+        "src/discount.ts",
+        "src/money.ts"
+      ],
+      "depth": 2,
+      "widened": false
+    }
+  },
+  "expect": {
+    "findings": [
+      {
+        "file": "src/cart.ts",
+        "line": 4,
+        "within": 1
+      }
+    ],
+    "verdict": "fix"
+  }
+}

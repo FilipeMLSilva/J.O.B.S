@@ -1,0 +1,42 @@
+{
+  "me": "alice-dev",
+  "repos": {
+    "acme/widget-api": {
+      "prs": {
+        "12": {
+          "title": "[ABC-101] Add a rate limiter", "author": "alice-dev", "head": "a1a1a1a1a1a1", "headRef": "feature/ABC-101-rate-limiter", "createdDaysAgo": 2,
+          "requested": [], "mergeable": true, "mergeableState": "clean",
+          "reviews": [{ "id": 1, "user": "bob-dev", "state": "APPROVED" }],
+          "checks": [{ "name": "build", "status": "completed", "conclusion": "success" }, { "name": "lint", "status": "completed", "conclusion": "success" }]
+        },
+        "13": {
+          "title": "[ABC-102] Fix the cache key", "author": "bob-dev", "head": "b2b2b2b2b2b2", "headRef": "feature/ABC-102-cache-key", "createdDaysAgo": 5,
+          "requested": ["alice-dev"], "mergeable": true, "mergeableState": "clean",
+          "reviews": [],
+          "checks": [{ "name": "build", "status": "completed", "conclusion": "success" }, { "name": "lint", "status": "completed", "conclusion": "failure" }]
+        },
+        "14": {
+          "title": "Refactor the logger", "author": "carol-dev", "head": "c3c3c3c3c3c3", "headRef": "carol/logger", "createdDaysAgo": 9, "draft": true,
+          "requested": [], "mergeable": false, "mergeableState": "dirty",
+          "reviews": [], "checks": []
+        }
+      }
+    },
+    "acme/widget-web": {
+      "prs": {
+        "3": {
+          "title": "[ABC-120] Add the banner", "author": "bob-dev", "head": "d4d4d4d4d4d4", "headRef": "feature/ABC-120-banner", "createdDaysAgo": 1,
+          "requested": [], "mergeable": true, "mergeableState": "blocked",
+          "reviews": [{ "id": 2, "user": "alice-dev", "state": "CHANGES_REQUESTED" }],
+          "checks": [{ "name": "build", "status": "in_progress", "conclusion": null }]
+        },
+        "4": {
+          "title": "[ABC-121] Bump the dependencies", "author": "alice-dev", "head": "e5e5e5e5e5e5", "headRef": "feature/ABC-121-deps", "createdDaysAgo": 3,
+          "requested": ["bob-dev"], "mergeable": true, "mergeableState": "clean",
+          "reviews": [],
+          "checks": [{ "name": "build", "status": "completed", "conclusion": "success" }]
+        }
+      }
+    }
+  }
+}

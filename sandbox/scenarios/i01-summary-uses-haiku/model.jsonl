@@ -1,0 +1,2 @@
+{"match":"status lines for a developer's inbox[\\s\\S]*ci_failed","answer":{"items":[{"id":1,"name":"CI failed on lint","summary":"#7 failed the lint check, so the build is red until it is fixed.","urgency":"needs_you"}]}}
+{"match":"status lines for a developer's inbox[\\s\\S]*\\bapproved\\b","answer":{"items":[{"id":1,"name":"PR approved","summary":"#7 was approved, nothing more is needed from you.","urgency":"good_news"}]}}

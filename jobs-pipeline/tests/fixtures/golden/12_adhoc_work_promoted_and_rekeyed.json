@@ -1,0 +1,27 @@
+{
+  "name": "ad-hoc work promoted to the pipeline, re-keyed from TASK-0000, PR carries the real key",
+  "kind": "adhoc",
+  "adhoc": {
+    "repo": "golden/sandbox-repo",
+    "base": "main",
+    "title": "Add a request rate limiter",
+    "real_key": "GOLD-212",
+    "expect": {
+      "branch": "feature/TASK-0000-add-a-request-rate-limiter",
+      "placeholder_pr_title": "[TASK-0000] - Add a request rate limiter",
+      "unfinished": true,
+      "skipped": ["skipped fetch", "skipped refine", "skipped coding agent", "skipped poll"],
+      "rekey_branch": "feature/GOLD-212-add-a-request-rate-limiter",
+      "final_pr_title": "[GOLD-212] - Add a request rate limiter",
+      "final_run_skips_pr_open": true,
+      "jira_writes": 0,
+      "dev_may_create_ticket": false
+    }
+  },
+  "git": {
+    "branch_exists": true,
+    "commits": ["a1b2c3d add rate limiter"],
+    "diff_files": ["src/api/rate_limit.rs", "tests/rate_limit_test.rs"],
+    "diff_content": "+pub fn limit() {}\n"
+  }
+}

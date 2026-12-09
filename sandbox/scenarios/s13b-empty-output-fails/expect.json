@@ -1,0 +1,50 @@
+{
+  "about": "J13/J14/J15: the copilot CLI exits 0 with no stdout for the first 3 calls. After 3 attempts the run fails with \"returned no assistant output in 3 attempts\", makes no extraction or repair call, and saves no UNKNOWN brief or plan as done.",
+  "assertions": [
+    {
+      "name": "the run failed (exit 1)",
+      "type": "exit",
+      "equals": 1
+    },
+    {
+      "name": "the error says the Copilot CLI returned no assistant output in 3 attempts",
+      "type": "output",
+      "stream": "both",
+      "matches": "no assistant output in 3 attempts"
+    },
+    {
+      "name": "exactly 3 attempts were made on the stage whose answers were empty (3 empty calls)",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "empty": true
+      },
+      "min": 3,
+      "max": 3
+    },
+    {
+      "name": "the failed stage stopped the run: no later model call (the writer) was made on an empty brief",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "has": [
+          "answerLen"
+        ]
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "no UNKNOWN brief or plan was saved as done",
+      "type": "storage",
+      "path": "plans/.*",
+      "contentNotMatches": "UNKNOWN"
+    },
+    {
+      "name": "nothing was committed",
+      "type": "git",
+      "check": "commitCount",
+      "equals": 0
+    }
+  ]
+}

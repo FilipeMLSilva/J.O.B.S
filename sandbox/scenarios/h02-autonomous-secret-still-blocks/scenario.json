@@ -1,0 +1,5 @@
+{
+  "key": "ABC-108",
+  "branch": "feature/ABC-108-add-a-sample-config-for-tests",
+  "config": { "jobs.autonomous": true }
+}

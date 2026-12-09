@@ -1,0 +1,10 @@
+FERRY-118 -- Refund on cancelled crossing
+
+As a commuter passenger
+I want to receive an automatic refund to my original payment method when Wavecrest cancels my crossing
+So that I don't have to submit a manual refund request after a cancellation
+
+Acceptance Criteria:
+- Given a crossing is marked "Cancelled" by dock staff, when the cancellation is saved, then every passenger with a paid ticket on that crossing is refunded within 24 hours.
+- Given a refund has been issued, when the passenger opens the app, then they see a "Refunded" status on the ticket with the refund date.
+- Given the original payment method has expired, when the refund is attempted, then the passenger receives an email asking them to add a new payment method within 14 days.

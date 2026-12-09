@@ -1,0 +1,2 @@
+{"match": "You review a pull request", "answer": {"summary": "The limiter keeps per-client counts.", "criteria": [{"index": 1, "verdict": "met", "evidence": "allow() caps at 100"}, {"index": 2, "verdict": "unclear", "evidence": "no 429 path in the diff"}], "comments": []}}
+{"match": "PO-mode edge-case proposal stage", "answer": {"findings": [], "edge_cases": [{"description": "two searches arrive in the same second", "expected_behaviour": "each search is answered from the same cache entry"}]}}

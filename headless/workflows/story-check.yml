@@ -1,0 +1,77 @@
+# J.O.B.S story check (E5). Run it by hand with a ticket key; it checks the story against the docs and writes
+# proposals to the job summary. Read-only: it never writes to Jira or Confluence. One model request.
+# Needs: secret COPILOT_GITHUB_TOKEN, secret JOBS_ATLASSIAN_TOKEN, variable JOBS_JIRA_URL.
+# Install: headless/workflows/README.md.
+name: "J.O.B.S story check"
+on:
+  workflow_dispatch:
+    inputs:
+      ticket:
+        description: "Jira ticket key, for example ABC-123"
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: "jobs-story-check-${{ inputs.ticket }}"
+  cancel-in-progress: false
+jobs:
+  story-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        name: "Check out"
+      - name: "Install J.O.B.S (vendored .jobs/ or the release asset)"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          JOBS_RELEASE_REPO: "${{ vars.JOBS_RELEASE_REPO || github.repository }}"
+        run: |
+          set -euo pipefail
+          # A committed .jobs/ folder first. Otherwise the release asset, fetched with the job token from GitHub
+          # and nowhere else, and checked against its published sha256.
+          if [ ! -f .jobs/jobs-headless ]; then
+            dl="$RUNNER_TEMP/jobs-dl"
+            mkdir -p "$dl"
+            gh release download --repo "$JOBS_RELEASE_REPO" --pattern 'jobs-headless-linux-x64.tgz*' --dir "$dl"
+            (cd "$dl" && sha256sum -c jobs-headless-linux-x64.tgz.sha256)
+            mkdir -p .jobs
+            (cd "$dl" && tar -xzf jobs-headless-linux-x64.tgz -C "$GITHUB_WORKSPACE/.jobs")
+          fi
+          chmod +x .jobs/jobs-headless .jobs/jobs-core
+          echo "$GITHUB_WORKSPACE/.jobs" >> "$GITHUB_PATH"
+      - uses: astral-sh/setup-uv@v6
+        name: "Install uv (runs the Atlassian MCP)"
+      - name: "Install the Copilot CLI"
+        run: "npm install -g @github/copilot"
+      - name: "Check the story"
+        env:
+          JOBS_HEADLESS_STORAGEPATH: "${{ runner.temp }}/jobs-storage"
+          JOBS_HEADLESS_MODE: "po"
+          COPILOT_GITHUB_TOKEN: "${{ secrets.COPILOT_GITHUB_TOKEN }}"
+          JOBS_ATLASSIAN_TOKEN: "${{ secrets.JOBS_ATLASSIAN_TOKEN }}"
+          JOBS_HEADLESS_JIRAURL: "${{ vars.JOBS_JIRA_URL }}"
+          JOBS_HEADLESS_CONFLUENCEURL: "${{ vars.JOBS_CONFLUENCE_URL }}"
+          TICKET: "${{ inputs.ticket }}"
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/story-check.md"
+          if ! printf '%s' "$TICKET" | grep -Eq '^[A-Z][A-Z0-9]+-[0-9]+$'; then
+            echo "::error::The ticket input must look like ABC-123."
+            exit 1
+          fi
+          set +e
+          jobs-headless run story-check --ticket "$TICKET" > "$out"
+          code=$?
+          set -e
+          { echo "### J.O.B.S story check: $TICKET"; echo; echo '~~~'; cat "$out"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$out"
+          exit "$code"
+      - uses: actions/upload-artifact@v4
+        name: "Upload incident reports"
+        if: "${{ always() }}"
+        with:
+          name: "jobs-incident-reports"
+          path: "${{ runner.temp }}/jobs-storage/incident-reports/"
+          if-no-files-found: "ignore"
+          retention-days: "30"

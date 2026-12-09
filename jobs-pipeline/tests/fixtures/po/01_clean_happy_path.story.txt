@@ -1,0 +1,7 @@
+As a customer
+I want to view my order history
+So that I can track past purchases
+
+Given I am logged in
+When I open my order history page
+Then I see a list of my past orders sorted by date

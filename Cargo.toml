@@ -1,0 +1,50 @@
+[workspace]
+resolver = "2"
+members = [
+    "jobs-core",
+    "jobs-expose",
+    "jobs-bridge",
+    "jobs-decision",
+    "jobs-docs",
+    "jobs-guard",
+    "jobs-incident",
+    "jobs-lint",
+    "jobs-record",
+    "jobs-pipeline",
+    "jobs-trace",
+    "jobs-audit",
+    "jobs-context",
+    "jobs-health",
+    "jobs-standup",
+    "jobs-plan",
+    "jobs-route",
+    "jobs-rlcd",
+    "jobs-learn",
+    "jobs-resilience",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+
+# Packaging (A4): a release build is what gets bundled into the VSIX, so it
+# should not carry debug info (no .pdb, smaller binary) or the symbol table
+# that debug info needs. Combined with --remap-path-prefix (set at build
+# time by scripts/package.mjs) this removes this machine's absolute source
+# and registry paths from compiler-generated path metadata.
+#
+# It does not, and cannot, touch a detection-pattern string that a crate
+# embeds as literal program data (not path metadata). That used to matter
+# here: jobs-core statically linked jobs-guard, whose lab-path list and
+# secret-prefix table then rode along into jobs-core's own rodata, and the
+# packaged binary failed its own package scan against itself. Fixed by
+# splitting the two roles: the lab-path list and the packaged-output walk
+# now live only in jobs-lint, a dev-only crate jobs-core never depends on;
+# jobs-guard keeps just a full-token-shape secret scanner (no lab paths, and
+# built so its own pattern strings can't satisfy the patterns they define),
+# which jobs-core may statically link without reintroducing the problem. See
+# jobs-lint/src/lib.rs and README.md's Guard section.
+[profile.release]
+strip = true
+debug = false

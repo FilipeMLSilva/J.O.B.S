@@ -1,0 +1,123 @@
+{
+  "about": "The two-repo ticket of s25, but the person answers the PUSH question in chat (Stage Q): the popup's third choice leaves the gate pending, and the Dev chat agent's jobs_answerGate call (scripted here as the tool's input line) says push only the api repo. The api branch is pushed and gets its pull request; the web repo stays committed on its own branch, is reported as not pushed, and its origin has no branch. Written from what should happen.",
+  "assertions": [
+    {
+      "name": "the run is delivered for api only, and web is reported as left uncommitted (stderr warning), with no web pull request URL",
+      "type": "output",
+      "stream": "both",
+      "matches": "ABC-120: delivered[.][^]*widget-api: https://[^ ]*/widget-api/pull/[0-9]+[^]*committed only ghe[.]example[.]test/acme/widget-api[.] The edits in ghe[.]example[.]test/acme/widget-web stay in the working tree, uncommitted"
+    },
+    {
+      "name": "the api branch is on its origin",
+      "type": "git",
+      "check": "originBranches",
+      "matches": "^feature/ABC-120-"
+    },
+    {
+      "name": "the web branch is NOT on its origin (rev-parse exits 1)",
+      "type": "command",
+      "cmd": "git",
+      "args": [
+        "-C",
+        "../../origin-widget-web.git",
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "refs/heads/feature/ABC-120-show-the-widget-colour-in-the-catalogue"
+      ],
+      "exit": 1
+    },
+    {
+      "name": "the pre-push hook ran once, for api only",
+      "type": "journal",
+      "where": {
+        "who": "hook",
+        "hook": "pre-push",
+        "result": "push"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the commit-and-push question was answered in chat, then the gate by the tool-shaped line",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "commit and push 2 files in 2 repos|Pending commit and push question"
+        }
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "the tool-shaped answer was used (approve-subset for api)",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "answer": {
+          "re": "^gate \\{\"action\":\"approve-subset\""
+        }
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "one gh pr create, on widget-api only",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "pr",
+          "create",
+          "--repo",
+          "ghe.example.test/acme/widget-api"
+        ],
+        "argvLacks": [
+          "--hostname"
+        ]
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "no pull request on widget-web",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "pr",
+          "create",
+          "--repo",
+          "ghe.example.test/acme/widget-web"
+        ]
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "nothing is merged",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "merge"
+        ]
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "submission.md holds the api push and PR",
+      "type": "storage",
+      "path": "^submission[.]md$",
+      "contentMatches": "Repository: ghe[.]example[.]test/acme/widget-api.*### Push.*Result: pushed.*### Pull request"
+    },
+    {
+      "name": "submission.md has no section for widget-web: it was never committed, so it has no push or PR",
+      "type": "storage",
+      "path": "^submission[.]md$",
+      "contentNotMatches": "Repository: ghe[.]example[.]test/acme/widget-web"
+    }
+  ]
+}

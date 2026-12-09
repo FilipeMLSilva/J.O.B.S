@@ -1,0 +1,112 @@
+{
+  "about": "Stage I. Haiku 5.5 is not available to this account. The summary falls back to the older Haiku, each step logged: Haiku 5.5 is refused, Haiku 4.5 answers. A model that failed is remembered, so the next summary does not ask for it again. When Haiku 4.5 is then withdrawn too, the chain is exhausted and the template sentence stands, with the reason logged. The deterministic diff is untouched throughout: the events, tones and chimes are the same as without a model.",
+  "assertions": [
+    {
+      "name": "the poll loop ran to its own end",
+      "type": "exit",
+      "step": 0,
+      "equals": 0
+    },
+    {
+      "name": "Haiku 5.5 was asked for once and refused (\"model not available\")",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "model": "claude-haiku-5.5",
+        "exit": 1,
+        "modelUnavailable": true
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "then Haiku 4.5 answered the first summary",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "model": "claude-haiku-4.5",
+        "exit": 0
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the order of the steps: Haiku 5.5, then Haiku 4.5",
+      "type": "order",
+      "of": [
+        {
+          "who": "copilot",
+          "model": "claude-haiku-5.5"
+        },
+        {
+          "who": "copilot",
+          "model": "claude-haiku-4.5"
+        }
+      ]
+    },
+    {
+      "name": "each step is logged",
+      "type": "output",
+      "stream": "stderr",
+      "matches": "summarize: claude-haiku-5\\.5 is not available in Copilot; trying claude-haiku-4\\.5"
+    },
+    {
+      "name": "poll 2 carries the fallback model's sentence",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":2,[^\n]*#7 failed the lint check \\(written by the fallback model\\)\\."
+    },
+    {
+      "name": "the later summary did not ask for the model known to be missing again: Haiku 4.5 is the only model asked on poll 4, and it is now refused",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "model": "claude-haiku-4.5",
+        "exit": 1,
+        "modelUnavailable": true
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "Haiku 5.5 was never asked for twice",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "argvHas": [
+          "claude-haiku-5.5"
+        ]
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the chain is exhausted, so the template stands, and the log says why and what was tried",
+      "type": "output",
+      "stream": "stderr",
+      "matches": "summary: template used \\(model_unavailable: No summarize model is available in Copilot \\(tried claude-haiku-5\\.5, claude-haiku-4\\.5\\)"
+    },
+    {
+      "name": "poll 4 shows the deterministic sentence, not a model's",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":4,[^\n]*\"summaries\":\\[[^\\]]*[Aa]pproved"
+    },
+    {
+      "name": "and the good-news chime is the diff's own",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":4,[^\n]*\"chime\":\"good_news\""
+    },
+    {
+      "name": "no summary call ever ran on a development or unnamed model",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "model": null
+      },
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

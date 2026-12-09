@@ -1,0 +1,5 @@
+[
+  { "match": "development model", "answer": "n", "note": "The pinned model is not available to this account; J.O.B.S asks before it would use anything else, and the answer is no." },
+  { "match": "apply developer agent edits", "answer": "y" },
+  { "match": "commit and push", "answer": "n", "note": "the ONE commit-and-push gate (2.0.0) is declined: this scenario is not about publishing, and declining it keeps anything off origin" }
+]

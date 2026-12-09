@@ -1,0 +1,2 @@
+I want the search results for open plots to come back quick even when there are a lot of filters applied
+So that I am not stuck waiting around

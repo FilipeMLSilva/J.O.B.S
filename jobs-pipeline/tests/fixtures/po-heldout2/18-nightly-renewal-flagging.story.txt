@@ -1,0 +1,7 @@
+As a garden coordinator
+I want overdue plot renewals to be flagged automatically by a nightly job
+So that I do not have to check renewal dates by hand every day
+
+Given a plot renewal date has passed
+When the nightly job runs
+Then the plot is flagged overdue and I see it on my dashboard

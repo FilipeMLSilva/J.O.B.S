@@ -1,0 +1,7 @@
+{
+  "key": "ABC-104",
+  "summary": "Add a request timeout",
+  "description": "As a maintainer I want outbound calls to time out.\n\nAcceptance criteria:\nACC-1: getWidget aborts after 5 seconds.",
+  "status": "To Do",
+  "labels": []
+}

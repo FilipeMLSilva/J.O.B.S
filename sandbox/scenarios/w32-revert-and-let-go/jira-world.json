@@ -1,0 +1,63 @@
+{
+  "viewerWrites": true,
+  "transitions": {
+    "default": [
+      {
+        "id": "11",
+        "name": "Stop progress",
+        "to": "To Do"
+      },
+      {
+        "id": "31",
+        "name": "Done"
+      }
+    ]
+  },
+  "changelog": {
+    "ABC-101": [
+      {
+        "created": "2026-10-01T09:00:00.000+0000",
+        "items": [
+          {
+            "field": "status",
+            "from": "1",
+            "fromString": "Open",
+            "to": "10000",
+            "toString": "To Do"
+          }
+        ]
+      },
+      {
+        "created": "2026-10-28T14:30:00.000+0000",
+        "items": [
+          {
+            "field": "assignee",
+            "from": null,
+            "fromString": null,
+            "to": "sandbox.user",
+            "toString": "Sandbox User"
+          }
+        ]
+      },
+      {
+        "created": "2026-10-28T14:30:01.000+0000",
+        "items": [
+          {
+            "field": "status",
+            "from": "10000",
+            "fromString": "To Do",
+            "to": "3",
+            "toString": "In Progress"
+          },
+          {
+            "field": "Sprint",
+            "from": "",
+            "fromString": "",
+            "to": "812",
+            "toString": "Sprint 42"
+          }
+        ]
+      }
+    ]
+  }
+}

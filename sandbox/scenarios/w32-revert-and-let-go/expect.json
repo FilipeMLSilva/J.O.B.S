@@ -1,0 +1,85 @@
+{
+  "about": "2.2.2 (field change 32): the ticket was To Do in the backlog and unassigned until the person took it (Jira's history says so). Revert & Let Go, over the real Jira client, a real checkout and the Jira stand-in, shows the plan (To Do, back to the backlog, unassigned), then writes exactly: one transition (Stop progress, id 11), one backlog move, one unassign; J.O.B.S's records are cleared; the empty ticket branch is deleted and the branch with a commit of its own is kept. Not driven here: the cockpit button, the modal confirmation, and a sprint the ticket came from (the stand-in has no sprint to return to).",
+  "assertions": [
+    {
+      "name": "exit 0",
+      "type": "exit",
+      "step": 7,
+      "equals": 0
+    },
+    {
+      "name": "the plan names the status, the board and the assignee",
+      "type": "output",
+      "step": 7,
+      "stream": "stdout",
+      "matches": "plan=Status: back to To Do \\(not In Progress\\)\\. Board: out of the sprint, back to the backlog\\. Assignee: you are unassigned; nobody has it\\."
+    },
+    {
+      "name": "it is done",
+      "type": "output",
+      "step": 7,
+      "stream": "stdout",
+      "matches": "outcome=done"
+    },
+    {
+      "name": "the empty branch is gone, the one with work stays",
+      "type": "output",
+      "step": 7,
+      "stream": "stdout",
+      "matches": "branches=feature/ABC-101-work,main"
+    },
+    {
+      "name": "exactly one Jira transition",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "POST",
+        "path": {
+          "re": "/issue/ABC-101/transitions$"
+        }
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "it is Stop progress (id 11)",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "POST",
+        "path": {
+          "re": "/issue/ABC-101/transitions$"
+        },
+        "transition_id": "11"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the ticket is unassigned (one assignee write, no name)",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "PUT",
+        "path": {
+          "re": "/assignee$"
+        },
+        "assignee": null
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "and moved out of its sprint, back to the backlog (one agile write)",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "POST",
+        "agile": "backlog",
+        "issues": "ABC-101"
+      },
+      "min": 1,
+      "max": 1
+    }
+  ]
+}

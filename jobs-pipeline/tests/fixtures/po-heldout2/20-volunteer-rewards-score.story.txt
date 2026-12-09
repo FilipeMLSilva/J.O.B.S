@@ -1,0 +1,8 @@
+# Feature: Volunteer Rewards
+
+As a volunteer
+I want to see my Green Thumb Score along with badges, streak bonuses, etc.
+
+Given I open my volunteer profile
+When the page loads
+Then my Green Thumb Score and related badges are displayed

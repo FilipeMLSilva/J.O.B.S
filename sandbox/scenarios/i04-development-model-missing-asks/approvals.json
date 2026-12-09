@@ -1,0 +1,22 @@
+[
+  {
+    "match": "development model",
+    "answer": "n",
+    "note": "Sonnet 5.5 is not available to this account; J.O.B.S asks before it would use anything else, and the answer is no."
+  },
+  {
+    "match": "edit|apply|change",
+    "answer": "y",
+    "note": "the engine's own approval before it writes the edits into the working tree"
+  },
+  {
+    "match": "commit",
+    "answer": "y",
+    "note": "the pipeline's commit approval"
+  },
+  {
+    "match": "push",
+    "answer": "n",
+    "note": "the push approval is declined here: s01 is the local pipeline and must not publish. s01b-push-pr approves it."
+  }
+]

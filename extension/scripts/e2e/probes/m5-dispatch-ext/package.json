@@ -1,0 +1,25 @@
+{
+  "name": "m5probe",
+  "publisher": "m5pub",
+  "version": "0.0.1",
+  "private": true,
+  "displayName": "J.O.B.S M-5 dispatch lab probe (test only, never shipped)",
+  "engines": { "vscode": "^1.104.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "languageModelChatProviders": [{ "vendor": "m5", "displayName": "M5 probe model" }],
+    "chatParticipants": [{ "id": "m5.chat", "name": "m5", "fullName": "M5 probe", "description": "M-5 dispatch probe participant" }],
+    "languageModelTools": [
+      {
+        "name": "m5_long",
+        "toolReferenceName": "m5Long",
+        "displayName": "M5: long running tool",
+        "modelDescription": "Probe: runs 14 seconds and asks a modal approval in the middle.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": { "type": "object", "properties": {} }
+      }
+    ]
+  },
+  "enabledApiProposals": ["chatParticipantPrivate", "chatParticipantAdditions"]
+}

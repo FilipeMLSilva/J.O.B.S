@@ -1,0 +1,18 @@
+{
+  "key": "ABC-123",
+  "branch": "main",
+  "env": {
+    "JIRA_REST_CONTEXT_PATH": "/jira"
+  },
+  "timeoutMs": 60000,
+  "steps": [
+    {
+      "argv": [
+        "detect-context",
+        "--jira-url",
+        "{JIRA_ORIGIN}",
+        "--fresh"
+      ]
+    }
+  ]
+}

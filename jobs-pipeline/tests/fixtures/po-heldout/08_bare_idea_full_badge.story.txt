@@ -1,0 +1,1 @@
+Add a big red "Full" badge to a crossing listing once every seat and vehicle slot is booked. Currently, staff have to phone the office to get a sold-out crossing manually pulled from search results, which takes forever during peak summer weekends.

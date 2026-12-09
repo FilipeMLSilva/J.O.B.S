@@ -1,0 +1,18 @@
+{
+  "me": "alice-dev",
+  "frames": [
+    {
+      "tickets": [
+        {
+          "key": "ABC-110",
+          "summary": "Trim the cache",
+          "status": "In Progress",
+          "assignee": "alice-dev",
+          "sprint": true,
+          "updatedDaysAgo": 1,
+          "createdDaysAgo": 10
+        }
+      ]
+    }
+  ]
+}

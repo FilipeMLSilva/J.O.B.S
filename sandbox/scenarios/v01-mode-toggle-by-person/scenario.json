@@ -1,0 +1,6 @@
+{
+  "key": "ABC-101",
+  "branch": "main",
+  "timeoutSec": 120,
+  "steps": [{ "argv": ["mode-run"], "timeoutMs": 100000 }]
+}

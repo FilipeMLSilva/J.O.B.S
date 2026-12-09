@@ -1,0 +1,19 @@
+{
+  "viewerWrites": true,
+  "transitions": {
+    "default": [
+      {
+        "id": "11",
+        "name": "Backlog"
+      },
+      {
+        "id": "21",
+        "name": "In Progress"
+      },
+      {
+        "id": "31",
+        "name": "Done"
+      }
+    ]
+  }
+}

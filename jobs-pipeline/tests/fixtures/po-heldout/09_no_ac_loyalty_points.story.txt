@@ -1,0 +1,5 @@
+Title: Loyalty points on completed crossings
+
+As a frequent commuter passenger
+I want to earn 10 loyalty points automatically for every completed crossing
+So that I can redeem points for a free crossing after reaching 200 points

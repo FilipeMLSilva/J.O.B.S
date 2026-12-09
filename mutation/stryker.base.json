@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stryker-mutator/stryker/master/packages/core/schema/stryker-schema.json",
+  "testRunner": "command",
+  "coverageAnalysis": "off",
+  "checkers": [],
+  "reporters": ["json", "clear-text"],
+  "concurrency": 4,
+  "timeoutMS": 30000,
+  "timeoutFactor": 2,
+  "disableTypeChecks": false,
+  "cleanTempDir": true,
+  "ignorePatterns": ["dist", "bin", "out", "source", "test-output", ".cache", "reports", "*.vsix"]
+}

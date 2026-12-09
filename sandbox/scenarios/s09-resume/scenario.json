@@ -1,0 +1,21 @@
+{
+  "key": "ABC-109",
+  "branch": "feature/ABC-109-add-a-user-agent-header",
+  "steps": [
+    {
+      "argv": [
+        "run",
+        "run-ticket",
+        "{KEY}"
+      ],
+      "killWhen": "pipeline committed"
+    },
+    {
+      "argv": [
+        "run",
+        "run-ticket",
+        "{KEY}"
+      ]
+    }
+  ]
+}

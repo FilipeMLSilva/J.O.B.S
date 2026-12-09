@@ -1,0 +1,3 @@
+As a boat owner
+I want to see the Berth Tier of each berth
+So that I can pick the berth that fits my budget

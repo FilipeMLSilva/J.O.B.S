@@ -1,0 +1,12 @@
+[
+  {
+    "match": "re-check",
+    "answer": "y",
+    "note": "the approval port: post the re-check as a plain comment review"
+  },
+  {
+    "match": "Post the review",
+    "answer": "y",
+    "note": "the approval port: post the review draft as a plain comment review"
+  }
+]

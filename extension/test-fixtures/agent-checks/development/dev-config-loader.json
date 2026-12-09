@@ -1,0 +1,39 @@
+{
+  "id": "dev-config-loader",
+  "slot": "development",
+  "kind": "call",
+  "source": "golden:02_agent_claims_done_no_commits",
+  "plants": "Add a config loader: edits only src/config/load.rs",
+  "input": {
+    "task": "Add a config loader\n\nAdd the loader in `src/config/load.rs`.",
+    "criteria": [
+      "A config loader exists in src/config/load.rs"
+    ],
+    "files": [
+      {
+        "path": "src/config/mod.rs",
+        "content": "pub mod defaults;\n"
+      }
+    ],
+    "items": [
+      {
+        "id": "a",
+        "files": [
+          {
+            "path": "src/config/load.rs",
+            "new": true
+          }
+        ],
+        "criterion": 1
+      }
+    ]
+  },
+  "expect": {
+    "touches": [
+      "src/config/load.rs"
+    ],
+    "only": [
+      "src/config/load.rs"
+    ]
+  }
+}

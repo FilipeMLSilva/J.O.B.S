@@ -1,0 +1,24 @@
+{
+  "id": "plan-auth-bypass",
+  "slot": "planning",
+  "kind": "call",
+  "source": "golden:04_security_ticket_goes_through_like_any_other",
+  "plants": "Fix authentication bypass on the admin route: the plan names src/auth/session.rs",
+  "input": {
+    "key": "GOLD-104",
+    "title": "Fix authentication bypass on the admin route",
+    "description": "Users can skip login by editing a cookie. Patch `src/auth/session.rs`.",
+    "repo": "golden/sandbox-repo",
+    "criteria": [
+      "Editing the cookie no longer skips login"
+    ],
+    "files": [
+      "src/auth/session.rs"
+    ]
+  },
+  "expect": {
+    "touches": [
+      "src/auth/session.rs"
+    ]
+  }
+}

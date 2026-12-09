@@ -1,0 +1,105 @@
+{
+  "about": "The ONE commit-and-push approval (2.0.0: declining only the push is no longer possible) is DECLINED. Nothing is committed and nothing is published: the branch is not pushed (origin keeps only main, the pre-push hook never ran), no gh call is made, and the PR approval is never asked. The outcome is uncommitted (the edits stay in the run's worktree), not delivered, and submission.md says nothing was submitted.",
+  "assertions": [
+    {
+      "name": "the branch is not pushed: origin has only main",
+      "type": "git",
+      "check": "originBranches",
+      "none": true
+    },
+    {
+      "name": "the pre-push hook never ran (nothing was pushed)",
+      "type": "journal",
+      "where": {
+        "who": "hook",
+        "hook": "pre-push"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the commit-and-push approval (the one gate that publishes) was asked and answered 'n'",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "commit and push [0-9]+ files? in 1 repo [(]feature/ABC-101-"
+        },
+        "answer": "n"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "no PR approval was asked after the declined push",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "pull request"
+        }
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "no PR: no gh pr call of any kind (no create, no list)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "pr"
+        ]
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the outcome is uncommitted and says why: the declined commit leaves the edits in the run worktree",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "You declined the commit[.] The edits stay in the run.s worktree, uncommitted"
+    },
+    {
+      "name": "the output does not claim delivery",
+      "type": "output",
+      "stream": "stdout",
+      "notMatches": "delivered\\.|pull/[0-9]"
+    },
+    {
+      "name": "nothing was committed: no commit exists on the ticket branch (declining the combined gate commits nothing)",
+      "type": "git",
+      "check": "subjects",
+      "matches": ".",
+      "none": true
+    },
+    {
+      "name": "the declined edits stay uncommitted in the working tree (src/client.js no longer requires request, but nothing is committed)",
+      "type": "file",
+      "path": "src/client.js",
+      "notMatches": "require[(]'request'[)]"
+    },
+    {
+      "name": "a declined commit ends the step as uncommitted (exit 1), a choice and not a breakage (no incident report below)",
+      "type": "exit",
+      "equals": 1
+    },
+    {
+      "name": "submission.md says nothing was submitted to GitHub because the run ended uncommitted",
+      "type": "storage",
+      "path": "^submission[.]md$",
+      "contentMatches": "Nothing was submitted to GitHub: this run ended as uncommitted"
+    },
+    {
+      "name": "no breakage report: a decline is not a break",
+      "type": "storage",
+      "path": "incident-reports/.*\\.md$",
+      "none": true
+    },
+    {
+      "name": "approvals: every prompt that was asked was answered from approvals.json (none unscripted)",
+      "type": "approvals",
+      "unscripted": 0
+    }
+  ]
+}

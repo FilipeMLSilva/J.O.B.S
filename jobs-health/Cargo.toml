@@ -1,0 +1,24 @@
+[package]
+name = "jobs-health"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "jobs_health"
+path = "src/lib.rs"
+
+# D6 (the design notes Stage D): the health report -- audit findings (which
+# also feed the setup wizard's Verify step), a stakeholder summary, and a
+# curate list -- in six fixed sections every run. Offline: reads the spend
+# log, decision ledger, incident-report filenames, trace ids and (optionally)
+# repo instruction files, and writes one markdown file. Every dynamic string
+# goes through jobs-incident's Redactor, and the finished text is scanned for
+# secret shapes before it is returned.
+[dependencies]
+jobs-audit = { path = "../jobs-audit" }
+jobs-incident = { path = "../jobs-incident" }
+jobs-decision = { path = "../jobs-decision" }
+jobs-trace = { path = "../jobs-trace" }
+jobs-context = { path = "../jobs-context" }
+jobs-guard = { path = "../jobs-guard" }
+serde_json = "1.0.151"

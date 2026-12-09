@@ -1,0 +1,115 @@
+{
+  "about": "An open PR already exists for the ticket branch (seeded in the gh stand-in as #41). After the approved push J.O.B.S looks the PR up (`gh pr list --head <branch> --state open`) and REUSES it: no second `gh pr create` (the real gh would fail with 'a pull request ... already exists'), no PR approval, and the existing URL is the one shown. The run is delivered, nothing is merged.",
+  "assertions": [
+    {
+      "name": "the existing PR was looked up for the ticket branch, on the GHE host, with no --hostname",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "pr",
+          "list",
+          "--repo",
+          "ghe.example.test/acme/widget-api",
+          "--head",
+          "feature/ABC-101-remove-deprecated-request-dependency"
+        ],
+        "argvLacks": [
+          "--hostname"
+        ]
+      },
+      "min": 1
+    },
+    {
+      "name": "no second PR was created: 0 gh pr create",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "pr",
+          "create"
+        ]
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the PR approval was never asked (there was nothing to open)",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "pull request"
+        }
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the branch was pushed after the commit-and-push approval, before the lookup",
+      "type": "order",
+      "of": [
+        {
+          "who": "approval",
+          "title": {
+            "re": "commit and push [0-9]+ files? in 1 repo [(]feature/ABC-101-"
+          },
+          "answer": "y"
+        },
+        {
+          "who": "hook",
+          "hook": "pre-push",
+          "result": "push"
+        },
+        {
+          "who": "gh",
+          "argvHas": [
+            "pr",
+            "list"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "the ticket branch is on origin",
+      "type": "git",
+      "check": "originBranches",
+      "matches": "^feature/ABC-101-"
+    },
+    {
+      "name": "the outcome is delivered with the EXISTING PR URL (#41), and says it was reused",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "delivered\\.[\\s\\S]*the open pull request was reused: https://ghe\\.example\\.test/acme/widget-api/pull/41"
+    },
+    {
+      "name": "no new PR URL is shown",
+      "type": "output",
+      "stream": "stdout",
+      "notMatches": "pull/(?!41\\b)[0-9]+"
+    },
+    {
+      "name": "0 merges: no gh call named merge",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "merge"
+        ]
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "submission.md says the PR was reused and not created",
+      "type": "storage",
+      "path": "^submission\\.md$",
+      "contentMatches": "## Pull request.*Approval: not needed: an open pull request for the branch already exists and is reused.*Result: reused https://ghe\\.example\\.test/acme/widget-api/pull/41"
+    },
+    {
+      "name": "approvals: every prompt that was asked was answered from approvals.json (none unscripted)",
+      "type": "approvals",
+      "unscripted": 0
+    }
+  ]
+}

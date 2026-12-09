@@ -1,0 +1,49 @@
+{
+  "about": "Stage I. A steady poll makes no model call at all: after the baseline, every poll is one /notifications request answered 304, so there are no new events, so there is nothing to summarise. The summary hook is wired (--summarize) and the summarize model is available, and still the copilot stand-in is never called.",
+  "assertions": [
+    {
+      "name": "the poll loop ran to its own end",
+      "type": "exit",
+      "step": 0,
+      "equals": 0
+    },
+    {
+      "name": "after the baseline every poll is a 304",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "notifications",
+        "status": 304
+      },
+      "min": 3,
+      "max": 3
+    },
+    {
+      "name": "ZERO copilot calls: a 304 has no events, so no summary request",
+      "type": "journal",
+      "where": {
+        "who": "copilot"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "nothing was summarised, nothing was logged as asked",
+      "type": "output",
+      "stream": "stderr",
+      "notMatches": "summary: asking"
+    },
+    {
+      "name": "every poll is silent",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":4,[^\n]*\"chime\":null"
+    },
+    {
+      "name": "no model spend was recorded",
+      "type": "storage",
+      "path": "^spend\\.jsonl$",
+      "none": true
+    }
+  ]
+}

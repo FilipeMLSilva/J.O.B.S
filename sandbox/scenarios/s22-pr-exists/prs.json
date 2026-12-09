@@ -1,0 +1,11 @@
+[
+  {
+    "number": 41,
+    "url": "https://ghe.example.test/acme/widget-api/pull/41",
+    "title": "[ABC-101] - Remove deprecated `request` dependency",
+    "body": "Opened by a person earlier.",
+    "head": "feature/ABC-101-remove-deprecated-request-dependency",
+    "base": "main",
+    "state": "OPEN"
+  }
+]

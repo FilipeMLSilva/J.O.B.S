@@ -1,0 +1,7 @@
+As a volunteer
+I want to sign up for a weekend watering shift
+so I can help keep the garden healthy while members are away
+
+Given a shift has open slots
+When I select the shift and confirm
+Then my name is added to the shift roster and the coordinator is notified

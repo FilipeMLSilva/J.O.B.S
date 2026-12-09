@@ -1,0 +1,30 @@
+[package]
+name = "jobs-record"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "jobs_record"
+path = "src/lib.rs"
+
+[dependencies]
+# Bounded retry for a storage write that was refused for a moment; a note per retry becomes a report in jobs-core.
+jobs-resilience = { path = "../jobs-resilience" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Defense-in-depth redaction on write (store.rs's `redact`): the extension is
+# expected to mask secret-shaped text before an event ever leaves it (M2),
+# but this crate does not trust that promise blindly -- a record that could
+# leak a live credential is exactly the untrustworthy surface this lab's
+# design rules refuse to ship. jobs-guard already carries the full-token-shape
+# patterns (no lab paths in it, see jobs-guard/src/lib.rs), so this crate
+# reuses rather than reimplements them.
+jobs-guard = { path = "../jobs-guard" }
+
+[dev-dependencies]
+# tests/record_soak.rs (M3, the design notes B3) spawns the real jobs-core
+# binary and drives it over the actual wire protocol -- jobs-bridge's own
+# framing helpers, never re-implemented by the test. Dev-only: this never
+# reaches the shipped library or the packaged VSIX (jobs-core does not gain
+# a dependency on jobs-bridge through this).
+jobs-bridge = { path = "../jobs-bridge" }

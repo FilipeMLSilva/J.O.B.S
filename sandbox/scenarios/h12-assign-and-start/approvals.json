@@ -1,0 +1,7 @@
+[
+  {
+    "match": "Assign ABC-103 to alice-dev",
+    "answer": "y",
+    "note": "the approval port: ONE question for the assignment and the transition"
+  }
+]

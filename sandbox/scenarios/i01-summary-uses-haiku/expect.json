@@ -1,0 +1,125 @@
+{
+  "about": "Stage I. An Inbox poll with news makes ONE summary request on the summarize model (Haiku 5.5), with a capped context; the same events seen again are answered from the cache with no second request; a steady poll (a 304) makes none. The deterministic diff still decides what happened and how loud it is: the tone and the chime are the template's, only the sentence is the model's. The sandbox `copilot` stand-in journals the `--model` of every call.",
+  "assertions": [
+    {
+      "name": "the poll loop ran to its own end",
+      "type": "exit",
+      "step": 0,
+      "equals": 0
+    },
+    {
+      "name": "exactly two summary requests in four polls: the ci_failed poll and the approved poll (the baseline and the 304 make none)",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "exit": 0
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "every one of them asked for the summarize model, claude-haiku-5.5",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "model": "claude-haiku-5.5"
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "and they stayed text-only (J16): --available-tools=none_such_tool, no checker tools",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "argvHas": [
+          "--available-tools=none_such_tool",
+          "--model",
+          "claude-haiku-5.5"
+        ]
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "no call was made without a model, or with another one",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "model": null
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the context is capped: the log says how many events and characters went out, against the cap",
+      "type": "output",
+      "stream": "stderr",
+      "matches": "summary: asking the summarize model about 1 event\\(s\\), \\d+ characters \\(cap 1500\\)"
+    },
+    {
+      "name": "poll 2 shows the model's sentence for the failed check",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":2,[^\\n]*#7 failed the lint check, so the build is red until it is fixed\\."
+    },
+    {
+      "name": "the chime is still the diff's: needs-you on the failure, good news on the approval",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":2,[^\\n]*\"chime\":\"needs_you\""
+    },
+    {
+      "name": "the approval poll has the model's sentence",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":4,[^\n]*#7 was approved, nothing more is needed from you\\."
+    },
+    {
+      "name": "and the good-news chime",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":4,[^\n]*\"chime\":\"good_news\""
+    },
+    {
+      "name": "poll 3 is a 304: no summary request, silent",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":3,[^\\n]*\"chime\":null"
+    },
+    {
+      "name": "the same events seen again are a cache hit: two applications after two requests, still two requests",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"again\":true,\"askedBefore\":2,\"askedAfter\":2,\"sameSummaries\":true"
+    },
+    {
+      "name": "the stored event keeps the deterministic tone",
+      "type": "storage",
+      "path": "^inbox-feed\\.json$",
+      "contentMatches": "\"tone\": \"needs_you\""
+    },
+    {
+      "name": "the model's label is stored with the event",
+      "type": "storage",
+      "path": "^inbox-feed\\.json$",
+      "contentMatches": "\"name\": \"CI failed on lint\""
+    },
+    {
+      "name": "the requests were counted by the budget like any other model request",
+      "type": "storage",
+      "path": "^spend\\.jsonl$",
+      "contentMatches": "call"
+    },
+    {
+      "name": "no merge, no Jira write (the invariants)",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "write": true
+      },
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

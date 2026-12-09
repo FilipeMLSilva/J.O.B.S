@@ -1,0 +1,3 @@
+As a boat owner
+I want to earn Anchor Points on every booking
+So that I get rewarded for loyalty

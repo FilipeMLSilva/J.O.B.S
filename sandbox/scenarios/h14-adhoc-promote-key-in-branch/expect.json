@@ -1,0 +1,114 @@
+{
+  "about": "Ad-hoc work (committed under the placeholder TASK-0000, then the branch hand-renamed) on a hand-named branch that carries a ticket key. The key is found deterministically (branch name first, then commit messages; a key Jira does not know is dropped), confirmed through the approval port, and the branch is re-keyed with the existing re-key, following the branch pattern. No search, no model, no Jira write.",
+  "assertions": [
+    {
+      "name": "the ticket key is found from the branch name, with no search and no model",
+      "type": "output",
+      "step": 5,
+      "stream": "stdout",
+      "matches": "\"status\":\"linked\",\"key\":\"ABC-103\",\"title\":\"Add request logging\",\"source\":\"branch\""
+    },
+    {
+      "name": "it exits 0",
+      "type": "exit",
+      "step": 5,
+      "equals": 0
+    },
+    {
+      "name": "no text search was needed: the deterministic key came first",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "GET",
+        "path": {
+          "re": "/search$"
+        }
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "a key in a commit message that Jira does not know (ABC-999) is looked up and is not offered",
+      "type": "output",
+      "step": 5,
+      "stream": "stdout",
+      "notMatches": "ABC-999\",\"title"
+    },
+    {
+      "name": "ONE confirmation was asked, as the ticket match",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "This looks like ABC-103: Add request logging"
+        },
+        "answer": "y"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "no model was asked",
+      "type": "journal",
+      "where": {
+        "who": "copilot"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the branch was re-keyed following the branch pattern",
+      "type": "output",
+      "step": 5,
+      "stream": "stdout",
+      "matches": "\"rekeyed\":true,\"branch\":\"feature/ABC-103-request-logging\""
+    },
+    {
+      "name": "the checkout is on the re-keyed branch",
+      "type": "git",
+      "check": "branch",
+      "matches": "^feature/ABC-103-request-logging$"
+    },
+    {
+      "name": "the work is intact: one commit since the seed, tree clean",
+      "type": "git",
+      "check": "commitCount",
+      "equals": 1
+    },
+    {
+      "name": "the milestones went candidates, approval, linked, re-keyed",
+      "type": "output",
+      "step": 5,
+      "stream": "stderr",
+      "matches": "\\[milestones\\] promote adhoc: candidates=done awaiting_approval=done linked=done rekeyed=done"
+    },
+    {
+      "name": "the old branch name is gone locally (renamed, not copied)",
+      "type": "command",
+      "cmd": "git",
+      "args": [
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "refs/heads/wip/ABC-103-request-logging"
+      ],
+      "exit": 1
+    },
+    {
+      "name": "promoting wrote nothing to Jira and nothing to GitHub",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "write": "viewer-approved"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "nothing was pushed",
+      "type": "git",
+      "check": "originBranches",
+      "none": true
+    }
+  ]
+}

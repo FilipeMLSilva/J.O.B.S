@@ -1,0 +1,80 @@
+{
+  "about": "2.2.2 (field change 26): my ticket with three green drafts, one running draft and one PR out of draft: the cockpit's card (the real queue and focus builders) shows Resume and 'Mark all 3 ready for review' carrying exactly the three, its tooltip says the running one is left; one green draft reads 'Mark #1 ready for review'; only running drafts give no button. The click's Jira half (real Jira client + TicketLifecycle) orders the ticket to In Review ONCE (transition id 41). Not driven here: the click itself and `gh pr ready` per PR live in the VS Code panel (unit-tested in model.test.ts).",
+  "assertions": [
+    {
+      "name": "exit 0",
+      "type": "exit",
+      "step": 0,
+      "equals": 0
+    },
+    {
+      "name": "Resume, then Mark all 3 ready for review",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "buttons=Resume \\| Mark all 3 ready for review"
+    },
+    {
+      "name": "it carries exactly the three green drafts",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "ready_count=3"
+    },
+    {
+      "name": "the tooltip says the running draft is left as it is",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "tooltip_names_the_running_one=true"
+    },
+    {
+      "name": "one green draft reads Mark #1 ready for review",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "single_label=Mark #1 ready for review"
+    },
+    {
+      "name": "only running drafts: no button",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "only_running_has_button=false"
+    },
+    {
+      "name": "the ticket moves",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "ticket_moved=moved"
+    },
+    {
+      "name": "exactly one Jira transition for the whole click",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "POST",
+        "path": {
+          "re": "/issue/ABC-101/transitions$"
+        }
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "it is In Review (id 41)",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "POST",
+        "path": {
+          "re": "/issue/ABC-101/transitions$"
+        },
+        "transition_id": "41"
+      },
+      "min": 1,
+      "max": 1
+    }
+  ]
+}

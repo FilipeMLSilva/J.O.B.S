@@ -1,0 +1,5 @@
+[
+  { "match": "apply developer agent edits", "answer": "y" },
+  { "match": "commit and push", "answer": "y" },
+  { "match": "pull request", "answer": "n", "note": "the PR is declined: this scenario is not about publishing (s01b, s19 to s22 are)" }
+]

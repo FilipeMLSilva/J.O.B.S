@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Cross-platform entry point: `./jobs verify` (macOS/Linux; Windows lab uses
+# `jobs.ps1` or `cargo run -p jobs-core -- verify` directly).
+#   ./jobs verify   golden-ticket gate (B5), then the full verify
+#   ./jobs golden   golden-ticket gate only (all fixtures must pass)
+#   ./jobs package [--target <t>]   packaging (default: the one universal VSIX); refuses unless every golden fixture passes
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+# CARGO_TARGET_DIR (if set) is honoured by every cargo call below and by every test helper
+# (extension/src/testFixtures/sidecarBin.ts), so a run can build into its own target dir and
+# never lock another run's jobs-core.exe.
+if [ -n "${CARGO_TARGET_DIR:-}" ]; then case "$CARGO_TARGET_DIR" in /*|?:*) ;; *) CARGO_TARGET_DIR="$PWD/$CARGO_TARGET_DIR" ;; esac; export CARGO_TARGET_DIR; fi
+case "${1:-}" in
+  golden) exec node scripts/golden-gate.mjs ;;
+  package) shift; exec node scripts/package.mjs "$@" ;;
+  verify) node scripts/ensure-deps.mjs && node scripts/golden-gate.mjs ;;
+esac
+cargo run --quiet -p jobs-core -- "$@"

@@ -1,0 +1,180 @@
+{
+  "me": "alice-dev",
+  "pollInterval": 60,
+  "compares": {
+    "1111111111111111111111111111111111111111...2222222222222222222222222222222222222222": {
+      "total_commits": 2,
+      "commits": [
+        {
+          "sha": "aaaaaaa1111111111111111111111111111111aa",
+          "commit": {
+            "message": "ABC-101 swap the http client\n\nbody",
+            "author": {
+              "name": "Bob Dev"
+            }
+          },
+          "author": {
+            "login": "bob-dev"
+          }
+        },
+        {
+          "sha": "2222222222222222222222222222222222222222",
+          "commit": {
+            "message": "ABC-101 update the tests",
+            "author": {
+              "name": "Bob Dev"
+            }
+          },
+          "author": {
+            "login": "bob-dev"
+          }
+        }
+      ],
+      "files": [
+        {
+          "filename": "src/client.js",
+          "status": "modified",
+          "additions": 40,
+          "deletions": 3
+        },
+        {
+          "filename": "test/client.test.js",
+          "status": "modified",
+          "additions": 6,
+          "deletions": 2
+        },
+        {
+          "filename": "src/legacy.js",
+          "status": "removed",
+          "additions": 0,
+          "deletions": 12
+        }
+      ]
+    }
+  },
+  "frames": [
+    {
+      "lastModified": "Wed, 07 Oct 2026 08:00:00 GMT",
+      "threads": [
+        {
+          "number": 7,
+          "reason": "author",
+          "updated_at": "2026-10-07T08:00:00Z"
+        }
+      ],
+      "prs": {
+        "7": {
+          "title": "[ABC-101] Remove the deprecated request dependency",
+          "state": "open",
+          "author": "alice-dev",
+          "head": "1111111111111111111111111111111111111111",
+          "requested": [],
+          "assignees": [],
+          "comments": [
+            {
+              "id": 1,
+              "user": "bob-dev",
+              "body": "looks fine so far"
+            }
+          ],
+          "reviewComments": [],
+          "reviews": [],
+          "checks": [
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "build",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "lastModified": "Wed, 07 Oct 2026 09:00:00 GMT",
+      "threads": [
+        {
+          "number": 7,
+          "reason": "author",
+          "updated_at": "2026-10-07T09:00:00Z"
+        }
+      ],
+      "prs": {
+        "7": {
+          "title": "[ABC-101] Remove the deprecated request dependency",
+          "state": "open",
+          "author": "alice-dev",
+          "head": "2222222222222222222222222222222222222222",
+          "requested": [],
+          "assignees": [],
+          "comments": [
+            {
+              "id": 1,
+              "user": "bob-dev",
+              "body": "looks fine so far"
+            }
+          ],
+          "reviewComments": [],
+          "reviews": [],
+          "checks": [
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "build",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "lastModified": "Wed, 07 Oct 2026 09:00:00 GMT",
+      "threads": [
+        {
+          "number": 7,
+          "reason": "author",
+          "updated_at": "2026-10-07T09:00:00Z"
+        }
+      ],
+      "prs": {
+        "7": {
+          "title": "[ABC-101] Remove the deprecated request dependency",
+          "state": "open",
+          "author": "alice-dev",
+          "head": "2222222222222222222222222222222222222222",
+          "requested": [],
+          "assignees": [],
+          "comments": [
+            {
+              "id": 1,
+              "user": "bob-dev",
+              "body": "looks fine so far"
+            }
+          ],
+          "reviewComments": [],
+          "reviews": [],
+          "checks": [
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "build",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

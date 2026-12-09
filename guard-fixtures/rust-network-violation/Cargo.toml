@@ -1,0 +1,12 @@
+# Fixture for jobs-guard's M2 planted-violation test (A3, the design notes):
+# a Cargo.toml that depends on `reqwest`, which the no-network dependency
+# scan must reject. Not a workspace member and never built — jobs-guard only
+# reads this file as text.
+
+[package]
+name = "fixture-rust-network-violation"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+reqwest = "0.11"

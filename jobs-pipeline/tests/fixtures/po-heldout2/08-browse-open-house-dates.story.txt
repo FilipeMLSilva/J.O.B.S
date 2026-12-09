@@ -1,0 +1,3 @@
+As a visitor
+I want to browse open house dates for the garden
+So that I can plan a visit before applying for a plot

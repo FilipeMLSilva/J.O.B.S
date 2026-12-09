@@ -1,0 +1,20 @@
+[package]
+name = "jobs-incident"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "jobs_incident"
+path = "src/lib.rs"
+
+[dependencies]
+# Pattern matching for the sanitizer (sanitize.rs): hostnames, ticket keys,
+# home paths, and friends need real quantified patterns, not
+# `.contains()` — same reasoning as jobs-guard's secrets.rs.
+regex = "1.13.1"
+# Secret-shaped matching is not reimplemented here: jobs-guard already
+# carries full-token-shape patterns with no lab paths in it (see
+# jobs-guard/src/lib.rs), so this crate reuses it exactly the way
+# jobs-record's store.rs does. Also reuses jobs_guard::Mode for the report's
+# `mode` field rather than defining a second Dev/PO enum.
+jobs-guard = { path = "../jobs-guard" }

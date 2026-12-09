@@ -1,0 +1,108 @@
+{
+  "about": "GitHub answers 429 with Retry-After: the feed reports it as a failure (the PR list is kept, not emptied), backs off for the time it was told, makes NO request while backing off, and carries on with a 304 once the time has passed.",
+  "assertions": [
+    {
+      "name": "the poll loop ran to its own end",
+      "type": "exit",
+      "step": 0,
+      "equals": 0
+    },
+    {
+      "name": "the scripted 429 was received",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "notifications",
+        "status": 429
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "only three /notifications requests in four polls: none during the backoff",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "notifications"
+      },
+      "min": 3,
+      "max": 3
+    },
+    {
+      "name": "after the backoff the poll is a conditional 304",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "notifications",
+        "status": 304
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "no gh call was malformed (right host, scripted route)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "findingMatch": "."
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "zero `copilot` calls: the inbox never asks a model",
+      "type": "journal",
+      "where": {
+        "who": "copilot"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "Jira is read over REST: no connector is started for the whole session",
+      "type": "journal",
+      "where": {
+        "who": "mcp",
+        "event": "initialize"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "poll 2 is reported as a failed source",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":2,[^\\n]*\"errors\":\\{\"prs\":\"[^\"]*slow down"
+    },
+    {
+      "name": "and the Retry-After (2 s) sets the backoff, not our own guess",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":2,[^\\n]*\"backoffSec\":[12]}"
+    },
+    {
+      "name": "the pull request list is kept through the failure",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":2,[^\\n]*\"prs\":\\[\"ghe\\.example\\.test/acme/widget-api#7 open\"\\]"
+    },
+    {
+      "name": "poll 3 is skipped inside the backoff",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":3,[^\\n]*\"skipped\":true"
+    },
+    {
+      "name": "poll 4 is back to normal",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":4,[^\\n]*\"skipped\":false[^\\n]*\"errors\":\\{\\}[^\\n]*\"backoffUntil\":null"
+    },
+    {
+      "name": "the backoff is cleared in storage",
+      "type": "storage",
+      "path": "^inbox-feed\\.json$",
+      "contentMatches": "\"attempts\": 0"
+    }
+  ]
+}

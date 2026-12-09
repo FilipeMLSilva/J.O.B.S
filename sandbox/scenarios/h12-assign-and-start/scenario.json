@@ -1,0 +1,59 @@
+{
+  "key": "ABC-103",
+  "branch": "main",
+  "timeoutMs": 90000,
+  "env": {
+    "JIRA_DC_NOTHING": null
+  },
+  "config": {
+    "jobs.jira.projectKey": "ABC"
+  },
+  "steps": [
+    {
+      "argv": [
+        "run",
+        "tickets"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "ticket-open",
+        "--key",
+        "ABC-103"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "ticket-open",
+        "--key",
+        "ABC-105"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "ticket-start",
+        "--key",
+        "ABC-105"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "ticket-start",
+        "--key",
+        "ABC-103"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "ticket-open",
+        "--key",
+        "ABC-103"
+      ]
+    }
+  ]
+}

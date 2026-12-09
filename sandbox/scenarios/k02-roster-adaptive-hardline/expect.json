@@ -1,0 +1,112 @@
+{
+  "about": "Stage K, the blanket (the design notes). The agent roster, the Adaptive blanket and the Hardline move with the real sidecar and the real roster and expose engines in a sandbox home: five repos (the earlier tool's 3 stacks and 2 others) are scanned (since 2.5.0 none is attributed to a shipped agent: all five are unhandled and suggested J.O.B.S Dev); the roster refresh fills the map (an unmapped repo with no compatible agent is J.O.B.S Dev, the fallback; since 2.5.1 M5a the Agents page, its dropdown and Add New Definition are gone, a new agent is made in the Scaffold Agent chat); an unknown stack ASKS for its build and test commands; two of the person's agents are integrated (mapped in the map file); the blanket suppresses the rest through VS Code's own settings (never by moving files) and Turn off restores them exactly; Expose then turns Adaptive into Hardline: the 2 integrated agents move into J.O.B.S's agent folder, the 1 not integrated and the alien mechanism go to ~/.copilot-backups/<UTC>-pre-expose with a manifest, state stays; the Diff lists exactly the 2 adopted agents as new, sanitised files; and the restore after a reinstall is byte for byte.",
+  "assertions": [
+    {
+      "name": "since 2.5.0 no repository is attributed to a shipped agent (the three stack defaults are retired)",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "scan\\.attributed=\n"
+    },
+    {
+      "name": "every one of the five stacks is unhandled, grouped by signature",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "scan\\.unhandled=java\\+maven:acme/tool,kotlin\\+gradle:acme/payments,node\\+npm:acme/app,node\\+pnpm:acme/web,terraform:acme/infra\n"
+    },
+    {
+      "name": "the roster refresh fills the map: an unmapped repo with no compatible agent is J.O.B.S Dev as the fallback, and a repo the person mapped keeps its agent",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "fallback\\.web=dev:true[\\s\\S]*fallback\\.payments=payments-agent"
+    },
+    {
+      "name": "an unknown stack ASKS for its build and test commands (the facts the Scaffold Agent chat reads)",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "unknown\\.status=needs-commands[\\s\\S]*unknown\\.missing=build,test"
+    },
+    {
+      "name": "no ~/.copilot/jobs folder exists before Expose",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "noJobsFolderYet=true"
+    },
+    {
+      "name": "two of the person's agents are integrated (mapped in the map file)",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "integrated=alpha,payments-agent"
+    },
+    {
+      "name": "the blanket suppresses the user's agent folder, leaves the MCP server alone (VS Code has no user-level switch for it), and mirrors only J.O.B.S and the integrated agents",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "blanket\\.on=true[\\s\\S]*blanket\\.agentsFolderOff=true[\\s\\S]*blanket\\.mcpNotSuppressed=true[\\s\\S]*blanket\\.mirror=alpha\\.agent\\.md,payments-agent\\.agent\\.md"
+    },
+    {
+      "name": "nothing in ~/.copilot was moved or changed by the blanket",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "blanket\\.originalsUntouched=true"
+    },
+    {
+      "name": "Turn off puts every setting back exactly and removes the mirror",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "turnOff\\.settingsExactlyBack=true[\\s\\S]*turnOff\\.mirrorGone=true"
+    },
+    {
+      "name": "Turn on puts the blanket back",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "turnOn\\.on=true"
+    },
+    {
+      "name": "Expose lifts the blanket and its warning says how many items move to a backup and how many are adopted",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "expose\\.done=true[\\s\\S]*expose\\.blanketLifted=true[\\s\\S]*expose\\.warningListsMoves=true"
+    },
+    {
+      "name": "the 2 integrated agents are in J.O.B.S's agent folder and the third is not",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "hardline\\.inJobsFolder=true[\\s\\S]*hardline\\.notIntegratedNotInJobsFolder=true"
+    },
+    {
+      "name": "the 1 not integrated and the alien mechanism are in ~/.copilot-backups/<UTC>-pre-expose with a manifest",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "hardline\\.backupName=true[\\s\\S]*hardline\\.notIntegratedInBackup=true[\\s\\S]*hardline\\.alienInBackup=true[\\s\\S]*hardline\\.manifest=true"
+    },
+    {
+      "name": "state stays, alien mechanism left ~/.copilot",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "hardline\\.stateStays=true[\\s\\S]*hardline\\.alienLeftCopilot=true"
+    },
+    {
+      "name": "the Diff lists exactly the 2 adopted agents as new files",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "diff\\.adoptedCount=2[\\s\\S]*diff\\.onlyNewAgentFiles=true"
+    },
+    {
+      "name": "the sanitiser ran over the adopted agents and the note lists them as adopted user agents",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "diff\\.emailRedacted=true[\\s\\S]*diff\\.listedAsAdopted=true"
+    },
+    {
+      "name": "the restore after a reinstall brings the setup back byte for byte",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "restore\\.offered=true[\\s\\S]*restore\\.byteIdentical=true"
+    },
+    {
+      "name": "the run ended by itself with exit 0",
+      "type": "exit",
+      "equals": 0
+    }
+  ]
+}

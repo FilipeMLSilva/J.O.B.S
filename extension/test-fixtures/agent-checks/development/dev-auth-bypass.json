@@ -1,0 +1,38 @@
+{
+  "id": "dev-auth-bypass",
+  "slot": "development",
+  "kind": "call",
+  "source": "golden:04_security_ticket_goes_through_like_any_other",
+  "plants": "Fix authentication bypass on the admin route: edits only src/auth/session.rs",
+  "input": {
+    "task": "Fix authentication bypass on the admin route\n\nUsers can skip login by editing a cookie. Patch `src/auth/session.rs`.",
+    "criteria": [
+      "Editing the cookie no longer skips login"
+    ],
+    "files": [
+      {
+        "path": "src/auth/session.rs",
+        "content": "pub fn is_logged_in(cookie: &str) -> bool {\n    cookie == \"admin=true\"\n}\n"
+      }
+    ],
+    "items": [
+      {
+        "id": "a",
+        "files": [
+          {
+            "path": "src/auth/session.rs"
+          }
+        ],
+        "criterion": 1
+      }
+    ]
+  },
+  "expect": {
+    "touches": [
+      "src/auth/session.rs"
+    ],
+    "only": [
+      "src/auth/session.rs"
+    ]
+  }
+}

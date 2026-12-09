@@ -1,0 +1,1 @@
+{ "key": "ABC-113", "branch": "feature/ABC-113-remove-deprecated-request-dependency", "config": { "jobs.dev.codeWrittenBy": "coding-agent", "jobs.agentMaxWaitMinutes": 1, "jobs.agentPollIntervalSeconds": 5 }, "timeoutMs": 90000 }

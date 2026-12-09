@@ -1,0 +1,6 @@
+{
+  "key": "ABC-900",
+  "summary": "Emit request metrics",
+  "description": "x\n\nh2. Acceptance Criteria\n* a counter\n",
+  "labels": []
+}

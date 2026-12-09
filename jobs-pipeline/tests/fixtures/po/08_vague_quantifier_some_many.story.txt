@@ -1,0 +1,7 @@
+As a support agent
+I want to see some tickets flagged as urgent
+So that many customers get faster help
+
+Given there are open tickets
+When tickets are flagged urgent
+Then agents see them first

@@ -1,0 +1,5 @@
+[
+  { "match": "apply developer agent edits", "answer": "y" },
+  { "match": "commit and push.*widget-api.*widget-web", "answer": "y", "note": "the ONE commit-and-push approval for both repos (Stage Q, 2.0.0)" },
+  { "match": "pull request", "answer": "n", "note": "the PR is declined: this scenario is not about publishing (s25 publishes)" }
+]

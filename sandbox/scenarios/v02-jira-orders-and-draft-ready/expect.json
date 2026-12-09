@@ -1,0 +1,18 @@
+{
+  "about": "2.2.1 (field changes 7 and 10): commits on a branch of a To Do ticket raise ONE order 'Move to In Progress' (no Jira write: an order is not a question and not a move); a repeat adds nothing; a draft J.O.B.S opened moves nothing; carrying the order out writes exactly one transition (In Progress, id 21) and clears it; once In Progress nothing more is ordered; marking the draft ready moves the ticket to In Review (id 41). Real Jira client and TicketLifecycle.",
+  "assertions": [
+    { "name": "exit 0", "type": "exit", "step": 0, "equals": 0 },
+    { "name": "the order is raised", "type": "output", "step": 0, "stream": "stdout", "matches": "work_started=offered" },
+    { "name": "it is the order-start kind", "type": "output", "step": 0, "stream": "stdout", "matches": "order_label=order-start" },
+    { "name": "a repeat raises nothing", "type": "output", "step": 0, "stream": "stdout", "matches": "repeat=skipped" },
+    { "name": "one order waits, and it needs you", "type": "output", "step": 0, "stream": "stdout", "matches": "order_count=1[^]*notified=needs_you" },
+    { "name": "a draft J.O.B.S opened moves nothing", "type": "output", "step": 0, "stream": "stdout", "matches": "opened_draft=skipped" },
+    { "name": "nothing settles while the ticket is To Do", "type": "output", "step": 0, "stream": "stdout", "matches": "settle_before=0" },
+    { "name": "carrying the order out moves the ticket and clears it", "type": "output", "step": 0, "stream": "stdout", "matches": "carried_out=moved[^]*orders_after=0" },
+    { "name": "once In Progress nothing is ordered", "type": "output", "step": 0, "stream": "stdout", "matches": "start_again=already" },
+    { "name": "marking the draft ready moves the ticket to In Review", "type": "output", "step": 0, "stream": "stdout", "matches": "ready_for_review=moved" },
+    { "name": "exactly two Jira writes: In Progress (21), then In Review (41)", "type": "journal", "where": { "who": "jira-rest", "method": "POST", "path": { "re": "/issue/ABC-101/transitions$" } }, "min": 2, "max": 2 },
+    { "name": "the In Progress move is id 21", "type": "journal", "where": { "who": "jira-rest", "method": "POST", "path": { "re": "/transitions$" }, "transition_id": "21" }, "min": 1, "max": 1 },
+    { "name": "the In Review move is id 41", "type": "journal", "where": { "who": "jira-rest", "method": "POST", "path": { "re": "/transitions$" }, "transition_id": "41" }, "min": 1, "max": 1 }
+  ]
+}

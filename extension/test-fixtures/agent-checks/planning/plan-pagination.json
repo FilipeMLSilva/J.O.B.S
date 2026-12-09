@@ -1,0 +1,24 @@
+{
+  "id": "plan-pagination",
+  "slot": "planning",
+  "kind": "call",
+  "source": "golden:09_kill_switch_stops_run",
+  "plants": "Add pagination: the plan names src/list/page.rs",
+  "input": {
+    "key": "GOLD-109",
+    "title": "Add pagination",
+    "description": "Paginate the list in `src/list/page.rs`.",
+    "repo": "golden/sandbox-repo",
+    "criteria": [
+      "The list in src/list/page.rs is paginated"
+    ],
+    "files": [
+      "src/list/page.rs"
+    ]
+  },
+  "expect": {
+    "touches": [
+      "src/list/page.rs"
+    ]
+  }
+}

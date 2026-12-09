@@ -1,0 +1,83 @@
+{
+  "about": "The user, 2026-10-09: a fallback is never silent. A prompt's own entry in the exposed models.json (`dev-refine` -> claude-pinned-private-1) PINS the development model for the ticket brief, and that model is not available to this account. Before this pass the headless host fell back to the Copilot CLI's default model with one log line: a silent downgrade of development work. Now J.O.B.S says so and ASKS, exactly as it does for the role's own model (i04); the question is answered no. The brief is never sent to any other model, and a sanitised report for the maintainers holds the raw error text the CLI gave. (The writer and the checker have no pin of their own, so they use the development role's model as always.)",
+  "assertions": [
+    {
+      "name": "the exposed folder was loaded, so the pin is real (it came from models.json, not from a role)",
+      "type": "output",
+      "stream": "stderr",
+      "matches": "exposed folder: loaded"
+    },
+    {
+      "name": "the question was asked, naming the pinned model, and answered no",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "development model claude-pinned-private-1 is not available"
+        },
+        "answer": "n"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the pinned model was asked for, and refused",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "model": "claude-pinned-private-1",
+        "exit": {
+          "re": "^(?!0$)"
+        }
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "no call for the pinned model succeeded",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "model": "claude-pinned-private-1",
+        "exit": 0
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the brief (the first stand-in entry) was never answered by any other model: no downgrade to the CLI default",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "matched": 0,
+        "exit": 0
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the choice is logged, and the log says the pin was the cause",
+      "type": "output",
+      "stream": "stderr",
+      "matches": "development: pinned model claude-pinned-private-1 is not available[\\s\\S]*the decision was stop"
+    },
+    {
+      "name": "a sanitised report for the maintainers was written, naming the decision and keeping the CLI's own wording",
+      "type": "storage",
+      "path": "incident-reports/.*model-dev-decision.*\\.report\\.md$",
+      "contentMatches": "recovery_model_dev_decision[\\s\\S]*model 'claude-pinned-private-1' is not available"
+    },
+    {
+      "name": "the report holds no company value",
+      "type": "storage",
+      "path": "incident-reports/.*model-dev-decision.*\\.report\\.md$",
+      "contentNotMatches": "ghe\\.example\\.test|widget-api|ABC-101"
+    },
+    {
+      "name": "nothing was pushed (the commit-and-push gate is declined in this scenario)",
+      "type": "git",
+      "check": "originBranches",
+      "none": true
+    }
+  ]
+}

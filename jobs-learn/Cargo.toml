@@ -1,0 +1,19 @@
+[package]
+name = "jobs-learn"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "jobs_learn"
+path = "src/lib.rs"
+
+# E6 (the design notes Stage E): the local record learns behaviour. A
+# deterministic pass over jobs-record's usage log (no model, no network) that
+# proposes preference rules, and the store of approved and removed rules.
+# Writing a rule into an instructions file is jobs-context's marked-block
+# writer; this crate never touches a file but its own state.
+[dependencies]
+jobs-record = { path = "../jobs-record" }
+jobs-context = { path = "../jobs-context" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"

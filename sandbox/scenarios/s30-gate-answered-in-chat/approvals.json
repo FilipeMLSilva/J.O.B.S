@@ -1,0 +1,6 @@
+[
+  { "match": "apply developer agent edits", "answer": "y" },
+  { "match": "commit and push.*widget-api.*widget-web", "answer": "chat", "note": "the person picks \"Answer in chat\" on the ONE commit-and-push question (2.0.0): the gate stays pending" },
+  { "match": "Pending (gate|commit)", "answer": "gate {\"action\":\"approve-subset\",\"repos\":[\"ghe.example.test/acme/widget-api\"]}", "note": "the Dev chat agent's jobs_answerGate call, scripted as the tool input: commit and push only the api repo" },
+  { "match": "open a pull request on", "answer": "y", "note": "the pull request question now lists only the api repo" }
+]

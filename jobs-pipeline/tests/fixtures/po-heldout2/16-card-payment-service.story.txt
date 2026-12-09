@@ -1,0 +1,7 @@
+As a plot renter
+I want to pay my seasonal fee by card
+So that my plot stays reserved
+
+Given I submit my card details
+When the system calls the payments service to charge my card
+Then my fee is marked paid and a receipt is emailed to me

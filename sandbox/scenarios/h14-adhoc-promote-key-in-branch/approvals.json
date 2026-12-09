@@ -1,0 +1,7 @@
+[
+  {
+    "match": "This looks like ABC-103: Add request logging. Use it\\?",
+    "answer": "y",
+    "note": "the ticket-match confirm, through the approval port"
+  }
+]

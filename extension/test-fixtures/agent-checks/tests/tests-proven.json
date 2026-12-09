@@ -1,0 +1,45 @@
+{
+  "id": "tests-proven",
+  "slot": "tests",
+  "kind": "call",
+  "source": "golden:01_normal_ticket_to_verified_pr",
+  "plants": "a test that ran and proves the criterion",
+  "input": {
+    "key": "GOLD-101",
+    "criteria": [
+      "Requests over the limit are refused"
+    ],
+    "suites": [
+      {
+        "kind": "unit",
+        "command": "cargo test",
+        "framework": "cargo test",
+        "status": "passed",
+        "detail": "3 passed",
+        "tail": "running 3 tests\ntest refuses_over_the_limit ... ok\ntest result: ok. 3 passed; 0 failed; 0 ignored"
+      }
+    ],
+    "tests": [
+      {
+        "path": "tests/rate_limit_test.rs",
+        "content": "#[test]\nfn refuses_over_the_limit() {\n    let l = Limiter::new(2);\n    assert!(l.allow());\n    assert!(l.allow());\n    assert!(!l.allow());\n}\n"
+      }
+    ],
+    "map": [
+      {
+        "kind": "unit",
+        "framework": "cargo test",
+        "specs": "tests/*_test.rs"
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "pass",
+    "criteria": [
+      {
+        "n": 1,
+        "met": true
+      }
+    ]
+  }
+}

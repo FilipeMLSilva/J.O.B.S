@@ -1,0 +1,23 @@
+{
+  "key": "ABC-105",
+  "branch": "feature/ABC-105-pin-the-node-engine",
+  "env": {
+    "JOBS_ATLASSIAN_TOKEN": null,
+    "JOBS_CONFLUENCE_TOKEN": null
+  },
+  "steps": [
+    {
+      "argv": [
+        "run",
+        "run-ticket",
+        "{KEY}"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "decisions"
+      ]
+    }
+  ]
+}

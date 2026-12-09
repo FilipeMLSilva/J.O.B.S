@@ -1,0 +1,6 @@
+{
+  "key": "ABC-1",
+  "summary": "Inbox sandbox ticket",
+  "description": "The inbox scenarios read the board and gh, not this ticket.",
+  "labels": []
+}

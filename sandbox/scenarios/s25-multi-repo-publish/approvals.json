@@ -1,0 +1,5 @@
+[
+  { "match": "apply developer agent edits", "answer": "y" },
+  { "match": "commit and push.*widget-api.*widget-web", "answer": "y", "note": "the ONE commit-and-push approval for both repos (2.0.0; each answer is single-use, so a second commit or push question would find none left and be declined)" },
+  { "match": "open 2 pull requests|pull request", "answer": "y", "note": "the ONE pull request approval for both repos" }
+]

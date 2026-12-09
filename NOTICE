@@ -1,0 +1,12 @@
+J.O.B.S
+Copyright 2026 Filipe Silva
+
+Released under the MIT Licence (see LICENSE).
+
+Third-party components are used under their own licences:
+- Parts of the Jira client (extension/src/jira/) are TypeScript ports of code from
+  jira-cli (MIT, Copyright (c) 2022 Ankit Pokhrel). See extension/THIRD-PARTY-NOTICES.
+- Manrope and IBM Plex Mono web fonts (extension/media/fonts): SIL Open Font
+  Licence 1.1. The licence texts are beside the fonts.
+- The npm and Rust dependencies pinned in extension/package-lock.json,
+  headless/package-lock.json and Cargo.lock, each under its own licence.

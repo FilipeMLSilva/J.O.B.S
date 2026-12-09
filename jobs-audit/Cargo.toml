@@ -1,0 +1,24 @@
+[package]
+name = "jobs-audit"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "jobs_audit"
+path = "src/lib.rs"
+
+# D2 + D5 (the design notes Stage D): audit export and budget enforcement.
+# Local and offline: reads the decision ledger, the spend log and the saved
+# traces, and writes markdown + JSON that has been through jobs-incident's
+# Redactor. The budget decorator wraps a ModelClient, exactly like
+# jobs-trace's recorder does, so jobs-pipeline is not edited.
+[dependencies]
+jobs-pipeline = { path = "../jobs-pipeline" }
+jobs-incident = { path = "../jobs-incident" }
+jobs-decision = { path = "../jobs-decision" }
+jobs-trace = { path = "../jobs-trace" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+
+[dev-dependencies]
+jobs-guard = { path = "../jobs-guard" }

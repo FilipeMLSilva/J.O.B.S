@@ -1,0 +1,26 @@
+{
+  "name": "jobs-e2e-companion",
+  "displayName": "J.O.B.S E2E companion (test only, never shipped)",
+  "publisher": "jobs-e2e",
+  "version": "0.0.1",
+  "private": true,
+  "engines": {
+    "vscode": "^1.104.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "languageModelChatProviders": [
+      {
+        "vendor": "copilot",
+        "displayName": "Copilot (E2E fake)"
+      },
+      {
+        "vendor": "jobs-e2e",
+        "displayName": "J.O.B.S E2E (fake)"
+      }
+    ]
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "about": "Stage J item 12 (everything after the chat exists; opening the chat window itself needs VS Code and is E2E J02). A handoff opened in its own chat: /open binds the chat to the handoff WITHOUT a model call and the master lists it; a question is answered from the handoff's own record (brief, report), not the master state; a decision turn goes back as ONE milestone entry plus a decisions-log line while the master's turn log, summary and compaction stay untouched; the master's /context shows the entry with an Open in chat button carrying the handoff id; the transcript is a file, never in master.json; /open in a chat that already has turns opens nothing.",
+  "assertions": [
+    {
+      "name": "/open answers without a model call and names the chat",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "open\\.kind=answered\\n\\[master-run\\] open\\.noModelCall=true\\n\\[master-run\\] open\\.title=true\\n\\[master-run\\] open\\.stamped=true\\n"
+    },
+    {
+      "name": "the master lists the new handoff, not in flight",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "open\\.listedInMaster=\\[\\\"reviewer:PR-12:blocked\\\"\\]\\n"
+    },
+    {
+      "name": "a question is answered from the handoff, and the reply stays on the handoff",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "question\\.fromHandoff=true\\n\\[master-run\\] question\\.noMasterState=true\\n\\[master-run\\] question\\.stamped=true\\n\\[master-run\\] question\\.entriesBefore=0\\n"
+    },
+    {
+      "name": "a decision turn becomes exactly one 'decided in chat' entry, with a report tail and no master decision: what is decided in a chat stays in that chat",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "decision\\.stamped=true\\n\\[master-run\\] decision\\.entries=1\\n\\[master-run\\] decision\\.reportTail=true\\n\\[master-run\\] decision\\.inMasterDecisions=\\[\\]\n"
+    },
+    {
+      "name": "the master's own turn log, summary and compaction are untouched",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "master\\.turnLogUntouched=true\\n\\[master-run\\] master\\.summaryUntouched=true\\n\\[master-run\\] master\\.noCompaction=true\\n"
+    },
+    {
+      "name": "the master's /context shows the entry and an Open in chat button with the handoff id",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "master\\.contextShowsEntry=true\\n\\[master-run\\] master\\.openButton=true\\n"
+    },
+    {
+      "name": "the transcript has the turns; the master state does not hold it",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "transcript\\.hasDecisionTurn=true\\n\\[master-run\\] master\\.doesNotHoldTranscript=true\\n"
+    },
+    {
+      "name": "/open in the master chat opens nothing",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "masterOpen\\.opensNothing=true\\n"
+    },
+    {
+      "name": "the handoff transcript is a file under context/handoffs",
+      "type": "storage",
+      "path": "^context/handoffs/h-reviewer-PR-12-.*\\.md$",
+      "contentMatches": "Person: looks good, approve it and post the review"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "key": "ABC-102",
+  "summary": "Rename getWidget to fetchWidget",
+  "description": "As a maintainer I want a clearer function name.\n\nAcceptance criteria:\nACC-1: The exported function is named fetchWidget.\nACC-2: No reference to getWidget remains in src/.",
+  "status": "To Do",
+  "labels": []
+}

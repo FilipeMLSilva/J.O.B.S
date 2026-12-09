@@ -1,0 +1,72 @@
+{
+  "about": "Stage I. Everything that affects development asks for the development model, Claude Sonnet 5.5: the ticket refinement, the local writer and the checker that reads the checkout. This is the same happy path as s01 (writer, hooks, tests, checker, verified), and the `copilot` stand-in journals the `--model` of every call. Nothing in this run goes to a summarize or light model.",
+  "assertions": [
+    {
+      "name": "the run reached outcome verified",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "verified|delivered|pull/"
+    },
+    {
+      "name": "the refine call, the writer and the checker each asked for claude-sonnet-5.5 (at least three calls)",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "exit": 0,
+        "argvHas": [
+          "--model",
+          "claude-sonnet-5.5"
+        ]
+      },
+      "min": 3
+    },
+    {
+      "name": "the writer (model.jsonl entry 1) used it",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "matched": 1,
+        "model": "claude-sonnet-5.5"
+      },
+      "min": 1
+    },
+    {
+      "name": "the checker, which reads the checkout through --add-dir with view, grep and glob only, used it too",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "model": "claude-sonnet-5.5",
+        "argvHas": [
+          "--add-dir",
+          "--available-tools=view,grep,glob"
+        ]
+      },
+      "min": 1
+    },
+    {
+      "name": "no call named a different model, and none left the model to the CLI's default",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "model": {
+          "re": "^(?!claude-sonnet-5\\.5$)"
+        }
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the hooks and the repo's tests still ran (the routing did not disturb the pipeline)",
+      "type": "journal",
+      "where": {
+        "who": "testcmd"
+      },
+      "min": 1
+    },
+    {
+      "name": "approvals: every prompt answered from approvals.json (the model routing asked nothing)",
+      "type": "approvals",
+      "unscripted": 0
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "key": "ABC-129",
+  "branch": "my-own-work",
+  "env": {
+    "JOBS_PIPELINE_WORKTREES": "true"
+  },
+  "config": {
+    "jobs.pipeline.cleanupWorktrees": false
+  },
+  "steps": [
+    {
+      "write": {
+        "path": "wip/half-done.txt",
+        "content": "not ready yet\n"
+      }
+    },
+    {
+      "argv": [
+        "run",
+        "run-ticket",
+        "{KEY}"
+      ]
+    }
+  ]
+}

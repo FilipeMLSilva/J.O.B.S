@@ -1,0 +1,7 @@
+{
+  "key": "ABC-114",
+  "summary": "Rename getWidget to fetchWidget again",
+  "description": "As a maintainer I want a clearer name.\n\nAcceptance criteria:\nACC-1: The function is fetchWidget.",
+  "status": "To Do",
+  "labels": []
+}

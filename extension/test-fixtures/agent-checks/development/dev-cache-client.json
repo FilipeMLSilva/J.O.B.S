@@ -1,0 +1,38 @@
+{
+  "id": "dev-cache-client",
+  "slot": "development",
+  "kind": "call",
+  "source": "golden:08_decision_point_needs_decision",
+  "plants": "Migrate the cache layer: edits only src/cache/client.rs",
+  "input": {
+    "task": "Migrate the cache layer\n\nMove the cache to the new client in `src/cache/client.rs`.",
+    "criteria": [
+      "The cache uses the new client in src/cache/client.rs"
+    ],
+    "files": [
+      {
+        "path": "src/cache/client.rs",
+        "content": "pub struct OldClient;\n"
+      }
+    ],
+    "items": [
+      {
+        "id": "a",
+        "files": [
+          {
+            "path": "src/cache/client.rs"
+          }
+        ],
+        "criterion": 1
+      }
+    ]
+  },
+  "expect": {
+    "touches": [
+      "src/cache/client.rs"
+    ],
+    "only": [
+      "src/cache/client.rs"
+    ]
+  }
+}

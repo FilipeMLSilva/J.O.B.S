@@ -1,0 +1,13 @@
+As a shopper
+I want to check out
+So that I receive my order
+
+Scenario: happy path
+Given my cart has items
+When I check out
+Then I see an order confirmation
+
+Scenario: empty cart
+Given my cart is empty
+When I try to check out
+Then I see an error message

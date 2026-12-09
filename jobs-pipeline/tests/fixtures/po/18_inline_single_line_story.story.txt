@@ -1,0 +1,5 @@
+As a customer, I want to update my billing address, so that my invoices stay accurate.
+
+Given I am on the billing page
+When I update my address
+Then future invoices use the new address

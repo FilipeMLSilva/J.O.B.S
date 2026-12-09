@@ -1,0 +1,7 @@
+[
+  {
+    "match": "Create the ticket \"Emit request metrics\" in ABC",
+    "answer": "y",
+    "note": "the PO hand-off: the ONE PO-mode write, through the approval port"
+  }
+]

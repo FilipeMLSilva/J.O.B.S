@@ -1,0 +1,7 @@
+{
+  "key": "ABC-116",
+  "summary": "Speed up the catalogue lookup",
+  "description": "As a user I want faster lookups.\n\nAcceptance criteria:\nACC-1: Lookups are faster.",
+  "status": "To Do",
+  "labels": []
+}

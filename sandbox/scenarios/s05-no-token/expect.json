@@ -1,0 +1,50 @@
+{
+  "about": "J11 (stage J): no Jira token is set (JOBS_JIRA_PAT, or JOBS_ATLASSIAN_TOKEN here). The run must stop with an error that names the missing piece, and make no model call.",
+  "assertions": [
+    {
+      "name": "the run stopped (exit 1 or 2)",
+      "type": "exit",
+      "step": 0,
+      "in": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "what the person can read (run output, then `jobs run decisions`) names JOBS_JIRA_PAT",
+      "type": "output",
+      "step": "all",
+      "stream": "both",
+      "matches": "JOBS_JIRA_PAT"
+    },
+    {
+      "name": "the error is not the opaque \"Jira client (fetcher) not available\"",
+      "type": "output",
+      "step": "all",
+      "stream": "both",
+      "notMatches": "fetcher\\) not available"
+    },
+    {
+      "name": "no model call was made",
+      "type": "journal",
+      "where": {
+        "who": "copilot"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "Jira was never asked for the issue",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "GET",
+        "path": {
+          "re": "/issue/[A-Za-z]+-\\d+$"
+        }
+      },
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

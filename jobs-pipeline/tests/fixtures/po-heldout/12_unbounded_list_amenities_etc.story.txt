@@ -1,0 +1,9 @@
+Title: Onboard amenities list on crossing details page
+
+As a commuter passenger
+I want to see which onboard amenities are available on my crossing (cafe, lounge seating, luggage storage, etc.) before I book
+So that I know what to expect during the trip
+
+Given a crossing has amenities configured
+When I open the crossing details page
+Then I see the list of available amenities for that crossing

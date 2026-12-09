@@ -1,0 +1,1 @@
+{"match": "status lines for a developer's inbox[\\s\\S]*ci_failed", "answer": {"items": [{"id": 1, "name": "CI failed on lint", "summary": "#7 failed the lint check (written by the fallback model).", "urgency": "needs_you"}]}}

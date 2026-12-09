@@ -1,0 +1,130 @@
+{
+  "about": "The same two-repo ticket as s18, but the second repo's own test suite fails after the change (its test pins the old rendering). A ticket across repos is published only when EVERY repo verified: the api repo passed and is committed locally, the web repo's tests fail, so the run ends in checks_failed with a breakage report, and nothing is pushed in either repo. The push and PR approvals are scripted 'y' on purpose: they must never even be asked. Written from what should happen.",
+  "assertions": [
+    {
+      "name": "the run did not verify, and the answer names the failing repo's test command",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "The change is not verified[^]*`npm test` in ghe[.]example[.]test/acme/widget-web exited with code 1"
+    },
+    {
+      "name": "the output does not claim verification or delivery",
+      "type": "output",
+      "stream": "stdout",
+      "notMatches": "verified\\. Committed|delivered\\."
+    },
+    {
+      "name": "the step failed (exit 1): a failed check is not a success",
+      "type": "exit",
+      "equals": 1
+    },
+    {
+      "name": "both repos' tests ran: widget-api passed, widget-web failed",
+      "type": "journal",
+      "where": {
+        "who": "testcmd"
+      },
+      "min": 2
+    },
+    {
+      "name": "the web tests ran in widget-web",
+      "type": "journal",
+      "where": {
+        "who": "testcmd",
+        "cwd": {
+          "re": "widget-web$"
+        }
+      },
+      "min": 1
+    },
+    {
+      "name": "nothing is pushed in the api repo: origin has only main",
+      "type": "git",
+      "check": "originBranches",
+      "none": true
+    },
+    {
+      "name": "nothing is pushed in the web repo: its origin has no ticket branch (rev-parse exits 1)",
+      "type": "command",
+      "cmd": "git",
+      "args": [
+        "-C",
+        "../../origin-widget-web.git",
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "refs/heads/feature/ABC-120-show-the-widget-colour-in-the-catalogue"
+      ],
+      "exit": 1
+    },
+    {
+      "name": "no pre-push hook ran in either repo",
+      "type": "journal",
+      "where": {
+        "who": "hook",
+        "hook": "pre-push"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "no commit-and-push or pull request approval was asked",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "commit and push|push|pull request"
+        }
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "no gh call of any kind",
+      "type": "journal",
+      "where": {
+        "who": "gh"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "a breakage report was written",
+      "type": "storage",
+      "path": "incident-reports/.*\\.md$"
+    },
+    {
+      "name": "the breakage report contains no ghe.example.test, acme or ABC-120 (sanitised to placeholders)",
+      "type": "storage",
+      "path": "incident-reports/.*\\.md$",
+      "contentNotMatches": "ghe\\.example\\.test|acme|ABC-120"
+    },
+    {
+      "name": "nothing is committed in the api repo: Tests and Checks run before the commit, so a failing repo stops the run before any commit (the work stays uncommitted in the run worktree)",
+      "type": "git",
+      "check": "subjects",
+      "matches": ".",
+      "none": true
+    },
+    {
+      "name": "submission.md says nothing was submitted",
+      "type": "storage",
+      "path": "^submission\\.md$",
+      "contentMatches": "Nothing was submitted to GitHub"
+    },
+    {
+      "name": "nothing is committed in the web repo either: its branch does not differ from main (git diff --quiet exits 0)",
+      "type": "command",
+      "cmd": "git",
+      "args": [
+        "-C",
+        "../widget-web",
+        "diff",
+        "--quiet",
+        "main",
+        "HEAD"
+      ],
+      "exit": 0
+    }
+  ]
+}

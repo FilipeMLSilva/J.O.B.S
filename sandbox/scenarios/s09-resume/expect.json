@@ -1,0 +1,27 @@
+{
+  "about": "J8: the run is killed right after the commit (before verify) and then run again. The resumed run must report the full files_changed from git (merge-base..HEAD plus the tree), and must not commit a second time.",
+  "assertions": [
+    {
+      "name": "step 1 reached the commit and was killed there",
+      "type": "journal",
+      "where": {
+        "who": "hook",
+        "hook": "commit-msg",
+        "result": "passed"
+      },
+      "min": 1
+    },
+    {
+      "name": "exactly one commit exists after the resume (no second commit)",
+      "type": "git",
+      "check": "commitCount",
+      "equals": 1
+    },
+    {
+      "name": "the resumed run reports the full files_changed from git: both files of the branch (J8)",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "changes 2 file"
+    }
+  ]
+}

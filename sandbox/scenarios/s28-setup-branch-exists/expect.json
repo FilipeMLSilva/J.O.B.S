@@ -1,0 +1,60 @@
+{
+  "about": "Setup, the resume case (Stage W): the ticket branch already exists with a commit and the checkout is on main. J.O.B.S makes a worktree on that existing branch (no reset, no new branch, the person's folder is not switched) and the writer commits on top of the earlier commit there.",
+  "assertions": [
+    {
+      "name": "the run reached the end (step 4 exits 0)",
+      "type": "exit",
+      "step": 3,
+      "equals": 0
+    },
+    {
+      "name": "the worktree is on the existing ticket branch",
+      "type": "git",
+      "in": "worktree",
+      "check": "branch",
+      "matches": "^feature/ABC-128-remove-deprecated-request-dependency$"
+    },
+    {
+      "name": "the person's checkout stayed on main",
+      "type": "git",
+      "check": "branch",
+      "matches": "^main$"
+    },
+    {
+      "name": "the earlier commit is still there, and the writer's commit is on top of it (2 commits since the seed)",
+      "type": "git",
+      "in": "worktree",
+      "check": "commitCount",
+      "equals": 2
+    },
+    {
+      "name": "the earlier commit survived by subject",
+      "type": "git",
+      "in": "worktree",
+      "check": "subjects",
+      "matches": "^(ABC-128 earlier work|ABC-128 .+)$",
+      "min": 2
+    },
+    {
+      "name": "the trace says Setup made the worktree from the existing branch",
+      "type": "output",
+      "step": 3,
+      "stream": "both",
+      "matches": "setup: created the worktree .* on feature/ABC-128-remove-deprecated-request-dependency from the existing branch"
+    },
+    {
+      "name": "the writer ran",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "matched": 2
+      },
+      "min": 1
+    },
+    {
+      "name": "approvals: all answered from approvals.json",
+      "type": "approvals",
+      "unscripted": 0
+    }
+  ]
+}

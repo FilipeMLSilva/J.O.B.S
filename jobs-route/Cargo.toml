@@ -1,0 +1,17 @@
+[package]
+name = "jobs-route"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "jobs_route"
+path = "src/lib.rs"
+
+# C4 (the design notes Stage C): multi-repo. Deterministic ticket->repo
+# routing from config + ticket fields (no model), per-repo milestones built
+# on jobs-plan, a fleet view, a dependency drift check and a repo probe that
+# proposes an agent/skill. Reads local files only; no network, no model.
+[dependencies]
+jobs-plan = { path = "../jobs-plan" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"

@@ -1,0 +1,31 @@
+{
+  "about": "The user, 2026-10-09 (stage J, REST): Jira answers 502 once in the middle of the run. J.O.B.S repeats the READ (never a write) and the run goes on to its end.",
+  "assertions": [
+    {
+      "name": "Jira answered 502 once, as scripted",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "event": "injected"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the run reached its end: the work is committed",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "ABC-101: verified"
+    },
+    {
+      "name": "no Jira write",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "write": true
+      },
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

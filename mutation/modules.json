@@ -1,0 +1,108 @@
+{
+  "_about": "The mutation scope (the design notes). `jobs mutation` reads this file. A Rust module is a crate plus optional files (all of the crate when files is empty). A TS module runs Stryker's command runner with `cwd` as the working directory, mutating `mutate` and running node:test on `tests` (a test that does not exist yet is skipped, so the mutation_<area> files join in as they are written). StringLiteral mutants are switched off only where the file is mostly prose.",
+  "rust": [
+    { "id": "guard", "package": "jobs-guard", "files": [] },
+    { "id": "dev-decision", "package": "jobs-pipeline", "files": ["jobs-pipeline/src/dev/decision.rs"] },
+    { "id": "dev-gate", "package": "jobs-pipeline", "files": ["jobs-pipeline/src/dev/decision_gate.rs"] },
+    { "id": "dev-guards", "package": "jobs-pipeline", "files": ["jobs-pipeline/src/dev/adhoc.rs", "jobs-pipeline/src/dev/git_inspector.rs"] },
+    { "id": "sanitize", "package": "jobs-incident", "files": ["jobs-incident/src/sanitize.rs"] },
+    { "id": "expose-source", "package": "jobs-expose", "files": ["jobs-expose/src/source.rs"] },
+    { "id": "expose-diff", "package": "jobs-expose", "files": ["jobs-expose/src/diff.rs"] },
+    { "id": "expose-folder", "package": "jobs-expose", "files": ["jobs-expose/src/folder.rs"] },
+    { "id": "rlcd-gate", "package": "jobs-rlcd", "files": ["jobs-rlcd/src/engine.rs", "jobs-rlcd/src/kinds.rs"] },
+    { "id": "resilience", "package": "jobs-resilience", "files": [] },
+    { "id": "roster-stack", "package": "jobs-route", "files": ["jobs-route/src/stack.rs"] },
+    { "id": "roster-scaffold", "package": "jobs-route", "files": ["jobs-route/src/scaffold.rs"] },
+    { "id": "hardline", "package": "jobs-expose", "files": ["jobs-expose/src/hardline.rs"] },
+    { "id": "learn-tally", "package": "jobs-core", "files": ["jobs-core/src/learn_rpc.rs"], "examineRe": ["in tally_json$"], "testArgs": ["learn_rpc"], "_note": "Stage J: learn/tally. Its counting and ordering is the pure function tally_json in learn_rpc.rs (the arm in handle is one iterator chain whose only mutants do not compile); the module mutates tally_json and is judged by the learn_rpc tests." }
+  ],
+  "ts": [
+    {
+      "id": "approvals", "cwd": "extension", "mutate": ["src/autonomy/approvals.ts"], "excludeMutations": ["StringLiteral"],
+      "tests": ["src/autonomy/approvals.test.ts", "test/regression/mutation_approvals.test.ts"]
+    },
+    {
+      "id": "branch-guard", "cwd": "extension", "mutate": ["src/devagent/pipeline/branchGuard.ts"], "excludeMutations": [],
+      "tests": ["src/devagent/pipeline/hardening.test.ts", "src/devagent/pipeline/session.test.ts", "test/regression/mutation_branchGuard.test.ts"]
+    },
+    {
+      "id": "setup", "cwd": "extension", "mutate": ["src/devagent/pipeline/setup.ts"], "excludeMutations": ["StringLiteral"],
+      "tests": ["test/regression/mutation_setup.test.ts"]
+    },
+    {
+      "id": "publish", "cwd": "extension", "mutate": ["src/devagent/pipeline/publish.ts"], "excludeMutations": ["StringLiteral"],
+      "tests": ["test/regression/mutation_publish.test.ts"]
+    },
+    {
+      "id": "allow-list", "cwd": ".", "mutate": ["extension/src/live/allowList.ts"], "excludeMutations": [],
+      "testDir": "extension", "preload": "./src/testEnv.ts", "keep": ["jobs-core"],
+      "tests": ["src/devagent/guard.test.ts", "src/live/adapters.test.ts", "test/regression/mutation_allowList.test.ts"]
+    },
+    {
+      "id": "roles", "cwd": ".", "mutate": ["extension/src/models/roles.ts"], "excludeMutations": ["StringLiteral"],
+      "testDir": "extension", "preload": "./src/testEnv.ts", "keep": ["jobs-expose"],
+      "tests": ["src/models/models.test.ts", "src/models/integration.test.ts", "test/regression/mutation_roles.test.ts"]
+    },
+    {
+      "id": "routing", "cwd": ".", "mutate": ["headless/src/routing.ts"], "excludeMutations": ["StringLiteral"],
+      "testDir": "headless", "preload": "../extension/src/testEnv.ts",
+      "tests": ["src/routing.test.ts", "test/regression/mutation_routing.test.ts"]
+    },
+    {
+      "id": "viewer-filter", "cwd": "extension", "mutate": ["src/viewers/filter.ts"], "excludeMutations": ["StringLiteral"],
+      "tests": ["src/viewers/filter.test.ts", "src/viewers/filterStage2.test.ts", "test/regression/viewer_filter.test.ts", "test/regression/mutation_viewerFilter.test.ts"]
+    },
+    {
+      "id": "viewer-refresh", "cwd": "extension", "mutate": ["src/viewers/refresh.ts", "src/viewers/conditional.ts"], "excludeMutations": ["StringLiteral"],
+      "tests": ["src/viewers/refresh.test.ts", "test/regression/viewer_refresh.test.ts", "test/regression/mutation_viewerRefresh.test.ts"]
+    },
+    {
+      "id": "roster-blanket", "cwd": "extension", "mutate": ["src/roster/blanket.ts"], "excludeMutations": ["StringLiteral"],
+      "tests": ["src/roster/blanket.test.ts", "src/roster/hook.test.ts", "test/regression/roster_blanket.test.ts", "test/regression/mutation_rosterBlanket.test.ts"]
+    },
+    {
+      "id": "roster-manager", "cwd": "extension", "mutate": ["src/roster/manager.ts"], "excludeMutations": ["StringLiteral"],
+      "tests": ["src/roster/manager.test.ts", "test/regression/mutation_rosterManager.test.ts"]
+    },
+    {
+      "id": "roster-engine", "cwd": "extension", "mutate": ["src/roster/engine.ts", "src/roster/map.ts", "src/roster/drift.ts", "src/roster/agents.ts", "src/roster/view.ts"], "excludeMutations": ["StringLiteral"],
+      "tests": ["src/roster/roster.test.ts", "test/regression/roster_blanket.test.ts", "test/regression/mutation_rosterEngine.test.ts"]
+    },
+    {
+      "id": "roster-atlassian", "cwd": "extension", "mutate": ["src/roster/atlassian.ts"], "excludeMutations": ["StringLiteral"],
+      "tests": ["src/roster/atlassian.test.ts", "test/regression/mutation_rosterAtlassian.test.ts"]
+    },
+    {
+      "id": "budget-credits", "cwd": "extension", "mutate": ["src/budget/credits.ts", "src/budget/creditTable.ts"], "excludeMutations": ["StringLiteral"],
+      "tests": ["src/budget/credits.test.ts", "src/budget/blocked.test.ts", "src/chat/stageJ.test.ts", "test/regression/mutation_budgetCredits.test.ts"]
+    },
+    {
+      "id": "budget-blocked", "cwd": "extension", "mutate": ["src/budget/blocked.ts"], "excludeMutations": ["StringLiteral"],
+      "tests": ["src/budget/blocked.test.ts", "src/chat/stageJ.test.ts", "test/regression/mutation_budgetBlocked.test.ts"]
+    },
+    {
+      "id": "context-session", "cwd": ".", "mutate": ["extension/src/context/session.ts", "extension/src/context/store.ts", "extension/src/context/template.ts", "extension/src/context/cap.ts"], "excludeMutations": ["StringLiteral"],
+      "testDir": "extension", "preload": "./src/testEnv.ts", "keep": ["jobs-expose"],
+      "tests": ["src/context/session.test.ts", "src/context/store.test.ts", "src/context/compaction.test.ts", "src/budget/blocked.test.ts", "src/chat/stageJ.test.ts", "test/regression/mutation_contextSession.test.ts"]
+    },
+    {
+      "id": "context-compaction", "cwd": ".", "mutate": ["extension/src/context/compaction.ts", "extension/src/context/learnPort.ts"], "excludeMutations": ["StringLiteral"],
+      "testDir": "extension", "preload": "./src/testEnv.ts", "keep": ["jobs-expose"],
+      "tests": ["src/context/compaction.test.ts", "src/context/learnPort.test.ts", "src/context/session.test.ts", "src/chat/stageJ.test.ts", "test/regression/compaction_reasons.test.ts", "test/regression/mutation_contextCompaction.test.ts"]
+    },
+    {
+      "id": "context-topic", "cwd": "extension", "mutate": ["src/context/topic.ts"], "excludeMutations": ["StringLiteral"],
+      "tests": ["src/context/topic.test.ts", "src/context/compaction.test.ts", "test/regression/topic_url.test.ts", "test/regression/mutation_contextTopic.test.ts"]
+    },
+    {
+      "id": "handoff-board", "cwd": ".", "mutate": ["extension/src/handoff/board.ts", "extension/src/handoff/brief.ts", "extension/src/handoff/report.ts", "extension/src/handoff/runners.ts", "extension/src/handoff/command.ts"], "excludeMutations": ["StringLiteral"],
+      "testDir": "extension", "preload": "./src/testEnv.ts", "keep": ["jobs-expose"],
+      "tests": ["src/handoff/board.test.ts", "src/handoff/chat.test.ts", "test/regression/handoff_refused_tool.test.ts", "test/regression/mutation_handoffBoard.test.ts"]
+    },
+    {
+      "id": "handoff-chat", "cwd": ".", "mutate": ["extension/src/handoff/chat.ts", "extension/src/handoff/target.ts"], "excludeMutations": ["StringLiteral"],
+      "testDir": "extension", "preload": "./src/testEnv.ts", "keep": ["jobs-expose"],
+      "tests": ["src/handoff/chat.test.ts", "src/handoff/board.test.ts", "src/chat/stageJ.test.ts", "test/regression/chat_button_arguments.test.ts", "test/regression/mutation_handoffChat.test.ts"]
+    }
+  ]
+}

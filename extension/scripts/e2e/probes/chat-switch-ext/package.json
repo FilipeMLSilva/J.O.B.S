@@ -1,0 +1,25 @@
+{
+  "name": "pcsprobe",
+  "publisher": "pcspub",
+  "version": "0.0.1",
+  "private": true,
+  "displayName": "J.O.B.S chat-switch lab probe (test only, never shipped)",
+  "engines": { "vscode": "^1.104.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "languageModelChatProviders": [{ "vendor": "pcs", "displayName": "PCS probe model" }],
+    "chatParticipants": [{ "id": "pcs.chat", "name": "pcs", "fullName": "PCS probe", "description": "chat-switch probe participant" }],
+    "languageModelTools": [
+      {
+        "name": "pcs_ctx",
+        "toolReferenceName": "pcsCtx",
+        "displayName": "PCS: session context",
+        "modelDescription": "Probe: records the session Uri of the chat that called it.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": { "type": "object", "properties": {} }
+      }
+    ]
+  },
+  "enabledApiProposals": ["chatParticipantPrivate", "chatParticipantAdditions"]
+}

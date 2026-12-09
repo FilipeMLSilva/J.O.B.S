@@ -1,0 +1,1 @@
+{"match": "You draft a Jira ticket", "answer": {"title": "Emit request metrics", "story": "As an operator, I want request metrics emitted, so that I can see the load on the service.", "acceptance_criteria": ["a counter is incremented for every request", "the counters are readable on /metrics"]}}

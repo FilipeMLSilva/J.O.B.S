@@ -1,0 +1,13 @@
+{
+  "key": "ABC-101",
+  "branch": "main",
+  "timeoutSec": 120,
+  "steps": [
+    {
+      "argv": [
+        "refine-tag-run"
+      ],
+      "timeoutMs": 100000
+    }
+  ]
+}

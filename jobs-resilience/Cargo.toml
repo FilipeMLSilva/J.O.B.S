@@ -1,0 +1,12 @@
+[package]
+name = "jobs-resilience"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "jobs_resilience"
+path = "src/lib.rs"
+
+# No dependencies on purpose: every crate that writes to disk (record, decision, trace, core) can depend on this one,
+# and it depends on none of them.
+[dependencies]

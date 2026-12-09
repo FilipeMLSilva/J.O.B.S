@@ -1,0 +1,13 @@
+{
+  "name": "PO mode: clean story refines with no findings and is permitted",
+  "kind": "po",
+  "story": "As a customer\nI want to view my order history\nSo that I can track past purchases\n\nGiven I am logged in\nWhen I open my order history page\nThen I see a list of my past orders sorted by date\n",
+  "glossary": [],
+  "expect": {
+    "missing": [],
+    "findings": [],
+    "po_may_refine": true,
+    "po_may_create": true,
+    "dev_may_refine": false
+  }
+}

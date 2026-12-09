@@ -1,0 +1,59 @@
+{
+  "key": "ABC-126",
+  "branch": "main",
+  "env": {
+    "JOBS_PIPELINE_WORKTREES": "true"
+  },
+  "config": {
+    "jobs.pipeline.cleanupWorktrees": false
+  },
+  "steps": [
+    {
+      "git": [
+        "switch",
+        "-q",
+        "-c",
+        "feature/ABC-2-upstream-change"
+      ]
+    },
+    {
+      "git": [
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "ABC-2 upstream change"
+      ]
+    },
+    {
+      "git": [
+        "push",
+        "-q",
+        "origin",
+        "HEAD:refs/heads/main"
+      ]
+    },
+    {
+      "git": [
+        "switch",
+        "-q",
+        "main"
+      ]
+    },
+    {
+      "git": [
+        "branch",
+        "-q",
+        "-D",
+        "feature/ABC-2-upstream-change"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "run-ticket",
+        "{KEY}"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "key": "ABC-108",
+  "summary": "Add a sample config for tests",
+  "description": "As a maintainer I want a sample config for local tests.\n\nAcceptance criteria:\nACC-1: test/fixtures/config.json exists.",
+  "status": "To Do",
+  "labels": []
+}

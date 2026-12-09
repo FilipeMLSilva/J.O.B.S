@@ -1,0 +1,20 @@
+{
+  "key": "ghe.example.test/acme/widget-api#7",
+  "repo": "ghe.example.test/acme/widget-api",
+  "number": 7,
+  "title": "[ABC-101] Remove the deprecated request dependency",
+  "url": "https://ghe.example.test/acme/widget-api/pull/7",
+  "author": "alice-dev",
+  "state": "open",
+  "headSha": "1111111111111111111111111111111111111111",
+  "mine": true,
+  "reviewRequested": false,
+  "assigned": false,
+  "mentionAt": null,
+  "comments": [{ "id": 100, "user": "bob-dev", "mentionsMe": false }],
+  "reviews": [],
+  "checks": [
+    { "name": "lint", "conclusion": "success" },
+    { "name": "build", "conclusion": "success" }
+  ]
+}

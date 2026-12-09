@@ -1,0 +1,20 @@
+.vscodeignore
+src/**
+scripts/**
+tsconfig.json
+package-lock.json
+node_modules/**
+**/*.test.ts
+**/*.map
+**/testFixtures/**
+test-output/**
+e2e-output/**
+test/**
+.cache/**
+# Expose Everything: the staged J.O.B.S source (scripts/stage-source.mjs) ships whole, tests included.
+!source/**
+e2e-output
+test-output
+x
+**/*.test.js
+out/**

@@ -1,0 +1,28 @@
+{
+  "about": "J7: a step regenerates a doc file in the repo. The tree must be clean at the end (committed under the rule, or never written); a docs step must not poison the next ticket. A docs-drift run follows the ticket run.",
+  "assertions": [
+    {
+      "name": "the work was committed with its doc file",
+      "type": "git",
+      "check": "subjects",
+      "matches": "^ABC-111 .+",
+      "min": 1
+    },
+    {
+      "name": "the tree is clean at the end of the whole run (J7)",
+      "type": "git",
+      "check": "treeClean"
+    },
+    {
+      "name": "docs/api.md exists in the checkout",
+      "type": "file",
+      "path": "docs/api.md",
+      "exists": true
+    },
+    {
+      "name": "approvals were all answered from approvals.json (none unscripted)",
+      "type": "approvals",
+      "unscripted": 0
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "id": "plan-rate-limiter",
+  "slot": "planning",
+  "kind": "call",
+  "source": "golden:01_normal_ticket_to_verified_pr",
+  "plants": "Add a request rate limiter: the plan names src/api/rate_limit.rs and tests/rate_limit_test.rs",
+  "input": {
+    "key": "GOLD-101",
+    "title": "Add a request rate limiter",
+    "description": "Add a limiter in `src/api/rate_limit.rs` and cover it with `tests/rate_limit_test.rs`. No API surface changes beyond that.",
+    "repo": "golden/sandbox-repo",
+    "criteria": [
+      "A request rate limiter exists in src/api/rate_limit.rs",
+      "It is covered by tests/rate_limit_test.rs",
+      "No API surface changes beyond that"
+    ],
+    "files": [
+      "src/api/mod.rs"
+    ]
+  },
+  "expect": {
+    "touches": [
+      "src/api/rate_limit.rs",
+      "tests/rate_limit_test.rs"
+    ]
+  }
+}

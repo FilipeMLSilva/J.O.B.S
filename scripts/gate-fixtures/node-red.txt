@@ -1,0 +1,59 @@
+✔ throwaway passes (0.9715ms)
+✖ throwaway deep equal fails (2.0014ms)
+✖ throwaway throws (0.1155ms)
+✔ the hash changes when any covered file changes, is added, or is removed (238.2254ms)
+✔ outputs, the sandbox, mutation output and root notes do not change the hash (55.6647ms)
+✔ on the real tree: everything a test can read is covered, no output folder is (613.6683ms)
+✔ a stamp is reused only when it is green and its hash equals the tree (68.06ms)
+✔ the CLI check exits 0 only for a matching green stamp (717.6244ms)
+✔ parseCounts reads the totals node prints, last summary wins (1.1402ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 7
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1895.5369
+
+✖ failing tests:
+
+test at ..\..\..\..\Users\example-user\AppData\Local\Temp\claude\dbdae342ac3cacb3\1fd02e3f-b67e-4b51-9e8b-35924ef9b9fc\scratchpad\fx\boom.test.mjs:4:1
+✖ throwaway deep equal fails (2.0014ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+      a: 1,
+      b: [
+        1,
+  +     2
+  -     3
+      ]
+    }
+  
+      at TestContext.<anonymous> (file:///C:/Users/example-user%7E1/AppData/Local/Temp/claude/dbdae342ac3cacb3/1fd02e3f-b67e-4b51-9e8b-35924ef9b9fc/scratchpad/fx/boom.test.mjs:4:51)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { a: 1, b: [ 1, 2 ] },
+    expected: { a: 1, b: [ 1, 3 ] },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at ..\..\..\..\Users\example-user\AppData\Local\Temp\claude\dbdae342ac3cacb3\1fd02e3f-b67e-4b51-9e8b-35924ef9b9fc\scratchpad\fx\boom.test.mjs:5:1
+✖ throwaway throws (0.1155ms)
+  Error: boom from throwaway
+      at TestContext.<anonymous> (file:///C:/Users/example-user%7E1/AppData/Local/Temp/claude/dbdae342ac3cacb3/1fd02e3f-b67e-4b51-9e8b-35924ef9b9fc/scratchpad/fx/boom.test.mjs:5:40)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7)

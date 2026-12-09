@@ -1,0 +1,1 @@
+We should make the dashboard more intuitive for new users, and add some kind of GlimmerBoard widget so people can see their stats at a glance.

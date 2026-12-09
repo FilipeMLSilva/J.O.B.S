@@ -1,0 +1,155 @@
+{
+  "about": "Ad-hoc work with no ticket anywhere: no key in the branch or commits, and the Jira text search finds nothing, so the promotion stops and says so (type a key or Create). Create drafts a ticket from the work, hands the one write off to PO mode behind the approval port (the mode lock is the unchanged mode/set; the write is refused outside PO), records it, returns to Dev, and re-keys the branch to the new key.",
+  "assertions": [
+    {
+      "name": "no key in the branch or commits and the text search finds nothing: no match, exit 3, nothing written",
+      "type": "output",
+      "step": 4,
+      "stream": "stdout",
+      "matches": "\"status\":\"no_match\""
+    },
+    {
+      "name": "step 1 exits 3 (type a key, or Create)",
+      "type": "exit",
+      "step": 4,
+      "equals": 3
+    },
+    {
+      "name": "the text search ran with keywords from the changed files and commit messages",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "GET",
+        "path": {
+          "re": "/search$"
+        }
+      },
+      "min": 1
+    },
+    {
+      "name": "step 1 wrote nothing to Jira",
+      "type": "output",
+      "step": 4,
+      "stream": "stderr",
+      "notMatches": "po-handoff-create: created"
+    },
+    {
+      "name": "Create: the ticket is drafted by the model once (ticket-draft prompt)",
+      "type": "journal",
+      "where": {
+        "who": "copilot"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "Create: the hand-off asked ONE approval, for the creation",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "Create the ticket"
+        },
+        "answer": "y"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "no other approval was needed",
+      "type": "journal",
+      "where": {
+        "who": "approval"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "exactly one Jira write: the ticket creation, with the J.O.B.S marker and the acceptance criteria in the Acceptance Criteria field (2.2.2, change 25)",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "POST",
+        "path": {
+          "re": "/rest/api/2/issue$"
+        },
+        "write": "viewer-approved",
+        "project_key": "ABC",
+        "description": {
+          "re": "Written by J\\.O\\.B\\.S"
+        },
+        "acceptance_criteria": {
+          "re": "a counter is incremented"
+        }
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "and no other Jira write",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "write": "viewer-approved"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the create call is after the approval",
+      "type": "order",
+      "of": [
+        {
+          "who": "approval",
+          "title": {
+            "re": "Create the ticket"
+          }
+        },
+        {
+          "who": "jira-rest",
+          "method": "POST",
+          "path": {
+            "re": "/rest/api/2/issue$"
+          }
+        }
+      ]
+    },
+    {
+      "name": "the write was made in PO mode (the hand-off log says so) and the outcome is recorded",
+      "type": "storage",
+      "path": "viewers-handoff\\.jsonl",
+      "contentMatches": "handoff_started[^\\n]*\"mode\":\"po\"[\\s\\S]*handoff_done[^\\n]*ABC-900"
+    },
+    {
+      "name": "the hand-off log holds no ticket text",
+      "type": "storage",
+      "path": "viewers-handoff\\.jsonl",
+      "contentNotMatches": "request metrics|operator"
+    },
+    {
+      "name": "J.O.B.S is back in Dev mode afterwards",
+      "type": "storage",
+      "path": "mode\\.json",
+      "contentMatches": "\"mode\":\\s*\"dev\""
+    },
+    {
+      "name": "the new key is reported and the branch is re-keyed to it",
+      "type": "output",
+      "step": 5,
+      "stream": "stdout",
+      "matches": "\"status\":\"linked\",\"key\":\"ABC-900\",\"title\":\"Emit request metrics\",\"source\":\"created\",\"rekeyed\":true,\"branch\":\"feature/ABC-900-emit-metrics\""
+    },
+    {
+      "name": "the checkout is on the re-keyed branch",
+      "type": "git",
+      "check": "branch",
+      "matches": "^feature/ABC-900-emit-metrics$"
+    },
+    {
+      "name": "0 merges, nothing pushed",
+      "type": "git",
+      "check": "originBranches",
+      "none": true
+    }
+  ]
+}

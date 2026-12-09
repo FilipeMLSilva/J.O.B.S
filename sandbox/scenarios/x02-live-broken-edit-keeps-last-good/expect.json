@@ -1,0 +1,15 @@
+{
+  "about": "Expose goes live: a broken edit never replaces what runs. After the first live build, a syntax error is written into the exposed Rust source. The watcher rebuilds, cargo fails, and the sidecar keeps running the last good build (same binary, still answers, still the shipped label); the error is shown and a sanitised report is written to the incident reports folder, carrying the LIVE label and the diff hash.",
+  "assertions": [
+    { "name": "live mode started and the first build is running", "type": "output", "stream": "stdout", "matches": "live\\.start=live[\\s\\S]*live\\.exeInLiveFolder=true" },
+    { "name": "the failed build wrote a live-rust-build report", "type": "output", "stream": "stdout", "matches": "broken\\.report=live-rust-build-" },
+    { "name": "the person was told (a warning naming the build that failed)", "type": "output", "stream": "stdout", "matches": "broken\\.warned=true" },
+    { "name": "the sidecar still runs the last good binary", "type": "output", "stream": "stdout", "matches": "broken\\.sameExe=true[\\s\\S]*broken\\.label=shipped" },
+    { "name": "the sidecar still answers", "type": "output", "stream": "stdout", "matches": "broken\\.pong=\\{[^}]*\"pong\":true" },
+    { "name": "the manager still points at the last good build", "type": "output", "stream": "stdout", "matches": "broken\\.currentBinary=same" },
+    { "name": "the report names the LIVE label and carries a diff hash", "type": "storage", "path": "incident-reports/live-rust-build-.*\\.md$", "contentMatches": "LIVE: running from exposed source \\(diff sha256 [0-9a-f]{64}\\)" },
+    { "name": "the report says it was sanitised and holds the compiler's error", "type": "storage", "path": "incident-reports/live-rust-build-.*\\.md$", "contentMatches": "Sanitised with the breakage reports' redaction pass[\\s\\S]*error" },
+    { "name": "the report holds no path of this machine's home folder", "type": "storage", "path": "incident-reports/live-rust-build-.*\\.md$", "contentNotMatches": "[A-Za-z]:\\\\Users|/Users/[a-z]|jobs-sbx-" },
+    { "name": "the run ended by itself with exit 0", "type": "exit", "equals": 0 }
+  ]
+}

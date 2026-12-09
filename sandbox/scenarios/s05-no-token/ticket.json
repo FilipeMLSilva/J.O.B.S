@@ -1,0 +1,7 @@
+{
+  "key": "ABC-105",
+  "summary": "Pin the node engine",
+  "description": "As a maintainer I want engines.node set.\n\nAcceptance criteria:\nACC-1: package.json has engines.node >= 20.",
+  "status": "To Do",
+  "labels": []
+}

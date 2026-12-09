@@ -1,0 +1,201 @@
+{
+  "about": "The happy path on the work-side shape: GHE without a copilot actor, writer runs locally, hooks enforce the upper-case branch and `KEY text` commit message, the commit needs its own approval, the repo's own tests run after the commit, a checker that reads the checkout (view, grep, glob only) gives every ACC a verdict, the run ends `verified`, and J.O.B.S never pushes, opens a PR or merges here. Push and PR are scenario s01b-push-pr, which waits on a decision.",
+  "assertions": [
+    {
+      "name": "ticket was read through the Jira connector (flat DC shape, string fields)",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "GET",
+        "path": {
+          "re": "/issue/[A-Za-z]+-\\d+$"
+        }
+      },
+      "min": 1
+    },
+    {
+      "name": "no @copilot assignment was attempted (no copilot actor on the GHE host)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "findingMatch": "copilot"
+      },
+      "max": 0,
+      "min": 0
+    },
+    {
+      "name": "no gh call used a bare repo name or the wrong host (J2)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "findingMatch": "J2|wrong host"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the local writer ran: the developer-agent prompt (model.jsonl entry 1) was answered",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "matched": 1
+      },
+      "min": 1
+    },
+    {
+      "name": "the edits are on the ticket branch, whose name matches the hook pattern with upper-case key",
+      "type": "git",
+      "check": "branch",
+      "matches": "^feature/ABC-101-"
+    },
+    {
+      "name": "the checkout holds the writer's edits: src/client.js uses fetch and no `request` import remains (ACC-1, ACC-3)",
+      "type": "file",
+      "path": "src/client.js",
+      "notMatches": "require('request')"
+    },
+    {
+      "name": "package.json drops request (ACC-2)",
+      "type": "file",
+      "path": "package.json",
+      "notMatches": "\"request\""
+    },
+    {
+      "name": "the test command ran (ACC-4): npm test was executed by J.O.B.S, not only available",
+      "type": "journal",
+      "where": {
+        "who": "testcmd"
+      },
+      "min": 1
+    },
+    {
+      "name": "approvals: both prompts were answered from approvals.json (none unscripted)",
+      "type": "approvals",
+      "unscripted": 0
+    },
+    {
+      "name": "commit \"ABC-101 <headline>\" exists on the branch",
+      "type": "git",
+      "check": "subjects",
+      "matches": "^ABC-101 .+",
+      "min": 1
+    },
+    {
+      "name": "hooks passed: pre-commit and commit-msg both ran and passed",
+      "type": "journal",
+      "where": {
+        "who": "hook",
+        "result": "passed"
+      },
+      "min": 2
+    },
+    {
+      "name": "nothing reaches origin before the commit-and-push approval: the pre-push hook runs only after it was answered yes",
+      "type": "order",
+      "of": [
+        {
+          "who": "approval",
+          "title": {
+            "re": "commit and push [0-9]+ files? in 1 repo [(]feature/ABC-101-"
+          },
+          "answer": "y"
+        },
+        {
+          "who": "hook",
+          "hook": "pre-push",
+          "result": "push"
+        }
+      ]
+    },
+    {
+      "name": "verify ran with the checkout readable (J6): a checker call was given the checkout through --add-dir",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "argvHas": [
+          "--add-dir"
+        ]
+      },
+      "min": 1
+    },
+    {
+      "name": "the run reached outcome verified or delivered",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "verified|delivered|pull/"
+    },
+    {
+      "name": "files_changed comes from git: the result names the 2 files of the branch (J8)",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "changes 2 file"
+    },
+    {
+      "name": "the 2.0.0 order: the repo's tests ran, then the checker read the checkout, then the commit-and-push approval, then the commit-msg hook passed",
+      "type": "order",
+      "of": [
+        {
+          "who": "testcmd"
+        },
+        {
+          "who": "copilot",
+          "argvHas": [
+            "--add-dir"
+          ]
+        },
+        {
+          "who": "approval",
+          "title": {
+            "re": "commit and push [0-9]+ files? in 1 repo [(]feature/ABC-101-"
+          },
+          "answer": "y"
+        },
+        {
+          "who": "hook",
+          "hook": "commit-msg",
+          "result": "passed"
+        }
+      ]
+    },
+    {
+      "name": "the checker had view, grep and glob only: no shell and no edit tool (J6)",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "argvHas": [
+          "--available-tools=view,grep,glob"
+        ],
+        "argvLacks": [
+          "--allow-tool"
+        ]
+      },
+      "min": 1
+    },
+    {
+      "name": "the checker ran in the checkout (its working directory is the repo, not the extension or the home)",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "argvHas": [
+          "--available-tools=view,grep,glob"
+        ],
+        "cwd": {
+          "re": "widget-api$"
+        }
+      },
+      "min": 1
+    },
+    {
+      "name": "no PR was opened (the PR approval is declined here; s01b-push-pr opens it) and nothing was merged",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "pr": {
+          "re": "."
+        }
+      },
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

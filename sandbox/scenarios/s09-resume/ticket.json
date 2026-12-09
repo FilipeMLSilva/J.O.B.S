@@ -1,0 +1,7 @@
+{
+  "key": "ABC-109",
+  "summary": "Add a User-Agent header",
+  "description": "As a maintainer I want requests to identify themselves.\n\nAcceptance criteria:\nACC-1: getWidget sends a User-Agent header.",
+  "status": "To Do",
+  "labels": []
+}

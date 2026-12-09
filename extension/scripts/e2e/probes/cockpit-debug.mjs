@@ -1,0 +1,30 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { sleep, extRoot, labRoot, here } from '../rig.mjs';
+import { boot } from '../boot.mjs';
+import * as W from '../worlds.mjs';
+import { settleLayout, hoverText, openCockpit, cockpitSid, rowsOf } from '../cockpit-ui.mjs';
+import { COCKPIT_BOARD } from '../features-cockpit.mjs';
+const pkg = JSON.parse(fs.readFileSync(path.join(extRoot, 'package.json'), 'utf8'));
+const out = path.join(extRoot, 'e2e-output', `debug-${Date.now()}`);
+fs.mkdirSync(out, { recursive: true });
+const session = await boot({ vsix: path.join(labRoot, 'dist', `jobs-${pkg.version}.vsix`), overlay: true, screen: 'primary', launchArgs: [`--extensionDevelopmentPath=${path.join(here, 'probes', 'chat-switch-ext')}`] });
+const { rig, w } = session;
+try {
+  W.setBoard(w, COCKPIT_BOARD);
+  await settleLayout(rig);
+  const sid = await openCockpit(rig);
+  console.log('iw', await rig.eval(sid, 'innerWidth'));
+  await rig.eval(sid, "(() => { window.__ev = []; for (const t of ['mouseover','mousedown','mouseup','click','focusin','focusout']) document.addEventListener(t, (e) => window.__ev.push(t + ':' + (e.target.className || e.target.tagName).toString().slice(0,30) + (e.target.closest && e.target.closest('.rowfloat') ? '(float)' : '')), true); return true; })()");
+  await hoverText(rig, sid, '.list .row', /ABC-105/);
+  await sleep(800);
+  console.log('after hover', JSON.stringify(await rig.eval(sid, 'window.__ev')), 'float', await rig.eval(sid, '!!document.querySelector(".rowfloat")'));
+  const box = await rig.eval(sid, "(() => { const e = document.querySelector('.rowfloat') || [...document.querySelectorAll('.list .row')].find((x) => /ABC-105/.test(x.textContent)); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
+  const off = await rig.frameBox(sid);
+  for (const type of ['mousePressed', 'mouseReleased']) await rig.cdp.send('Input.dispatchMouseEvent', { type, x: box.x + off.x, y: box.y + off.y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 }, rig.wb);
+  await sleep(1500);
+  console.log('after press', JSON.stringify(await rig.eval(sid, 'window.__ev')));
+  console.log('sel', JSON.stringify((await rowsOf(rig, await cockpitSid(rig))).filter((r) => r.sel).map((r) => r.key)));
+  await rig.shot(path.join(out, 'after.png'));
+} catch (e) { console.log('ERR', e.stack); }
+await session.shutdown(out);

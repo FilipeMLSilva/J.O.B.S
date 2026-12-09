@@ -1,0 +1,10 @@
+{
+  "about": "The user, 2026-10-09: a fallback that leaves no report is silent degradation. No summarize model (Haiku 5.5, Haiku 4.5) is available to this account, so every Inbox summary falls back to the deterministic template. The fallback WORKS (the poll loop ends normally and the events carry their template sentences), and it still writes sanitised reports: one `model_fallback` per model refused, with the CLI's own wording, and one `summary_template` for the template fallback.",
+  "assertions": [
+    { "name": "the poll loop ran to its own end", "type": "exit", "step": 0, "equals": 0 },
+    { "name": "the template was used and the log says so", "type": "output", "stream": "both", "matches": "summary: template used" },
+    { "name": "a summary_template report was written for the template fallback", "type": "storage", "path": "incident-reports/.*summary-template.*\\.report\\.md$", "contentMatches": "recovery_summary_template[\\s\\S]*fell back after 1 try \\(way out: template\\)" },
+    { "name": "a model_fallback report keeps the CLI's own wording for the refused model", "type": "storage", "path": "incident-reports/.*model-fallback.*\\.report\\.md$", "contentMatches": "recovery_model_fallback[\\s\\S]*model 'claude-haiku-5.5' is not available" },
+    { "name": "no report holds a company value", "type": "storage", "path": "incident-reports/.*\\.report\\.md$", "contentNotMatches": "ghe\\.example\\.test|widget-api|ABC-1[0-9][0-9]|jira\\.example" }
+  ]
+}

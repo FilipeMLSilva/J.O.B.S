@@ -1,0 +1,6 @@
+{
+  "key": "ABC-114",
+  "branch": "feature/ABC-114-the-model-call-never-answers",
+  "timeoutSec": 5,
+  "expectFail": "timed out after 5s"
+}

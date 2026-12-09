@@ -1,0 +1,86 @@
+name: ci
+
+# On every pull request (forks included: no secrets are used, read-only token) and on every push to main:
+# Linux and Windows only. The macOS sidecar is built and checked by the release workflow
+# (release.yml), on a tag, because macOS runner minutes cost ten times as much.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "24"  # node --test expands the src/**/*.test.ts glob itself only on newer Node
+          cache: npm
+          cache-dependency-path: |
+            extension/package-lock.json
+            headless/package-lock.json
+      - name: Rust toolchain
+        shell: bash
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2.8.0
+      - name: Rust workspace tests
+        run: cargo test --workspace
+      - name: Install extension dependencies
+        run: npm ci
+        working-directory: extension
+      - name: Install headless dependencies
+        run: npm ci
+        working-directory: headless
+      - name: Typecheck (extension and headless)
+        run: npm run typecheck
+        working-directory: extension
+      - name: Extension and headless tests
+        # `npm test` in extension/ runs the extension suite, then the headless suite
+        run: npm test
+        working-directory: extension
+        env:
+          # a long-named temp folder: the Windows runner's default TEMP is an 8.3 short name (RUNNER~1) that git expands,
+          # so path comparisons differ. (`runner` is only available at step level, not in jobs.<id>.env.)
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+
+  vsix-windows:
+    name: vsix-windows
+    # a packaging smoke test on the one host that packages natively without cross-compiling: one sidecar, one VSIX
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - name: Rust toolchain
+        shell: bash
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2.8.0
+      - run: npm ci
+        working-directory: extension
+      - name: Build the VSIX
+        run: node scripts/package.mjs --target win32-x64
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: jobs-vsix-win32-x64
+          path: |
+            dist/*.vsix
+            dist/*.sha256
+          if-no-files-found: error

@@ -1,0 +1,19 @@
+{
+  "name": "kill switch stops a running pipeline at the next checkpoint",
+  "kind": "dev",
+  "ticket": {
+    "id": "GOLD-109",
+    "title": "Add pagination",
+    "description": "Paginate the list in `src/list/page.rs`.",
+    "repo": "golden/sandbox-repo"
+  },
+  "agent": { "behavior": "pending", "cancel_on_poll": 2 },
+  "git": { "branch_exists": false, "commits": [], "diff_files": [], "diff_content": "" },
+  "expect": {
+    "outcome": "stopped",
+    "stage": "poll",
+    "assigned": 1,
+    "steps": ["poll 1: pending", "stopped by user"],
+    "never_verified": true
+  }
+}

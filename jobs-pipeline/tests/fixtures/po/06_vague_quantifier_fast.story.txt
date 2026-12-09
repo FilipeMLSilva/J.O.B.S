@@ -1,0 +1,7 @@
+As a customer
+I want the checkout page to load fast
+So that I don't abandon my cart
+
+Given I open the checkout page
+When the page loads
+Then it loads fast

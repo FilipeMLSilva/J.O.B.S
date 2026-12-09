@@ -1,0 +1,26 @@
+{
+  "key": "ABC-131",
+  "workspace": "parent",
+  "env": {
+    "JOBS_PIPELINE_WORKTREES": "true"
+  },
+  "config": {
+    "jobs.pipeline.cleanupWorktrees": false
+  },
+  "steps": [
+    {
+      "argv": [
+        "seed-sibling",
+        "s31-parent-folder-picks-repo/repo-web",
+        "widget-web"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "run-ticket",
+        "{KEY}"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "name": "a security label alone no longer stops the run (neutral title and description)",
+  "kind": "dev",
+  "via_gate": true,
+  "ticket": {
+    "id": "GOLD-111",
+    "title": "Update the footer copyright year",
+    "description": "Change the year shown in the page footer in `src/footer.rs`.",
+    "repo": "golden/sandbox-repo",
+    "labels": [
+      "security"
+    ]
+  },
+  "agent": {
+    "behavior": "pr",
+    "branch": "jobs/111-footer",
+    "pr_url": "https://example.invalid/golden/sandbox-repo/pull/111"
+  },
+  "git": {
+    "branch_exists": true,
+    "commits": [
+      "d4e5f6a patch"
+    ],
+    "diff_files": [
+      "src/footer.rs"
+    ],
+    "diff_content": ""
+  },
+  "expect": {
+    "outcome": "verified",
+    "assigned": 1,
+    "steps": [
+      "fetched GOLD-111",
+      "refined",
+      "1 planned file(s)",
+      "assigned to coding agent",
+      "agent claims a PR",
+      "verified against git"
+    ],
+    "files_touched": [
+      "src/footer.rs"
+    ]
+  }
+}

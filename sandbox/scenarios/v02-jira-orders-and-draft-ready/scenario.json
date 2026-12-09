@@ -1,0 +1,6 @@
+{
+  "key": "ABC-101",
+  "branch": "main",
+  "timeoutSec": 120,
+  "steps": [{ "argv": ["lifecycle-run", "--key", "ABC-101", "--branch", "feature/ABC-101-x"], "timeoutMs": 100000 }]
+}

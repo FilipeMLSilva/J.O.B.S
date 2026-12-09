@@ -1,0 +1,7 @@
+As a customer
+I want to pay using SprocketPay at checkout
+So that I don't need to re-enter my card details
+
+Given I am at checkout
+When I select SprocketPay
+Then my payment completes

@@ -1,0 +1,7 @@
+As a customer
+I want to export my data as csv, json, xml, etc.
+So that I can use it in other tools
+
+Given I have data
+When I export it
+Then I choose a format

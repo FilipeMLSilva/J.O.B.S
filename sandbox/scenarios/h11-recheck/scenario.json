@@ -1,0 +1,46 @@
+{
+  "key": "ABC-101",
+  "branch": "main",
+  "timeoutMs": 90000,
+  "config": {
+    "jobs.routing.repos": [
+      {
+        "name": "ghe.example.test/acme/widget-api"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "argv": [
+        "run",
+        "pr-recheck",
+        "--repo",
+        "ghe.example.test/acme/widget-api",
+        "--pr",
+        "12"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "pr-recheck",
+        "--repo",
+        "ghe.example.test/acme/widget-api",
+        "--pr",
+        "12",
+        "--post"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "pr-review",
+        "--repo",
+        "ghe.example.test/acme/widget-api",
+        "--pr",
+        "12",
+        "--post"
+      ]
+    }
+  ]
+}

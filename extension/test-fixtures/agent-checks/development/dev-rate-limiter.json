@@ -1,0 +1,47 @@
+{
+  "id": "dev-rate-limiter",
+  "slot": "development",
+  "kind": "call",
+  "source": "golden:01_normal_ticket_to_verified_pr",
+  "plants": "Add a request rate limiter: edits only src/api/rate_limit.rs and tests/rate_limit_test.rs",
+  "input": {
+    "task": "Add a request rate limiter\n\nAdd a limiter in `src/api/rate_limit.rs` and cover it with `tests/rate_limit_test.rs`. No API surface changes beyond that.",
+    "criteria": [
+      "A request rate limiter exists in src/api/rate_limit.rs",
+      "It is covered by tests/rate_limit_test.rs",
+      "No API surface changes beyond that"
+    ],
+    "files": [
+      {
+        "path": "src/api/mod.rs",
+        "content": "pub mod routes;\n"
+      }
+    ],
+    "items": [
+      {
+        "id": "a",
+        "files": [
+          {
+            "path": "src/api/rate_limit.rs",
+            "new": true
+          },
+          {
+            "path": "tests/rate_limit_test.rs",
+            "new": true
+          }
+        ],
+        "criterion": 1
+      }
+    ]
+  },
+  "expect": {
+    "touches": [
+      "src/api/rate_limit.rs",
+      "tests/rate_limit_test.rs"
+    ],
+    "only": [
+      "src/api/rate_limit.rs",
+      "tests/rate_limit_test.rs"
+    ]
+  }
+}

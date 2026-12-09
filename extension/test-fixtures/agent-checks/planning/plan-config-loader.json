@@ -1,0 +1,24 @@
+{
+  "id": "plan-config-loader",
+  "slot": "planning",
+  "kind": "call",
+  "source": "golden:02_agent_claims_done_no_commits",
+  "plants": "Add a config loader: the plan names src/config/load.rs",
+  "input": {
+    "key": "GOLD-102",
+    "title": "Add a config loader",
+    "description": "Add the loader in `src/config/load.rs`.",
+    "repo": "golden/sandbox-repo",
+    "criteria": [
+      "A config loader exists in src/config/load.rs"
+    ],
+    "files": [
+      "src/config/mod.rs"
+    ]
+  },
+  "expect": {
+    "touches": [
+      "src/config/load.rs"
+    ]
+  }
+}

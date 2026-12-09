@@ -1,0 +1,23 @@
+[package]
+name = "jobs-trace"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "jobs_trace"
+path = "src/lib.rs"
+
+# D1 (the design notes Stage D): run traces and replay. Decorators over the
+# pipeline's own ports, so neither dev/ nor po/ is edited. No network and no
+# model dependency: replay ports read only the recorded trace. On-disk
+# traces are sanitized with jobs-incident's Redactor.
+[dependencies]
+jobs-resilience = { path = "../jobs-resilience" }
+jobs-pipeline = { path = "../jobs-pipeline" }
+jobs-expose = { path = "../jobs-expose" }
+jobs-incident = { path = "../jobs-incident" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+
+[dev-dependencies]
+jobs-guard = { path = "../jobs-guard" }

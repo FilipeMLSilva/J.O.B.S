@@ -1,0 +1,7 @@
+As a garden coordinator
+I want to record companion planting choices for each plot in the Harvest Ledger
+So that future renters can see what was planted nearby
+
+Given a renter submits their planting choices
+When I save the record
+Then the companion planting notes and Harvest Ledger entry are both updated

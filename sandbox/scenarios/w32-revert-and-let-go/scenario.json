@@ -1,0 +1,67 @@
+{
+  "key": "ABC-101",
+  "branch": "main",
+  "timeoutSec": 120,
+  "steps": [
+    {
+      "git": [
+        "switch",
+        "-q",
+        "-c",
+        "feature/ABC-101-empty"
+      ]
+    },
+    {
+      "git": [
+        "switch",
+        "-q",
+        "main"
+      ]
+    },
+    {
+      "git": [
+        "switch",
+        "-q",
+        "-c",
+        "feature/ABC-101-work"
+      ]
+    },
+    {
+      "write": {
+        "path": "src/work.js",
+        "content": "module.exports = 1;\n"
+      }
+    },
+    {
+      "git": [
+        "add",
+        "-A"
+      ]
+    },
+    {
+      "git": [
+        "commit",
+        "-q",
+        "-m",
+        "ABC-101 real work"
+      ]
+    },
+    {
+      "git": [
+        "switch",
+        "-q",
+        "main"
+      ]
+    },
+    {
+      "argv": [
+        "field222-run",
+        "--mode",
+        "w32",
+        "--key",
+        "ABC-101"
+      ],
+      "timeoutMs": 100000
+    }
+  ]
+}

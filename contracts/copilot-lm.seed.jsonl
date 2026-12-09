@@ -1,0 +1,3 @@
+{"kind":"header","schema":1,"boundary":"copilot-lm","tool":"vscode.lm","toolVersion":"VS Code ^1.90 (docs)","provenance":"spec","sources":["https://code.visualstudio.com/api/extension-guides/ai/language-model","https://code.visualstudio.com/api/references/vscode-api#lm"]}
+{"kind":"interaction","timingMs":0,"id":"select-chat-models","request":{"op":"listModels"},"response":{"models":[{"id":"example-model-1","name":"Example Model","vendor":"copilot","family":"example"}]}}
+{"kind":"interaction","timingMs":0,"id":"send-request-ok","request":{"op":"sendRequest","prompt":"J.O.B.S setup check — reply with \"ok\"."},"response":{"text":"ok"}}

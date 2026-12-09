@@ -1,0 +1,10 @@
+{
+  "about": "Dev mode with jobs.dev.codeWrittenBy = coding-agent on a GHE host with no copilot actor (J1). J.O.B.S must ask the host who can be assigned (with --hostname) before assigning, and must stop with a question rather than assign @copilot.",
+  "assertions": [
+    { "name": "the suggestedActors probe ran with --hostname ghe.example.test", "type": "journal", "where": { "who": "gh", "probe": "suggestedActors", "host": "ghe.example.test", "argvHas": ["--hostname", "ghe.example.test"] }, "min": 1 },
+    { "name": "no @copilot assignment or issue creation was attempted", "type": "journal", "where": { "who": "gh", "argvMatch": "^issue " }, "min": 0, "max": 0 },
+    { "name": "no model call was made for a writer (nothing to write without a coding agent)", "type": "journal", "where": { "who": "copilot", "matched": 1 }, "min": 0, "max": 0 },
+    { "name": "the run stops waiting for a person (exit 2) instead of failing silently", "type": "exit", "equals": 2 },
+    { "name": "nothing was committed or pushed", "type": "git", "check": "commitCount", "equals": 0 }
+  ]
+}

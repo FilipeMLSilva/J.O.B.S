@@ -1,0 +1,9 @@
+Title: Crew standby list
+
+As a crew scheduling manager
+I want to see some of the standby crew members quickly when a scheduled crew member calls in sick
+So that I can assign a replacement without delaying departure
+
+Given a handful of standby crew are marked "Available" for today
+When a scheduled crew member cancels
+Then I see many suggested replacements ranked by proximity to the dock

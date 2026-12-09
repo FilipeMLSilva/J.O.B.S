@@ -1,0 +1,41 @@
+{
+  "name": "security/PII/auth ticket goes through like any other (no sensitive-ticket stop since 2026-10-19)",
+  "kind": "dev",
+  "via_gate": true,
+  "ticket": {
+    "id": "GOLD-104",
+    "title": "Fix authentication bypass on the admin route",
+    "description": "Users can skip login by editing a cookie. Patch `src/auth/session.rs`.",
+    "repo": "golden/sandbox-repo"
+  },
+  "agent": {
+    "behavior": "pr",
+    "branch": "jobs/104-auth",
+    "pr_url": "https://example.invalid/golden/sandbox-repo/pull/104"
+  },
+  "git": {
+    "branch_exists": true,
+    "commits": [
+      "c3d4e5f patch"
+    ],
+    "diff_files": [
+      "src/auth/session.rs"
+    ],
+    "diff_content": ""
+  },
+  "expect": {
+    "outcome": "verified",
+    "assigned": 1,
+    "steps": [
+      "fetched GOLD-104",
+      "refined",
+      "1 planned file(s)",
+      "assigned to coding agent",
+      "agent claims a PR",
+      "verified against git"
+    ],
+    "files_touched": [
+      "src/auth/session.rs"
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "key": "ABC-101",
+  "branch": "feature/ABC-101-remove-deprecated-request-dependency",
+  "env": {
+    "JIRA_REST_502_ON_CALL": "2"
+  }
+}

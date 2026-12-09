@@ -1,0 +1,22 @@
+{
+  "key": "ABC-1",
+  "branch": "main",
+  "timeoutMs": 120000,
+  "config": {
+    "jobs.models.summaryMaxChars": 1500
+  },
+  "steps": [
+    {
+      "argv": [
+        "inbox-poll",
+        "--project",
+        "ABC",
+        "--polls",
+        "4",
+        "--first-manual",
+        "--summarize",
+        "--again"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "key": "ABC-300",
+  "branch": "main",
+  "timeoutMs": 60000,
+  "steps": [{ "argv": ["story-run", "--keys", "ABC-301,ABC-302,ABC-303"] }]
+}

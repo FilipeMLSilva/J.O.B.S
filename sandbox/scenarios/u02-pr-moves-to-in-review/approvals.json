@@ -1,0 +1,6 @@
+[
+  { "match": "edit|apply|change", "answer": "y", "note": "the engine's own approval before it writes the edits into the working tree" },
+  { "match": "commit", "answer": "y", "note": "the pipeline's commit approval" },
+  { "match": "push", "answer": "y", "note": "the push approval: `git push -u origin <ticket branch>`" },
+  { "match": "pull request", "answer": "y", "note": "the PR approval: `gh pr create`" }
+]

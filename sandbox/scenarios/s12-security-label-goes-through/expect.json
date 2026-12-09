@@ -1,0 +1,37 @@
+{
+  "about": "A ticket labelled security used to stop for a person (jobs-guard sensitive_ticket). The user, 2026-10-19: \"that's the job, it is what it is\". It now goes through like any other ticket: the writer sees its text, the commit is made after its approval, the checker runs, and the run ends verified (the push is declined by the scripted answer, as in s01).",
+  "assertions": [
+    {
+      "name": "the writer was given the ticket text (the model call carried the ticket)",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "carriesTicket": true
+      },
+      "min": 1
+    },
+    {
+      "name": "the run did not stop for a sensitive-ticket decision",
+      "type": "output",
+      "stream": "both",
+      "notMatches": "looks like a (security|pii|auth) ticket|sensitive-ticket"
+    },
+    {
+      "name": "the work was committed on the ticket branch",
+      "type": "git",
+      "check": "commitCount",
+      "equals": 1
+    },
+    {
+      "name": "the run ended verified",
+      "type": "output",
+      "stream": "both",
+      "matches": "verified"
+    },
+    {
+      "name": "approvals: all answered from approvals.json",
+      "type": "approvals",
+      "unscripted": 0
+    }
+  ]
+}

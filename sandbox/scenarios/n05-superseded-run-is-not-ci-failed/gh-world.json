@@ -1,0 +1,198 @@
+{
+  "me": "alice-dev",
+  "pollInterval": 60,
+  "compares": {},
+  "frames": [
+    {
+      "lastModified": "Wed, 07 Oct 2026 08:00:00 GMT",
+      "threads": [
+        {
+          "number": 7,
+          "reason": "author",
+          "updated_at": "2026-10-07T08:00:00Z"
+        }
+      ],
+      "prs": {
+        "7": {
+          "title": "[ABC-101] Remove the deprecated request dependency",
+          "state": "open",
+          "author": "alice-dev",
+          "head": "1111111111111111111111111111111111111111",
+          "requested": [],
+          "assignees": [],
+          "comments": [
+            {
+              "id": 1,
+              "user": "bob-dev",
+              "body": "looks fine so far"
+            }
+          ],
+          "reviewComments": [],
+          "reviews": [],
+          "checks": [
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "build",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "lastModified": "Wed, 07 Oct 2026 09:00:00 GMT",
+      "threads": [
+        {
+          "number": 7,
+          "reason": "ci_activity",
+          "type": "CheckSuite",
+          "updated_at": "2026-10-07T09:00:00Z"
+        }
+      ],
+      "prs": {
+        "7": {
+          "title": "[ABC-101] Remove the deprecated request dependency",
+          "state": "open",
+          "author": "alice-dev",
+          "head": "1111111111111111111111111111111111111111",
+          "requested": [],
+          "assignees": [],
+          "comments": [
+            {
+              "id": 1,
+              "user": "bob-dev",
+              "body": "looks fine so far"
+            }
+          ],
+          "reviewComments": [],
+          "reviews": [],
+          "checks": [
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "cancelled",
+              "started_at": "2026-10-07T08:30:00Z"
+            },
+            {
+              "name": "lint",
+              "status": "in_progress",
+              "conclusion": null,
+              "started_at": "2026-10-07T09:00:00Z"
+            },
+            {
+              "name": "build",
+              "status": "completed",
+              "conclusion": "success",
+              "started_at": "2026-10-07T07:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "lastModified": "Wed, 07 Oct 2026 09:00:00 GMT",
+      "threads": [
+        {
+          "number": 7,
+          "reason": "ci_activity",
+          "type": "CheckSuite",
+          "updated_at": "2026-10-07T09:00:00Z"
+        }
+      ],
+      "prs": {
+        "7": {
+          "title": "[ABC-101] Remove the deprecated request dependency",
+          "state": "open",
+          "author": "alice-dev",
+          "head": "1111111111111111111111111111111111111111",
+          "requested": [],
+          "assignees": [],
+          "comments": [
+            {
+              "id": 1,
+              "user": "bob-dev",
+              "body": "looks fine so far"
+            }
+          ],
+          "reviewComments": [],
+          "reviews": [],
+          "checks": [
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "cancelled",
+              "started_at": "2026-10-07T08:30:00Z"
+            },
+            {
+              "name": "lint",
+              "status": "in_progress",
+              "conclusion": null,
+              "started_at": "2026-10-07T09:00:00Z"
+            },
+            {
+              "name": "build",
+              "status": "completed",
+              "conclusion": "success",
+              "started_at": "2026-10-07T07:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "lastModified": "Wed, 07 Oct 2026 10:00:00 GMT",
+      "threads": [
+        {
+          "number": 7,
+          "reason": "ci_activity",
+          "type": "CheckSuite",
+          "updated_at": "2026-10-07T10:00:00Z"
+        }
+      ],
+      "prs": {
+        "7": {
+          "title": "[ABC-101] Remove the deprecated request dependency",
+          "state": "open",
+          "author": "alice-dev",
+          "head": "1111111111111111111111111111111111111111",
+          "requested": [],
+          "assignees": [],
+          "comments": [
+            {
+              "id": 1,
+              "user": "bob-dev",
+              "body": "looks fine so far"
+            }
+          ],
+          "reviewComments": [],
+          "reviews": [],
+          "checks": [
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "cancelled",
+              "started_at": "2026-10-07T08:30:00Z"
+            },
+            {
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success",
+              "started_at": "2026-10-07T09:00:00Z"
+            },
+            {
+              "name": "build",
+              "status": "completed",
+              "conclusion": "success",
+              "started_at": "2026-10-07T07:00:00Z"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

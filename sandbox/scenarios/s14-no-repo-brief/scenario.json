@@ -1,0 +1,41 @@
+{
+  "key": "ABC-116",
+  "branch": "feature/ABC-116-speed-up-the-catalogue-lookup",
+  "config": {
+    "jobs.repo": "",
+    "jobs.routing.repos": []
+  },
+  "env": {
+    "JOBS_SANDBOX_GH_NOREPO": "1"
+  },
+  "steps": [
+    {
+      "argv": [
+        "run",
+        "run-ticket",
+        "{KEY}"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "decisions"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "answer",
+        "ABC-116:fetch",
+        "1"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "run-ticket",
+        "{KEY}"
+      ]
+    }
+  ]
+}

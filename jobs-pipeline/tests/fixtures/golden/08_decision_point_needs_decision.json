@@ -1,0 +1,19 @@
+{
+  "name": "same stage failing twice raises a needs-decision stop",
+  "kind": "dev",
+  "via_gate": true,
+  "ticket": {
+    "id": "GOLD-108",
+    "title": "Migrate the cache layer",
+    "description": "Move the cache to the new client in `src/cache/client.rs`.",
+    "repo": "golden/sandbox-repo"
+  },
+  "agent": { "behavior": "fail", "reason": "cannot choose between two cache backends" },
+  "git": { "branch_exists": false, "commits": [], "diff_files": [], "diff_content": "" },
+  "expect": {
+    "outcome": "awaiting_decision",
+    "decision_kind": "breakpoint_failed_twice",
+    "assigned": 2,
+    "resume": { "option": 3, "outcome": "failed", "reason_contains": "parked by you", "assigned_after": 2 }
+  }
+}

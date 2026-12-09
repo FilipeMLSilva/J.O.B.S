@@ -1,0 +1,1 @@
+Ticket: Passengers keep complaining the route search on the booking screen feels sluggish. As a passenger I want route search to be snappy so I can find my crossing quickly and get through checkout before the app times out. Right now it takes forever to load. Needs to just feel fast.

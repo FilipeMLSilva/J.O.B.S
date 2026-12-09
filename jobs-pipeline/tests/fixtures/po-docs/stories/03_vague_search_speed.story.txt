@@ -1,0 +1,3 @@
+As a boat owner
+I want berth search results to load fast
+So that I can find a berth quickly

@@ -1,0 +1,5 @@
+{
+  "key": "ABC-101",
+  "branch": "feature/ABC-101-remove-deprecated-request-dependency",
+  "config": { "jobs.autonomous": true }
+}

@@ -1,0 +1,16 @@
+[package]
+name = "jobs-plan"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "jobs_plan"
+path = "src/lib.rs"
+
+# C3 (the design notes Stage C): the living plan. A pure state machine with
+# no I/O besides optional JSON save/load by the caller, no network and no
+# model. Property tests use a hand-rolled generator (no proptest) so the
+# crate builds offline.
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"

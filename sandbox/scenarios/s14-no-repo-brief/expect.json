@@ -1,0 +1,38 @@
+{
+  "about": "J15: the routing finds no repo for the ticket (no route matches and no default repo is set). That must be saved as needs-decision, never as done, and answering the question must re-run the stage.",
+  "assertions": [
+    {
+      "name": "the run stops waiting for a decision (exit 2)",
+      "type": "exit",
+      "step": 0,
+      "equals": 2
+    },
+    {
+      "name": "a decision (needs-decision) is saved, not a finished stage: decision-pending.json exists",
+      "type": "storage",
+      "path": "decision-pending"
+    },
+    {
+      "name": "what the person reads in `jobs run decisions` names the repo problem",
+      "type": "output",
+      "step": 1,
+      "stream": "stdout",
+      "matches": "repo"
+    },
+    {
+      "name": "answering the question and running again re-runs the stage (new fetch attempts: 4 repo lookups in all)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvMatch": "^repo view"
+      },
+      "min": 4
+    },
+    {
+      "name": "nothing was committed",
+      "type": "git",
+      "check": "commitCount",
+      "equals": 0
+    }
+  ]
+}

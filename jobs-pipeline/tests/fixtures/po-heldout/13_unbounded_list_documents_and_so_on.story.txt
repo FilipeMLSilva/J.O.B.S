@@ -1,0 +1,9 @@
+Title: Required documents for international crossings
+
+As a passenger booking an international crossing
+I want to upload my required travel documents (passport, visa, vaccination card, and so on) before departure
+So that dock staff don't need to check paper documents manually at boarding
+
+Given my crossing requires additional documents and more
+When I upload the requested files
+Then dock staff see a green checkmark next to my booking

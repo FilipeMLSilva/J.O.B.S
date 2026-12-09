@@ -1,0 +1,7 @@
+{
+  "key": "ABC-101",
+  "summary": "Retry failed calls",
+  "description": "As a customer I want a failed call to be tried again so that a short outage does not show me an error.\n\n## Acceptance Criteria\n- A failed call is tried three times\n- The customer sees an error only after the third try",
+  "status": "In Review",
+  "labels": []
+}

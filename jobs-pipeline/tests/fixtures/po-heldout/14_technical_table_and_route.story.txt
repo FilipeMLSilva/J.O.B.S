@@ -1,0 +1,11 @@
+Title: Track cancellation reasons per crossing
+
+As a product manager
+I want to record why each crossing was cancelled (weather, mechanical, staffing)
+So that I can report trends to the harbor authority each quarter
+
+We should probably just store it in a new table alongside the crossings table, and expose it by having the manifest UI hit the /crossings/{id}/cancellation-reason route to read it back quickly.
+
+Given a crossing is cancelled with a reason selected
+When the cancellation is saved
+Then the reason is retrievable from the crossing's detail record

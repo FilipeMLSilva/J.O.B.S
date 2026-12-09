@@ -1,0 +1,7 @@
+{
+  "key": "ABC-101",
+  "branch": "feature/ABC-101-remove-deprecated-request-dependency",
+  "env": {
+    "JOBS_SANDBOX_MODELS_UNAVAILABLE": "claude-sonnet-5.5"
+  }
+}

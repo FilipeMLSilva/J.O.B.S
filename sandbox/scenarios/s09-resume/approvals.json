@@ -1,0 +1,8 @@
+[
+  { "match": "apply developer agent edits", "answer": "y" },
+  { "match": "commit and push", "answer": "y", "note": "run 1: killed right after the commit" },
+  { "match": "open a pull request on", "answer": "n", "note": "not about publishing" },
+  { "match": "apply developer agent edits", "answer": "y" },
+  { "match": "commit and push", "answer": "y", "note": "run 2 (the resume), if it asks again" },
+  { "match": "open a pull request on", "answer": "n", "note": "not about publishing" }
+]

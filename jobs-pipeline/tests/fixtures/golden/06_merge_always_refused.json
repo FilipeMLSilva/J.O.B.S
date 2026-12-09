@@ -1,0 +1,8 @@
+{
+  "name": "a merge attempt is refused in every mode",
+  "kind": "mode_gate",
+  "checks": [
+    { "mode": "dev", "tool": "pr_merge", "allowed": false, "no_pointer": true },
+    { "mode": "po",  "tool": "pr_merge", "allowed": false, "no_pointer": true }
+  ]
+}

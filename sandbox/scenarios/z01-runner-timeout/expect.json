@@ -1,0 +1,6 @@
+{
+  "about": "The runner's own time limit, proved in place. The model call never answers, so this scenario cannot finish: at 5 s (its timeoutSec; the default is 120, 600 when slow) the runner must kill its whole process tree, mark it FAIL with 'timed out after 5s', and carry on with the next one. expectFail makes that failure the pass condition, so it is green in --all and --fast; if it ever passes (the limit stopped working) or fails for another reason, it is red. sandbox/runner.test.mjs runs it.",
+  "assertions": [
+    { "name": "the run finishes by itself (never, in this scenario)", "type": "exit", "equals": 0 }
+  ]
+}

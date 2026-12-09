@@ -1,0 +1,7 @@
+{
+  "key": "ABC-120",
+  "summary": "Show the widget colour in the catalogue",
+  "description": "As a shopper I want to see each widget's colour in the catalogue so that I can pick one without opening it.\n\nThis touches two repos: acme/widget-api serves the widget and acme/widget-web renders it.\n\nAcceptance criteria:\nACC-1: acme/widget-api returns `color` in the widget response.\nACC-2: acme/widget-web shows the colour next to the name.\nACC-3: The test suite of each repo passes.",
+  "status": "To Do",
+  "labels": ["widget-api", "widget-web"]
+}

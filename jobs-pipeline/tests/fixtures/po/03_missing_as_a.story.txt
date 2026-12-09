@@ -1,0 +1,6 @@
+I want to update my shipping address
+So that my next order arrives at the right place
+
+Given I am on my profile page
+When I update my address
+Then new orders use the updated address

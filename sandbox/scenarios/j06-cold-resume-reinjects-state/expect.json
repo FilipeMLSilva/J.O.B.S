@@ -1,0 +1,74 @@
+{
+  "about": "Stage J item 7: a cold resume re-injects state, and forces nothing first. Two real processes: one builds a session (ticket, decision, preference, a pending approval) and ends; five hours later a new process loads master.json and the first question is answered with the whole saved state in front of the model, the approval still waiting, one model call, no summary call, no question before the answer; the idle-return compaction proposal is deferred while the approval waits (never mid-task) and comes AFTER the answer on the next quiet turn.",
+  "assertions": [
+    {
+      "name": "the first process saved its state",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "seed\\.file=true\\n",
+      "step": 0
+    },
+    {
+      "name": "the second process loads the saved state, five hours idle, and will re-inject it",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "loaded\\.tickets=\\[\\\"ABC-1:coding\\\"\\]\\n\\[master-run\\] loaded\\.pending=\\[\\\"ABC-1: apply the edits\\?\\\"\\]\\n\\[master-run\\] loaded\\.injectPending=true\\n\\[master-run\\] loaded\\.hoursIdle=5\\n",
+      "step": 1
+    },
+    {
+      "name": "the first question is answered at once: one model call, no summary call",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "first\\.answered=answered\\n\\[master-run\\] first\\.modelCalls=1\\n\\[master-run\\] first\\.summaryCalls=0\\n",
+      "step": 1
+    },
+    {
+      "name": "the whole saved state is in front of the model: tickets, pending approval, decision, preference, and the question",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "first\\.reinjected=true\\n\\[master-run\\] first\\.ticket=true\\n\\[master-run\\] first\\.pendingApproval=true\\n\\[master-run\\] first\\.decision=true\\n\\[master-run\\] first\\.preference=true\\n\\[master-run\\] first\\.question=true\\n",
+      "step": 1
+    },
+    {
+      "name": "the resume is cold and says so in the trace",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "first\\.coldResumeTraced=true\\n",
+      "step": 1
+    },
+    {
+      "name": "no compaction proposal was forced on the first turn; it was deferred while the approval waits",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "first\\.proposalNow=none\\n\\[master-run\\] first\\.deferredWhilePending=true\\n",
+      "step": 1
+    },
+    {
+      "name": "once the approval is answered, the idle proposal comes AFTER the answer, with its reason",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "second\\.proposal=idle-return\\n\\[master-run\\] second\\.proposalAfterAnswer=true\\n\\[master-run\\] second\\.why=true\\n",
+      "step": 1
+    },
+    {
+      "name": "the state is not injected again on the second turn, only the one-line header",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "second\\.reinjectedAgain=false\\n\\[master-run\\] second\\.header=true\\n",
+      "step": 1
+    },
+    {
+      "name": "nothing was compacted without being asked",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "compactions=0\\n",
+      "step": 1
+    },
+    {
+      "name": "the saved state is a file in the storage folder",
+      "type": "storage",
+      "path": "^context/master\\.json$",
+      "contentMatches": "\"preferences\":\\[\"answers under five lines\"\\]"
+    }
+  ]
+}

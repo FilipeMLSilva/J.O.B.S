@@ -1,0 +1,6 @@
+As a customer
+So that my orders can be tracked
+
+Given I place an order
+When it ships
+Then I receive a tracking link

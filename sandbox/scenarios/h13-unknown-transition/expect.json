@@ -1,0 +1,117 @@
+{
+  "about": "Transition names vary between workflows. This workflow starts a ticket with 'Begin Work', which no default or setting names, so J.O.B.S asks once (one question per offered transition), remembers the answer per project, and never writes until a transition is known. A person who chooses none gets no write and a breakage report.",
+  "assertions": [
+    {
+      "name": "no configured name matches Jira's list, so the ask is made (never guessed): ZED-1 is not started",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "\"status\":\"no_transition\""
+    },
+    {
+      "name": "declining to choose writes nothing for ZED-1",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "issue_key": "ZED-1",
+        "write": "viewer-approved"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "and writes a sanitised breakage report with the closed words only",
+      "type": "storage",
+      "path": "incident",
+      "contentMatches": "viewer_transition_unmapped"
+    },
+    {
+      "name": "the breakage report names no ticket key",
+      "type": "storage",
+      "path": "incident",
+      "contentNotMatches": "ZED-1|ABC-103|alice-dev"
+    },
+    {
+      "name": "the person was asked once per offered transition for ABC-103 (Parked, then Begin Work)",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "Which Jira transition means 'start' for ABC-103"
+        }
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "ABC-103 started via the chosen transition, id 7",
+      "type": "output",
+      "step": 1,
+      "stream": "stdout",
+      "matches": "\"status\":\"started\",\"transition\":\"Begin Work\""
+    },
+    {
+      "name": "the choice is remembered in J.O.B.S storage, per project",
+      "type": "storage",
+      "path": "viewers-transitions\\.json",
+      "contentMatches": "\"ABC:start\":\"Begin Work\""
+    },
+    {
+      "name": "the second ticket of the project is NOT asked again: no transition question for ABC-107",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "ABC-107"
+        }
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "ABC-107 started via the remembered transition",
+      "type": "output",
+      "step": 2,
+      "stream": "stdout",
+      "matches": "\"status\":\"started\",\"transition\":\"Begin Work\""
+    },
+    {
+      "name": "each started ticket cost exactly one write approval (103 and 107)",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "^Assign ABC-10[37]"
+        },
+        "answer": "y"
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "two transitions written, both id 7, none for ZED-1",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "POST",
+        "path": {
+          "re": "/transitions$"
+        },
+        "write": "viewer-approved",
+        "transition_id": "7"
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "four Jira writes in total (an assignment and a transition for each started ticket)",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "write": "viewer-approved"
+      },
+      "min": 4,
+      "max": 4
+    }
+  ]
+}

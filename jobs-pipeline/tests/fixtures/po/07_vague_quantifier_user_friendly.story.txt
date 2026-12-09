@@ -1,0 +1,7 @@
+As a shopper
+I want an easy and user-friendly checkout flow
+So that I complete my purchase without frustration
+
+Given I am checking out
+When I follow the checkout flow
+Then I complete my purchase

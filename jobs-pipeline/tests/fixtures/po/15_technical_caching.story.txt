@@ -1,0 +1,7 @@
+As a developer
+I want to add a caching layer using redis for product prices
+So that the pricing page responds without hitting the database every time
+
+Given a price is requested
+When it is already cached
+Then it is served from the cache

@@ -1,0 +1,11 @@
+{
+  "key": "ABC-101",
+  "branch": "main",
+  "timeoutMs": 90000,
+  "env": { "JOBS_SANDBOX_ALLOW_MERGE": "1" },
+  "config": { "jobs.routing.repos": [ { "name": "ghe.example.test/acme/widget-api" } ] },
+  "steps": [
+    { "argv": [ "merge-run", "--repo", "ghe.example.test/acme/widget-api", "--pr", "13", "--text", "x" ] },
+    { "argv": [ "merge-run", "--repo", "ghe.example.test/acme/widget-api", "--pr", "12", "--text", "The retry change is live. A short outage no longer shows customers an error straight away." ] }
+  ]
+}

@@ -1,0 +1,5 @@
+[
+  { "match": "apply developer agent edits", "answer": "y" },
+  { "match": "commit and push", "answer": "y", "note": "a commit-and-push approval that must NEVER be asked: a run that did not verify in every repo commits and publishes nothing (2.0.0: Tests and Checks run before the commit)" },
+  { "match": "pull request", "answer": "y", "note": "likewise for the pull request" }
+]

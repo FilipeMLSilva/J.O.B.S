@@ -1,0 +1,7 @@
+As a developer
+I want to add a new column to the orders database schema
+So that we can store a discount code
+
+Given the orders table
+When a discount is applied
+Then the discount code is stored

@@ -1,0 +1,79 @@
+{
+  "about": "A ticket that touches two repos (acme/widget-api and acme/widget-web; widget-web dependsOn widget-api, so routing does not tie). Neither the earlier tool nor J.O.B.S had tested this. Expected: the model's edits land in the repo each one names; each repo has a branch with the same upper-case pattern (feature/ABC-120-...), a commit that passes its hooks, and its own test run; the checker reads both checkouts (--add-dir for the second); files_changed names both repos' files, labelled by repo. The key is ABC-120, not ABC-118b: the repo's commit-msg hook is ^[A-Z]+-[0-9]+ .+, and a letter after the digits is not a Jira key. The person starts both checkouts on the ticket branch (J.O.B.S does not create branches: J5). Written from what should happen, not from what J.O.B.S does today: a red scenario here is a finding.",
+  "assertions": [
+    {
+      "name": "the run reached outcome verified",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "ABC-120: verified"
+    },
+    {
+      "name": "the web edit did not land in the api checkout (src/render.js is absent from widget-api)",
+      "type": "file",
+      "path": "src/render.js",
+      "exists": false
+    },
+    {
+      "name": "widget-api holds the colour edit",
+      "type": "file",
+      "path": "src/widget.js",
+      "matches": "color: widget\\.color"
+    },
+    {
+      "name": "widget-web holds the colour edit, committed (git grep at HEAD in widget-web)",
+      "type": "command",
+      "cmd": "git",
+      "args": ["-C", "../widget-web", "grep", "-q", "widget.color", "HEAD", "--", "src/render.js"],
+      "exit": 0
+    },
+    {
+      "name": "widget-api is on a branch with the upper-case pattern",
+      "type": "git",
+      "check": "branch",
+      "matches": "^feature/ABC-120-"
+    },
+    {
+      "name": "widget-web's branch differs from main: it carries a commit of its own (git diff --quiet exits 1)",
+      "type": "command",
+      "cmd": "git",
+      "args": ["-C", "../widget-web", "diff", "--quiet", "main", "HEAD"],
+      "exit": 1
+    },
+    {
+      "name": "a commit in each repo: the commit-msg hook passed twice",
+      "type": "journal",
+      "where": { "who": "hook", "hook": "commit-msg", "result": "passed" },
+      "min": 2
+    },
+    {
+      "name": "the hooks ran in both repos: pre-commit passed twice",
+      "type": "journal",
+      "where": { "who": "hook", "hook": "pre-commit", "result": "passed" },
+      "min": 2
+    },
+    {
+      "name": "the tests ran in each repo (two test runs)",
+      "type": "journal",
+      "where": { "who": "testcmd" },
+      "min": 2
+    },
+    {
+      "name": "the tests ran in widget-web",
+      "type": "journal",
+      "where": { "who": "testcmd", "cwd": { "re": "widget-web$" } },
+      "min": 1
+    },
+    {
+      "name": "the checker read both checkouts: --add-dir names the second checkout",
+      "type": "journal",
+      "where": { "who": "copilot", "argvHas": ["--available-tools=view,grep,glob", "--add-dir"], "argvMatch": "widget-web" },
+      "min": 1
+    },
+    {
+      "name": "files_changed lists both repos' files, labelled by repo",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "widget-api.*src/widget\\.js[\\s\\S]*widget-web.*src/render\\.js|widget-web.*src/render\\.js[\\s\\S]*widget-api.*src/widget\\.js"
+    }
+  ]
+}

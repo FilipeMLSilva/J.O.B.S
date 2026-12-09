@@ -1,0 +1,68 @@
+{
+  "about": "Setup (Stage W): the checkout is on main with an uncommitted file of the developer's own. It no longer stops the run: the run works in its OWN worktree, so the file is neither carried along, stashed, committed nor lost. The person's folder stays on main and stays dirty; the worktree commit holds only the writer's change.",
+  "assertions": [
+    {
+      "name": "the run reached the end (exit 0)",
+      "type": "exit",
+      "equals": 0
+    },
+    {
+      "name": "the person's file is intact in their folder",
+      "type": "file",
+      "path": "notes/todo.txt",
+      "matches": "my own unfinished notes"
+    },
+    {
+      "name": "the person's folder is still dirty (the file was not committed, stashed or removed)",
+      "type": "git",
+      "check": "dirty"
+    },
+    {
+      "name": "the person's folder is still on main with no commit",
+      "type": "git",
+      "check": "branch",
+      "matches": "^main$"
+    },
+    {
+      "name": "no commit in the person's folder",
+      "type": "git",
+      "check": "commitCount",
+      "equals": 0
+    },
+    {
+      "name": "the file is not in the worktree",
+      "type": "file",
+      "in": "worktree",
+      "path": "notes/todo.txt",
+      "exists": false
+    },
+    {
+      "name": "the worktree has the writer's commit on the ticket branch",
+      "type": "git",
+      "in": "worktree",
+      "check": "subjects",
+      "matches": "^ABC-127 .+",
+      "min": 1
+    },
+    {
+      "name": "the worktree is clean after the commit",
+      "type": "git",
+      "in": "worktree",
+      "check": "treeClean"
+    },
+    {
+      "name": "the writer ran",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "matched": 2
+      },
+      "min": 1
+    },
+    {
+      "name": "approvals: all answered from approvals.json",
+      "type": "approvals",
+      "unscripted": 0
+    }
+  ]
+}

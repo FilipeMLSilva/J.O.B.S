@@ -1,0 +1,124 @@
+{
+  "about": "Per-gate autonomy (2.0.0; was jobs.dev.allowPushAndPrWithoutAsking, whose push/pr/docs-commit actions no longer cover the one commit-and-push gate, action git-commit): jobs.autonomous.skip.commitPush and jobs.autonomous.skip.pr are ON. No commit-and-push or PR approval is answered by the scenario, and none is asked: the commit, push and PR still happen. Each skipped question is traced autonomous and written in submission.md, and every guard still applies: hooks ran, nothing was merged. The other gates keep their sandbox defaults (plan, validation and docs are answered by the runner).",
+  "assertions": [
+    {
+      "name": "the push and the PR still happened: origin has the ticket branch",
+      "type": "git",
+      "check": "originBranches",
+      "matches": "^feature/ABC-101-"
+    },
+    {
+      "name": "one gh pr create, into main from the ticket branch, with the title shape",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "pr",
+          "create"
+        ],
+        "base": {
+          "re": "^main$"
+        },
+        "head": {
+          "re": "^feature/ABC-101-"
+        },
+        "title": {
+          "re": "^\\[ABC-101\\] - Remove deprecated `request` dependency$"
+        }
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "no approval was left unanswered: the scenario scripts none, so any question asked beyond the defaults would be unscripted",
+      "type": "approvals",
+      "unscripted": 0
+    },
+    {
+      "name": "no approval was asked about the commit-and-push or the pull request",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "commit and push|pull request"
+        }
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the push (pre-push hook) came after the commit, then the PR",
+      "type": "order",
+      "of": [
+        {
+          "who": "hook",
+          "hook": "commit-msg",
+          "result": "passed"
+        },
+        {
+          "who": "hook",
+          "hook": "pre-push",
+          "result": "push"
+        },
+        {
+          "who": "gh",
+          "argvHas": [
+            "pr",
+            "create"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "each skipped question is said aloud as autonomous (per-gate skip, no silent auto-answer), and the PR is opened but never merged",
+      "type": "output",
+      "stream": "stderr",
+      "matches": "Commit & Push auto-approved [(]autonomous[)][^]*Opening the PR( and marking it ready)? auto-approved [(]autonomous[)][^]*pipeline opened pull request"
+    },
+    {
+      "name": "no \"You are accountable\" warning storm: it is never printed once per step",
+      "type": "output",
+      "stream": "stderr",
+      "notMatches": "You are accountable[\\s\\S]*You are accountable"
+    },
+    {
+      "name": "the trace says each step was skipped autonomously (commit-and-push as git-commit, then the pull request)",
+      "type": "storage",
+      "path": "^headless-trace.log$",
+      "contentMatches": "git-commit autonomous.*pr autonomous"
+    },
+    {
+      "name": "submission.md records both as autonomous and says the user is accountable",
+      "type": "storage",
+      "path": "^submission.md$",
+      "contentMatches": "## Push.*Approval: autonomous.*you are accountable.*Result: pushed.*## Pull request.*Approval: autonomous.*you are accountable.*Result: opened https://ghe[.]example[.]test/"
+    },
+    {
+      "name": "the guards still ran: both commit hooks passed",
+      "type": "journal",
+      "where": {
+        "who": "hook",
+        "result": "passed"
+      },
+      "min": 2
+    },
+    {
+      "name": "0 merges: no gh call named merge",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "merge"
+        ]
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the outcome is delivered and the PR URL is shown",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "delivered[\\s\\S]*https://ghe\\.example\\.test/acme/widget-api/pull/1"
+    }
+  ]
+}

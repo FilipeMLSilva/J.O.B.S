@@ -1,0 +1,17 @@
+{
+  "key": "ABC-101",
+  "branch": "main",
+  "timeoutSec": 120,
+  "steps": [
+    {
+      "argv": [
+        "field222-run",
+        "--mode",
+        "w26",
+        "--key",
+        "ABC-101"
+      ],
+      "timeoutMs": 100000
+    }
+  ]
+}

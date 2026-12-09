@@ -1,0 +1,7 @@
+{
+  "key": "ABC-111",
+  "summary": "Document fetchWidget in the API doc",
+  "description": "As a maintainer I want docs/api.md to describe the client.\n\nAcceptance criteria:\nACC-1: docs/api.md describes getWidget.",
+  "status": "To Do",
+  "labels": []
+}

@@ -1,0 +1,103 @@
+{
+  "about": "2.2.1 (field change 10): J.O.B.S opens the pull request as a DRAFT (`gh pr create --draft`); the approval says so and that the ticket moves to In Review only once the PR is marked ready (the cockpit's Mark ready, or the Pull request autonomy switch). So after `gh pr create` there is NO Jira transition write yet; nothing is merged. (Before 2.2.1 the PR was ready at once and one transition to In Review followed it.)",
+  "assertions": [
+    {
+      "name": "delivered",
+      "type": "exit",
+      "step": 0,
+      "equals": 0
+    },
+    {
+      "name": "the PR approval text says the PR opens as a draft and names the ticket and In Review for later",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "open a pull request on ghe.example.test"
+        },
+        "text": {
+          "re": "opens as a draft.*then ABC-101 moves to In Review in Jira"
+        }
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "no merge",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "merge"
+        ]
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the pull request was opened",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "delivered.*pull/1"
+    },
+    {
+      "name": "the PR was created as a draft",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "pr",
+          "create",
+          "--draft"
+        ]
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "order: the PR approval, then gh pr create",
+      "type": "order",
+      "of": [
+        {
+          "who": "approval",
+          "title": {
+            "re": "open a pull request on ghe.example.test"
+          },
+          "answer": "y"
+        },
+        {
+          "who": "gh",
+          "argvHas": [
+            "pr",
+            "create"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no Jira transition yet: a draft is not In Review",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "POST",
+        "path": {
+          "re": "/issue/ABC-101/transitions$"
+        }
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "no Jira write at all after the draft is opened",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "write": {
+          "re": "^(true|viewer-approved)$"
+        }
+      },
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

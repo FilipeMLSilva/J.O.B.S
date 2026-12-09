@@ -1,0 +1,8 @@
+[
+  { "match": "Comment the [0-9]+ open questions? on ABC-101", "answer": "n", "note": "the refine's comment on the ticket is declined here: h18 is about the start warning, not the write (h17 pins that)" },
+  { "match": "has [0-9]+ open ambiguit", "answer": "n", "note": "Start development, first try: 'Resolve first'" },
+  { "match": "has [0-9]+ open ambiguit", "answer": "y", "note": "Start development, second try: 'Start anyway'" },
+  { "match": "apply developer agent edits", "answer": "y" },
+  { "match": "commit and push", "answer": "y", "note": "the ONE commit-and-push gate (2.0.0)" },
+  { "match": "open a pull request on", "answer": "n", "note": "no publish: h18 is the local pipeline" }
+]

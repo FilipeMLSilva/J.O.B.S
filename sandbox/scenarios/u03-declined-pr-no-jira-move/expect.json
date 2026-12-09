@@ -1,0 +1,89 @@
+{
+  "about": "Stage J: the pull request is declined. The push stays (already approved), no `gh pr create` runs, and the ticket is NOT moved: zero Jira writes of any kind.",
+  "assertions": [
+    {
+      "name": "the PR approval was asked and answered n",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "open a pull request on ghe.example.test"
+        },
+        "answer": "n"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "it carried the Jira sentence (the person saw what a yes would also do)",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "open a pull request on ghe.example.test"
+        },
+        "text": {
+          "re": "opens as a draft.*then ABC-101 moves to In Review"
+        }
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "no gh pr create",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "pr",
+          "create"
+        ]
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "no transition write",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "POST",
+        "path": {
+          "re": "/issue/ABC-101/transitions$"
+        }
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "zero Jira writes of any kind",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "write": {
+          "re": "^(true|viewer-approved)$"
+        }
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the outcome says the pull request was declined",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "declined the pull request"
+    },
+    {
+      "name": "no merge",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "merge"
+        ]
+      },
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

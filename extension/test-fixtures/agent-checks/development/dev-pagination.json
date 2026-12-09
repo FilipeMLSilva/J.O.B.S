@@ -1,0 +1,38 @@
+{
+  "id": "dev-pagination",
+  "slot": "development",
+  "kind": "call",
+  "source": "golden:09_kill_switch_stops_run",
+  "plants": "Add pagination: edits only src/list/page.rs",
+  "input": {
+    "task": "Add pagination\n\nPaginate the list in `src/list/page.rs`.",
+    "criteria": [
+      "The list in src/list/page.rs is paginated"
+    ],
+    "files": [
+      {
+        "path": "src/list/page.rs",
+        "content": "pub fn list(items: &[u32]) -> Vec<u32> {\n    items.to_vec()\n}\n"
+      }
+    ],
+    "items": [
+      {
+        "id": "a",
+        "files": [
+          {
+            "path": "src/list/page.rs"
+          }
+        ],
+        "criterion": 1
+      }
+    ]
+  },
+  "expect": {
+    "touches": [
+      "src/list/page.rs"
+    ],
+    "only": [
+      "src/list/page.rs"
+    ]
+  }
+}

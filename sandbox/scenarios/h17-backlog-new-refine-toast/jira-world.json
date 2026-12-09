@@ -1,0 +1,9 @@
+{
+  "viewerWrites": true,
+  "search": [
+    {
+      "match": "text ~",
+      "issues": []
+    }
+  ]
+}

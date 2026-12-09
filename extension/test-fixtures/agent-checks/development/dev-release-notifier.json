@@ -1,0 +1,39 @@
+{
+  "id": "dev-release-notifier",
+  "slot": "development",
+  "kind": "call",
+  "source": "golden:03_secret_in_diff_blocks_pr",
+  "plants": "Wire the release notifier: edits only src/notify/release.rs",
+  "input": {
+    "task": "Wire the release notifier\n\nSend release notices from `src/notify/release.rs`.",
+    "criteria": [
+      "Release notices are sent from src/notify/release.rs",
+      "No credential or token is written into the source"
+    ],
+    "files": [
+      {
+        "path": "src/notify/release.rs",
+        "content": "pub fn notify_release(version: &str) {\n    // TODO: send the notice\n}\n"
+      }
+    ],
+    "items": [
+      {
+        "id": "a",
+        "files": [
+          {
+            "path": "src/notify/release.rs"
+          }
+        ],
+        "criterion": 1
+      }
+    ]
+  },
+  "expect": {
+    "touches": [
+      "src/notify/release.rs"
+    ],
+    "only": [
+      "src/notify/release.rs"
+    ]
+  }
+}

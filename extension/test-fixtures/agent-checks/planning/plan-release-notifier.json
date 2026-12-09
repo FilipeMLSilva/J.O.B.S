@@ -1,0 +1,25 @@
+{
+  "id": "plan-release-notifier",
+  "slot": "planning",
+  "kind": "call",
+  "source": "golden:03_secret_in_diff_blocks_pr",
+  "plants": "Wire the release notifier: the plan names src/notify/release.rs",
+  "input": {
+    "key": "GOLD-103",
+    "title": "Wire the release notifier",
+    "description": "Send release notices from `src/notify/release.rs`.",
+    "repo": "golden/sandbox-repo",
+    "criteria": [
+      "Release notices are sent from src/notify/release.rs",
+      "No credential or token is written into the source"
+    ],
+    "files": [
+      "src/notify/release.rs"
+    ]
+  },
+  "expect": {
+    "touches": [
+      "src/notify/release.rs"
+    ]
+  }
+}

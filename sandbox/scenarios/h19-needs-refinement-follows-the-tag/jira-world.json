@@ -1,0 +1,1 @@
+{ "viewerWrites": true, "transitions": { "default": [ { "id": "21", "name": "In Progress" }, { "id": "41", "name": "In Review" }, { "id": "31", "name": "Done" } ] } }

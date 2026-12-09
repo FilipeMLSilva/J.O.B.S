@@ -1,0 +1,7 @@
+As a customer
+I want the app to work on phones, tablets, laptops, and so on
+So that I can use it anywhere
+
+Given I open the app
+When I use any device
+Then it works correctly

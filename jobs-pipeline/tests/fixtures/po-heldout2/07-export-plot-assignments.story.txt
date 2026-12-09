@@ -1,0 +1,6 @@
+As a garden coordinator
+I want to export the season's plot assignments to a spreadsheet
+
+Given the season has assignments recorded
+When I click export
+Then a spreadsheet file downloads with renter name, plot number and start date

@@ -1,0 +1,148 @@
+name: release
+
+# A tag `vX.Y.Z` builds the universal VSIX on GitHub's runners from the contents of this repository and attaches
+# it, with its sha256, to a GitHub release. Each sidecar is built natively (Windows, Apple silicon), then one
+# Linux job assembles the package, checks it, and publishes. Nothing here is built from anything but this tree.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    # the tag must match the extension version, and the golden-ticket evals must pass (package.mjs gates the same way)
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - name: Tag matches extension/package.json
+        id: v
+        shell: bash
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          have=$(node -p "require('./extension/package.json').version")
+          if [ "$ver" != "$have" ]; then echo "tag $GITHUB_REF_NAME does not match extension version $have"; exit 1; fi
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2.8.0
+      - name: Golden-ticket evals
+        run: cargo test -p jobs-pipeline --test golden
+
+  sidecar:
+    needs: gate
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            target: win32-x64
+            triple: x86_64-pc-windows-msvc
+            binary: jobs-core.exe
+          - os: macos-latest
+            target: darwin-arm64
+            triple: aarch64-apple-darwin
+            binary: jobs-core
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - name: Rust toolchain
+        shell: bash
+        run: rustup toolchain install stable --profile minimal --target ${{ matrix.triple }} && rustup default stable
+      - uses: Swatinem/rust-cache@v2.8.0
+      - name: Build the sidecar
+        shell: bash
+        run: |
+          # strip this runner's absolute paths out of the compiled output, as scripts/package.mjs does
+          sep=$(printf '\037')
+          home="${USERPROFILE:-$HOME}"
+          export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${home}/.cargo=/cargo-home${sep}--remap-path-prefix=${home}/.rustup=/rustup-home${sep}--remap-path-prefix=${GITHUB_WORKSPACE}=/jobs"
+          cargo build --release --target ${{ matrix.triple }} -p jobs-core
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: sidecar-${{ matrix.target }}
+          path: target/${{ matrix.triple }}/release/${{ matrix.binary }}
+          if-no-files-found: error
+
+  package:
+    needs: [gate, sidecar]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          path: sidecars
+      - name: Lay the sidecars out as the package expects
+        run: |
+          mkdir -p bins/win32-x64 bins/darwin-arm64
+          cp sidecars/sidecar-win32-x64/jobs-core.exe bins/win32-x64/
+          cp sidecars/sidecar-darwin-arm64/jobs-core bins/darwin-arm64/
+          ls -l bins/*
+      - run: npm ci
+        working-directory: extension
+      - name: Assemble the universal VSIX
+        run: node scripts/assemble-release.mjs --bin-dir bins
+      - name: The scanner can see a planted term
+        run: |
+          # canary: built at run time so the word never sits in this file
+          first=arma
+          second=dillo
+          mkdir canary && printf 'x %s%s y\n' "$first" "$second" > canary/a.txt
+          if node scripts/release-scan.mjs canary; then echo "scanner did not catch the canary"; exit 1; fi
+          rm -rf canary
+      - name: No forbidden term anywhere in the package
+        run: |
+          mkdir vsix-contents
+          unzip -q dist/jobs-*.vsix -d vsix-contents
+          node scripts/release-scan.mjs vsix-contents
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          grep -q "\"publisher\": \"${owner}\"" vsix-contents/extension/package.json
+      - name: Rust toolchain (for the package lint)
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2.8.0
+      - name: Package lint on the built VSIX (as scripts/package.mjs does)
+        run: cargo run --quiet -p jobs-lint -- --scan-dir dist
+      - name: Verify the checksum file
+        working-directory: dist
+        run: sha256sum -c jobs-*.vsix.sha256
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: jobs-vsix
+          path: |
+            dist/*.vsix
+            dist/*.vsix.sha256
+          if-no-files-found: error
+
+  release:
+    needs: [gate, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          name: jobs-vsix
+          path: dist
+      - name: Release notes from the CHANGELOG section of this version
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '/^## /{p=($2==v)} p' CHANGELOG.md | tr -d '\r' > notes.md
+          if [ ! -s notes.md ]; then echo "CHANGELOG.md has no section for $VERSION"; exit 1; fi
+          wc -l notes.md
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "dist/jobs-${VERSION}.vsix" "dist/jobs-${VERSION}.vsix.sha256" \
+            --title "J.O.B.S ${VERSION}" --notes-file notes.md --verify-tag

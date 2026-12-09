@@ -1,0 +1,74 @@
+{
+  "about": "Stage I. The development model, Claude Sonnet 5.5, is not available to this account. J.O.B.S says so and ASKS; it never quietly downgrades development work to another model. The question is answered no. Nothing went to any other model, nothing was written to the working tree and nothing was committed, and the failure is reported in plain words.",
+  "assertions": [
+    {
+      "name": "the question was asked, naming the missing development model, and answered no",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "development model claude-sonnet-5\\.5 is not available"
+        },
+        "answer": "n"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the only model ever asked for was the development one (no downgrade to Haiku or the CLI default)",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "model": {
+          "re": "^(?!claude-sonnet-5\\.5$)"
+        }
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "every call that was made was refused: no development call succeeded",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "exit": 0
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "nothing was committed and nothing was pushed",
+      "type": "git",
+      "check": "originBranches",
+      "none": true
+    },
+    {
+      "name": "the writer's edits never reached the working tree: the old client is still there",
+      "type": "file",
+      "path": "src/client.js",
+      "matches": "require\\('request'\\)"
+    },
+    {
+      "name": "the output says the development model is missing and nothing was sent",
+      "type": "output",
+      "stream": "both",
+      "matches": "development model claude-sonnet-5\\.5 is not available"
+    },
+    {
+      "name": "the choice is logged",
+      "type": "output",
+      "stream": "stderr",
+      "matches": "development: claude-sonnet-5\\.5 is not available; the decision was stop"
+    },
+    {
+      "name": "no hook ran for a commit that never happened",
+      "type": "journal",
+      "where": {
+        "who": "hook",
+        "hook": "pre-commit"
+      },
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

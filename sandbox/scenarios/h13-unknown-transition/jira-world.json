@@ -1,0 +1,29 @@
+{
+  "viewerWrites": true,
+  "transitions": {
+    "default": [
+      {
+        "id": "5",
+        "name": "Parked"
+      },
+      {
+        "id": "7",
+        "name": "Begin Work"
+      },
+      {
+        "id": "9",
+        "name": "Finished"
+      }
+    ],
+    "ZED-1": [
+      {
+        "id": "1",
+        "name": "Foo"
+      },
+      {
+        "id": "2",
+        "name": "Bar"
+      }
+    ]
+  }
+}

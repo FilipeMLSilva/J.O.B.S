@@ -1,0 +1,94 @@
+name: e2e
+
+# The full real-window E2E suites. They run on every pull request (forks included: no secrets, read-only token, never
+# pull_request_target), on every push to main, on each `vX.Y.Z` tag, or by hand (Actions > e2e > Run workflow).
+# They never run on a developer machine by default: locally the gate (typecheck, unit, headless) plus targeted
+# real-window runs (--only) is the loop.
+# Each suite is one job on its own runner, so they run in parallel. The rig drives a real VS Code window,
+# which is Windows-bound (Code.exe, window placement), hence windows-latest and --screen primary
+# (a runner has a single monitor).
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]   # every release tag: the double check of the version just shipped; a failure is fixed in the next patch
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  VSCODE_VERSION: "1.149.0"
+
+jobs:
+  e2e:
+    name: e2e ${{ matrix.suite }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: m-suite
+            run: node scripts/e2e-vscode.mjs --stage m4 --screen primary --out e2e-output/m-suite --vsix ../dist/jobs.vsix
+          - suite: po-dark
+            run: node scripts/e2e-ui.mjs --suite po --theme dark --screen primary --out e2e-output/po-dark
+          - suite: po-light
+            run: node scripts/e2e-ui.mjs --suite po --theme light --screen primary --out e2e-output/po-light
+          - suite: cockpit
+            run: node scripts/e2e-ui.mjs --suite cockpit --theme dark --screen primary --out e2e-output/cockpit
+          - suite: portfolio
+            run: node scripts/e2e-all.mjs --screen primary --out e2e-output/portfolio
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            extension/package-lock.json
+            headless/package-lock.json
+      - name: Rust toolchain
+        shell: bash
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2.8.0
+      - name: Install extension dependencies
+        run: npm ci
+        working-directory: extension
+      - name: Install headless dependencies
+        run: npm ci
+        working-directory: headless
+      - name: Build the VSIX
+        run: node scripts/package.mjs --target win32-x64
+      - name: Name the VSIX
+        shell: bash
+        run: |
+          src="$(ls dist/jobs-*.vsix | head -n 1)"
+          cp "$src" dist/jobs.vsix
+          # e2e-ui and e2e-v2 look for dist/jobs-<version>.vsix: leave one next to the target-suffixed build
+          ver="$(node -p "require('./extension/package.json').version")"
+          cp "$src" "dist/jobs-$ver.vsix"
+      - name: Install VS Code ${{ env.VSCODE_VERSION }} (portable zip, no installer UI)
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'vscode.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'vscode'
+          Invoke-WebRequest -Uri "https://update.code.visualstudio.com/$env:VSCODE_VERSION/win32-x64-archive/stable" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $exe = Join-Path $dir 'Code.exe'
+          if (-not (Test-Path $exe)) { throw "Code.exe not found in $dir" }
+          "JOBS_VSCODE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Run the suite (${{ matrix.suite }})
+        run: ${{ matrix.run }}
+        working-directory: extension
+      - name: Upload the reports and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: e2e-${{ matrix.suite }}
+          path: extension/e2e-output/**
+          if-no-files-found: warn

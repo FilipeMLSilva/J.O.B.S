@@ -1,0 +1,18 @@
+[package]
+name = "jobs-rlcd"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "jobs_rlcd"
+path = "src/lib.rs"
+
+# C9 (the design notes Stage C): the embedded local decision model. Pure
+# Rust, no network, no downloaded weights: a logistic regression trained on
+# the decision ledger itself, isotonic-calibrated, with a Wilson-bound rule
+# deciding when it has earned the right to act. See src/lib.rs for why this
+# is not tract/candle.
+[dependencies]
+jobs-decision = { path = "../jobs-decision" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"

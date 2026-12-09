@@ -1,0 +1,8 @@
+{
+  "key": "ABC-117",
+  "branch": "feature/ABC-117-rename-getwidget-to-fetchwidget-on-a-cold-connecto",
+  "env": {
+    "JIRA_REST_DELAY_MS": "3000"
+  },
+  "timeoutMs": 100000
+}

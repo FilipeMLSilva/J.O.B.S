@@ -1,0 +1,6 @@
+{
+  "name": "mobile-app",
+  "version": "1.0.0",
+  "dependencies": { "react-native": "0.74.0" },
+  "devDependencies": { "detox": "^20.0.0" }
+}

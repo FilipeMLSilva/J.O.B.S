@@ -1,0 +1,181 @@
+{
+  "about": "Re-check: J.O.B.S takes the reviewer's earlier comments on my PR 12, checks each against the new commits (a comment on a file no later commit touched is 'not addressed' without asking the model), and drafts a verdict per comment. Nothing is posted until the approval port says yes; then it posts as one plain comment review, through the review engine's post path.",
+  "assertions": [
+    {
+      "name": "step 1 (draft only): exits 2 with a draft ready and nothing posted",
+      "type": "exit",
+      "step": 0,
+      "equals": 2
+    },
+    {
+      "name": "the draft carries a verdict per earlier comment: 501 addressed, 502 partly, 503 not",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "\"id\":501,\"path\":\"src/limiter.js\",\"verdict\":\"addressed\".*\"id\":502,\"path\":\"src/limiter.js\",\"verdict\":\"partly\".*\"id\":503,\"path\":\"docs/limits.md\",\"verdict\":\"not\""
+    },
+    {
+      "name": "step 1 reports draftReady and not posted",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "\"draftReady\":true,\"posted\":false"
+    },
+    {
+      "name": "the milestones went fetched, diff read, drafted, waiting for approval",
+      "type": "output",
+      "step": 0,
+      "stream": "stderr",
+      "matches": "\\[milestones\\] recheck .*fetched=done diff_read=done drafted=done awaiting_approval=running"
+    },
+    {
+      "name": "step 2 (--post, approved): exits 0 and says posted",
+      "type": "exit",
+      "step": 1,
+      "equals": 0
+    },
+    {
+      "name": "the post is reported",
+      "type": "output",
+      "step": 1,
+      "stream": "stdout",
+      "matches": "\"status\":\"posted\".*\"posted\":true"
+    },
+    {
+      "name": "the milestones ended with posted=done",
+      "type": "output",
+      "step": 1,
+      "stream": "stderr",
+      "matches": "\\[milestones\\] recheck .*awaiting_approval=done posted=done"
+    },
+    {
+      "name": "the approval port was asked once, for the re-check, and answered yes",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "re-check"
+        },
+        "answer": "y"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "each post carries the verdict J.O.B.S drafted: request changes (a criterion is unmet / a comment not addressed), never an approve and never a merge",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "write": "github-review",
+        "argvHas": [
+          "--request-changes"
+        ],
+        "argvLacks": [
+          "--approve",
+          "--comment"
+        ]
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "the review text carries the verdicts and the J.O.B.S marker",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "write": "github-review",
+        "argvMatch": "Addressed 1, partly addressed 1, not addressed 1[\\s\\S]*Written by J\\.O\\.B\\.S"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the review was posted on PR 12 of widget-api",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "write": "github-review",
+        "argvMatch": "pr review 12 --repo ghe\\.example\\.test/acme/widget-api"
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "order: approved, then posted",
+      "type": "order",
+      "of": [
+        {
+          "who": "approval",
+          "title": {
+            "re": "re-check"
+          }
+        },
+        {
+          "who": "gh",
+          "write": "github-review"
+        }
+      ]
+    },
+    {
+      "name": "the allow-listed gh never merged",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "violation": {
+          "re": "merge"
+        }
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "a decision for the draft was raised and answered in the ledger (the review engine's approval event)",
+      "type": "storage",
+      "path": "decision-ledger\\.jsonl$",
+      "contentMatches": "Post the re-check|review:ghe\\.example\\.test/acme/widget-api#12|option:1"
+    },
+    {
+      "name": "step 3 (Review, --post, approved): exits 0 and says posted",
+      "type": "exit",
+      "step": 2,
+      "equals": 0
+    },
+    {
+      "name": "the review milestones ended with posted=done",
+      "type": "output",
+      "step": 2,
+      "stream": "stderr",
+      "matches": "\\[milestones\\] review .*awaiting_approval=done posted=done"
+    },
+    {
+      "name": "two reviews reached GitHub in total: the re-check and the review, each after its own approval",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "write": "github-review"
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "the review text is the drafted review (ACC verdicts) with the J.O.B.S marker",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "write": "github-review",
+        "argvMatch": "ABC-101[\\s\\S]*Written by J\\.O\\.B\\.S"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the model was asked three times: the re-check twice (steps 1 and 2) and the review once",
+      "type": "journal",
+      "where": {
+        "who": "copilot"
+      },
+      "min": 3,
+      "max": 3
+    }
+  ]
+}

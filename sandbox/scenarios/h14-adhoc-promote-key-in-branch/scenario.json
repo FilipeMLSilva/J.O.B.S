@@ -1,0 +1,52 @@
+{
+  "key": "ABC-103",
+  "branch": "main",
+  "timeoutMs": 90000,
+  "config": {
+    "jobs.repo": "ghe.example.test/acme/widget-api",
+    "jobs.jira.projectKey": "ABC"
+  },
+  "steps": [
+    {
+      "git": [
+        "switch",
+        "-q",
+        "-c",
+        "feature/TASK-0000-request-logging"
+      ]
+    },
+    {
+      "write": {
+        "path": "src/requestLogger.js",
+        "content": "'use strict';\nmodule.exports = function requestLogger(req, res, next) {\n  console.log(req.method, req.url);\n  next();\n};\n"
+      }
+    },
+    {
+      "git": [
+        "add",
+        "-A"
+      ]
+    },
+    {
+      "git": [
+        "commit",
+        "-q",
+        "-m",
+        "TASK-0000 add request logging middleware, see ABC-999 for the typo"
+      ]
+    },
+    {
+      "git": [
+        "branch",
+        "-m",
+        "wip/ABC-103-request-logging"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "adhoc-promote"
+      ]
+    }
+  ]
+}

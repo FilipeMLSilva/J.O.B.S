@@ -1,0 +1,30 @@
+[
+  {
+    "match": "ZED-1.*'Foo'",
+    "answer": "n",
+    "note": "not this one"
+  },
+  {
+    "match": "ZED-1.*'Bar'",
+    "answer": "n",
+    "note": "nor this one: no transition is chosen, so nothing may be written"
+  },
+  {
+    "match": "ABC-103.*'Parked'",
+    "answer": "n",
+    "note": "not Parked"
+  },
+  {
+    "match": "ABC-103.*'Begin Work'",
+    "answer": "y",
+    "note": "Begin Work is this workflow's start; asked once, remembered"
+  },
+  {
+    "match": "Assign ABC-103",
+    "answer": "y"
+  },
+  {
+    "match": "Assign ABC-107",
+    "answer": "y"
+  }
+]

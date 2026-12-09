@@ -1,0 +1,56 @@
+{
+  "about": "F2 / Integration decision 3 (stage J, REST): Jira is served only under /jira. The address typed without it gets the HTML 404 page a web server gives, so detection asks once more with <url>/jira over REST, reports which URL answered, and writes that one to mcp.json (the Jira client's fallback address). The token is requested once.",
+  "assertions": [
+    {
+      "name": "detection finished without a problem",
+      "type": "exit",
+      "step": 0,
+      "equals": 0
+    },
+    {
+      "name": "it reports that Jira answered under /jira, not at the address given",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "Jira answers at http://127\\.0\\.0\\.1:\\d+/jira, not at http://127\\.0\\.0\\.1:\\d+"
+    },
+    {
+      "name": "the plain address was tried first and failed as a wrong address (the HTML 404 page)",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "GET",
+        "path": {
+          "re": "/serverInfo$"
+        },
+        "error": "wrong context path"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "Jira was asked exactly twice (plain, then /jira)",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "GET",
+        "path": {
+          "re": "/serverInfo$"
+        }
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "the token was requested once",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"tokenRequests\":1"
+    },
+    {
+      "name": "mcp.json now holds the /jira address",
+      "type": "storage",
+      "path": "^mcp\\.json$",
+      "contentMatches": "\"JIRA_URL\": \"http://127\\.0\\.0\\.1:\\d+/jira\""
+    }
+  ]
+}

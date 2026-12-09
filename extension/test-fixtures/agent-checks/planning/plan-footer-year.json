@@ -1,0 +1,24 @@
+{
+  "id": "plan-footer-year",
+  "slot": "planning",
+  "kind": "call",
+  "source": "golden:11_security_label_goes_through_like_any_other",
+  "plants": "Update the footer copyright year: the plan names src/footer.rs",
+  "input": {
+    "key": "GOLD-111",
+    "title": "Update the footer copyright year",
+    "description": "Change the year shown in the page footer in `src/footer.rs`.",
+    "repo": "golden/sandbox-repo",
+    "criteria": [
+      "The footer shows the current year"
+    ],
+    "files": [
+      "src/footer.rs"
+    ]
+  },
+  "expect": {
+    "touches": [
+      "src/footer.rs"
+    ]
+  }
+}

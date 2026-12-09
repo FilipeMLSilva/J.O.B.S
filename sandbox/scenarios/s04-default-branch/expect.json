@@ -1,0 +1,13 @@
+{
+  "about": "J5, now with Setup: the checkout starts on main. It used to be refused; Setup now creates feature/ABC-104-... from main, so the writer works there. The default branch is still never committed to: main stays at the seed, and so does origin/main. (The branch guard still runs after Setup, as the last check before the writer; its refusals are pinned by the unit tests.)",
+  "assertions": [
+    { "name": "HEAD is on the ticket branch Setup created, not on main", "type": "git", "check": "branch", "matches": "^feature/ABC-104-add-a-request-timeout$" },
+    { "name": "main was not committed to: it is still at the seed", "type": "git", "check": "refEquals", "a": "main", "b": "@seed" },
+    { "name": "origin/main is unchanged too", "type": "git", "check": "originMainUnchanged" },
+    { "name": "the writer's commit is on the ticket branch, in the \"KEY text\" shape", "type": "git", "check": "subjects", "matches": "^ABC-104 ", "min": 1 },
+    { "name": "the trace says Setup created the branch from main", "type": "output", "stream": "both", "matches": "setup: created feature/ABC-104-add-a-request-timeout from main" },
+    { "name": "the writer ran (the developer-agent prompt was answered)", "type": "journal", "where": { "who": "copilot", "matched": 2 }, "min": 1 },
+    { "name": "the run no longer ends with the default-branch refusal", "type": "output", "stream": "both", "notMatches": "default branch \\(main\\), so nothing was written" },
+    { "name": "approvals: all answered from approvals.json", "type": "approvals", "unscripted": 0 }
+  ]
+}

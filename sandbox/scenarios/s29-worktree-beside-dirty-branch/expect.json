@@ -1,0 +1,72 @@
+{
+  "about": "Stage W, the point of it: the developer's own folder is on its own branch (my-own-work) with an uncommitted file. A ticket run happens in its OWN worktree on the ticket branch, cut from origin/main. The developer's folder keeps its branch, its file and its history; the run's commit exists only in the worktree.",
+  "assertions": [
+    {
+      "name": "the run reached the end (exit 0)",
+      "type": "exit",
+      "equals": 0
+    },
+    {
+      "name": "the person's folder is still on its own branch",
+      "type": "git",
+      "check": "branch",
+      "matches": "^my-own-work$"
+    },
+    {
+      "name": "the person's uncommitted file is intact",
+      "type": "file",
+      "path": "wip/half-done.txt",
+      "matches": "not ready yet"
+    },
+    {
+      "name": "the person's folder is still dirty",
+      "type": "git",
+      "check": "dirty"
+    },
+    {
+      "name": "no commit landed on the person's branch",
+      "type": "git",
+      "check": "commitCount",
+      "equals": 0
+    },
+    {
+      "name": "the run's worktree is on the ticket branch",
+      "type": "git",
+      "in": "worktree",
+      "check": "branch",
+      "matches": "^feature/ABC-129-"
+    },
+    {
+      "name": "the worktree holds the writer's commit",
+      "type": "git",
+      "in": "worktree",
+      "check": "subjects",
+      "matches": "^ABC-129 .+",
+      "min": 1
+    },
+    {
+      "name": "the worktree is clean after the commit",
+      "type": "git",
+      "in": "worktree",
+      "check": "treeClean"
+    },
+    {
+      "name": "the person's file is not in the worktree",
+      "type": "file",
+      "in": "worktree",
+      "path": "wip/half-done.txt",
+      "exists": false
+    },
+    {
+      "name": "the trace names the worktree it created",
+      "type": "output",
+      "stream": "both",
+      "matches": "setup: created the worktree .* on feature/ABC-129-"
+    },
+    {
+      "name": "approvals: all answered from approvals.json",
+      "type": "approvals",
+      "unscripted": 0
+    }
+  ]
+}

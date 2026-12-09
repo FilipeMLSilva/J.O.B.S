@@ -1,0 +1,6 @@
+{
+  "key": "ABC-123",
+  "summary": "Context-path sandbox ticket",
+  "description": "S23 runs the Atlassian address detection, not the ticket pipeline.",
+  "labels": []
+}

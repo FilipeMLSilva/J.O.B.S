@@ -1,0 +1,34 @@
+{
+  "key": "ABC-103",
+  "branch": "main",
+  "timeoutMs": 90000,
+  "config": {
+    "jobs.jira.projectKey": "ABC"
+  },
+  "steps": [
+    {
+      "argv": [
+        "run",
+        "ticket-start",
+        "--key",
+        "ZED-1"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "ticket-start",
+        "--key",
+        "ABC-103"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "ticket-start",
+        "--key",
+        "ABC-107"
+      ]
+    }
+  ]
+}

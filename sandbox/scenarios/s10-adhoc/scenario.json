@@ -1,0 +1,27 @@
+{
+  "key": "ABC-110",
+  "branch": "jobs/task-0000-fix-a-typo",
+  "steps": [
+    {
+      "argv": [
+        "run",
+        "run-ticket",
+        "TASK-0000"
+      ]
+    },
+    {
+      "git": [
+        "branch",
+        "-m",
+        "feature/ABC-110-fix-a-typo"
+      ]
+    },
+    {
+      "argv": [
+        "run",
+        "run-ticket",
+        "ABC-110"
+      ]
+    }
+  ]
+}

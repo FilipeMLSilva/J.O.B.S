@@ -1,0 +1,121 @@
+{
+  "about": "Autonomous mode (jobs.autonomous): s01b's whole flow with no approval prompt at all: the edits, the commit, the push and the pull request are answered by the approval port, each recorded as 'autonomous' in the trace and in submission.md. The warning is printed once. Every guard still runs (both commit hooks passed) and nothing is merged.",
+  "assertions": [
+    {
+      "name": "the push and the PR still happened: origin has the ticket branch",
+      "type": "git",
+      "check": "originBranches",
+      "matches": "^feature/ABC-101-"
+    },
+    {
+      "name": "one gh pr create, into main from the ticket branch, with the title shape",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "pr",
+          "create"
+        ],
+        "base": {
+          "re": "^main$"
+        },
+        "head": {
+          "re": "^feature/ABC-101-"
+        },
+        "title": {
+          "re": "^\\[ABC-101\\] - Remove deprecated `request` dependency$"
+        }
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "no approval was asked of anyone: approvals.json is empty and nothing went unscripted",
+      "type": "approvals",
+      "unscripted": 0
+    },
+    {
+      "name": "no approval prompt of any kind reached the terminal",
+      "type": "journal",
+      "where": {
+        "who": "approval"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the push (pre-push hook) came after the commit, then the PR",
+      "type": "order",
+      "of": [
+        {
+          "who": "hook",
+          "hook": "commit-msg",
+          "result": "passed"
+        },
+        {
+          "who": "hook",
+          "hook": "pre-push",
+          "result": "push"
+        },
+        {
+          "who": "gh",
+          "argvHas": [
+            "pr",
+            "create"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "the warning was printed: you are accountable, and merging is never done",
+      "type": "output",
+      "stream": "stderr",
+      "matches": "jobs\\.autonomous is ON[\\s\\S]*accountable[\\s\\S]*never merges"
+    },
+    {
+      "name": "the warning was printed once, not once per step",
+      "type": "output",
+      "stream": "stderr",
+      "notMatches": "You are accountable[\\s\\S]*You are accountable"
+    },
+    {
+      "name": "the trace says each step was autonomous: commit-and-push (git-commit), pull request",
+      "type": "storage",
+      "path": "^headless-trace\\.log$",
+      "contentMatches": "git-commit autonomous.*pr autonomous"
+    },
+    {
+      "name": "submission.md records push and PR as autonomous, lists the autonomous decisions, and says the user is accountable",
+      "type": "storage",
+      "path": "^submission\\.md$",
+      "contentMatches": "Autonomous mode \\(jobs\\.autonomous\\): ON.*## Push.*Approval: autonomous.*accountable.*Result: pushed.*## Pull request.*Approval: autonomous.*Result: opened https://ghe\\.example\\.test/.*## Autonomous decisions.*git-commit autonomous"
+    },
+    {
+      "name": "the guards still ran: both commit hooks passed",
+      "type": "journal",
+      "where": {
+        "who": "hook",
+        "result": "passed"
+      },
+      "min": 2
+    },
+    {
+      "name": "0 merges: no gh call named merge",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "argvHas": [
+          "merge"
+        ]
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the outcome is delivered and the PR URL is shown",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "delivered[\\s\\S]*https://ghe\\.example\\.test/acme/widget-api/pull/1"
+    }
+  ]
+}

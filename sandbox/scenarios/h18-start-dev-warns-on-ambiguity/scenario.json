@@ -1,0 +1,15 @@
+{
+  "key": "ABC-101",
+  "branch": "feature/ABC-101-remove-deprecated-request-dependency",
+  "timeoutMs": 120000,
+  "config": {
+    "jobs.jira.projectKey": "ABC"
+  },
+  "steps": [
+    { "argv": ["run", "backlog-refine", "--key", "ABC-101"] },
+    { "argv": ["run", "backlog-status", "--key", "ABC-101"] },
+    { "argv": ["run", "run-ticket", "{KEY}"] },
+    { "argv": ["run", "run-ticket", "{KEY}"] },
+    { "argv": ["run", "backlog-status", "--key", "ABC-101"] }
+  ]
+}

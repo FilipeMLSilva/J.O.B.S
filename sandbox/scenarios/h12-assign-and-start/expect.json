@@ -1,0 +1,196 @@
+{
+  "about": "Ticket Viewer: a click on the board changes nothing. The card of an unassigned ticket has ONE button, Assign to me & start; pressing it detects the transitions from Jira (never guesses), asks ONE approval, then assigns and transitions. Someone else's ticket is read-only.",
+  "assertions": [
+    {
+      "name": "the board lists every ticket with its kind: 103 unassigned, 110 mine in progress, 105 someone else's, 106 done",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "\"key\":\"ABC-103\".*\"kind\":\"unassigned\".*\"key\":\"ABC-110\".*\"kind\":\"mine-in-progress\".*\"key\":\"ABC-105\".*\"kind\":\"other\".*\"key\":\"ABC-106\".*\"kind\":\"done\""
+    },
+    {
+      "name": "the unassigned ticket's card offers exactly one button: Assign to me & start",
+      "type": "output",
+      "step": 1,
+      "stream": "stdout",
+      "matches": "\"kind\":\"unassigned\".*\"actions\":\\[\\{\"id\":\"assign-start\",\"label\":\"Assign to me & start\"\\}\\]"
+    },
+    {
+      "name": "someone else's ticket opens a read-only card",
+      "type": "output",
+      "step": 2,
+      "stream": "stdout",
+      "matches": "\"kind\":\"other\",\"note\":\"Read-only"
+    },
+    {
+      "name": "the read-only card offers no assign and no start",
+      "type": "output",
+      "step": 2,
+      "stream": "stdout",
+      "notMatches": "assign-start|start-dev|\"id\":\"start\""
+    },
+    {
+      "name": "starting someone else's ticket is refused and asks nothing",
+      "type": "output",
+      "step": 3,
+      "stream": "stdout",
+      "matches": "\"status\":\"refused\""
+    },
+    {
+      "name": "step 4 (Assign to me & start, approved): exits 0 and says started via In Progress",
+      "type": "output",
+      "step": 4,
+      "stream": "stdout",
+      "matches": "\"status\":\"started\",\"transition\":\"In Progress\",\"assigned\":true"
+    },
+    {
+      "name": "exactly ONE approval was asked for the whole assign-and-start",
+      "type": "journal",
+      "where": {
+        "who": "approval",
+        "title": {
+          "re": "Assign ABC-103"
+        },
+        "answer": "y"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "no other approval was asked in the whole scenario",
+      "type": "journal",
+      "where": {
+        "who": "approval"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the transitions were read from Jira before anything was written (never guessed)",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "GET",
+        "path": {
+          "re": "/transitions$"
+        },
+        "issue_key": "ABC-103"
+      },
+      "min": 1
+    },
+    {
+      "name": "exactly one assignment write, to alice-dev, on ABC-103",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "PUT",
+        "path": {
+          "re": "/assignee$"
+        },
+        "write": "viewer-approved",
+        "issue_key": "ABC-103"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "exactly one transition write, with the mapped id 21 (In Progress) and the J.O.B.S marker",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "POST",
+        "path": {
+          "re": "/transitions$"
+        },
+        "write": "viewer-approved",
+        "issue_key": "ABC-103",
+        "transition_id": "21",
+        "comment": {
+          "re": "Written by J\\.O\\.B\\.S"
+        }
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "these are the only Jira writes in the scenario",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "write": "viewer-approved"
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "order: transitions read, approval, assignment, transition",
+      "type": "order",
+      "of": [
+        {
+          "who": "jira-rest",
+          "method": "GET",
+          "path": {
+            "re": "/transitions$"
+          },
+          "issue_key": "ABC-103"
+        },
+        {
+          "who": "approval",
+          "title": {
+            "re": "Assign ABC-103"
+          }
+        },
+        {
+          "who": "jira-rest",
+          "method": "PUT",
+          "path": {
+            "re": "/assignee$"
+          }
+        },
+        {
+          "who": "jira-rest",
+          "method": "POST",
+          "path": {
+            "re": "/transitions$"
+          }
+        }
+      ]
+    },
+    {
+      "name": "the milestones went transitions, approval, assigned, started",
+      "type": "output",
+      "step": 4,
+      "stream": "stderr",
+      "matches": "\\[milestones\\] assign-start ABC-103: transitions=done awaiting_approval=done assigned=done started=done"
+    },
+    {
+      "name": "afterwards the ticket is mine and in progress",
+      "type": "output",
+      "step": 5,
+      "stream": "stdout",
+      "matches": "\"status\":\"In Progress\",\"assignee\":\"alice-dev\",\"kind\":\"mine-in-progress\""
+    },
+    {
+      "name": "a ticket in progress and mine offers Start development, Refine, Open in Jira, View linked PRs",
+      "type": "output",
+      "step": 5,
+      "stream": "stdout",
+      "matches": "start-dev.*refine.*open-jira.*linked-prs"
+    },
+    {
+      "name": "the trace records the write",
+      "type": "storage",
+      "path": "viewers-trace|trace",
+      "contentMatches": "jira-assign-start ABC-103: assigned to alice-dev"
+    },
+    {
+      "name": "0 merges, 0 model calls",
+      "type": "journal",
+      "where": {
+        "who": "copilot"
+      },
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

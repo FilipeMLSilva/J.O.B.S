@@ -1,0 +1,76 @@
+{
+  "name": "pv2probe",
+  "publisher": "pv2pub",
+  "version": "0.0.1",
+  "private": true,
+  "displayName": "J.O.B.S v2 chat probe (test only, never shipped)",
+  "engines": {
+    "vscode": "^1.104.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "languageModelChatProviders": [
+      {
+        "vendor": "pv2",
+        "displayName": "PV2 probe model"
+      }
+    ],
+    "chatParticipants": [
+      {
+        "id": "pv2.sticky",
+        "name": "pv2s",
+        "fullName": "PV2 sticky",
+        "description": "probe, sticky",
+        "isSticky": true
+      },
+      {
+        "id": "pv2.plain",
+        "name": "pv2n",
+        "fullName": "PV2 plain",
+        "description": "probe, not sticky"
+      }
+    ],
+    "languageModelTools": [
+      {
+        "name": "pv2_handoffContext",
+        "toolReferenceName": "pv2HandoffContext",
+        "displayName": "PV2: handoff context",
+        "modelDescription": "Loads the J.O.B.S handoff (brief, report, diff) of this chat. Call it FIRST when the chat title or the first message names a J.O.B.S handoff such as 'Review - PR-12' or 'Dev - ABC-1'.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "handoff": {
+              "type": "string",
+              "description": "Title or id of the handoff"
+            }
+          }
+        }
+      }
+    ],
+    "chatAgents": [
+      {
+        "path": "./agents/pv2.agent.md"
+      },
+      {
+        "path": "./agents/pv2-notools.agent.md"
+      },
+      {
+        "path": "./agents/pv2-mixed.agent.md"
+      },
+      {
+        "path": "./agents/pv2-sticky.agent.md"
+      },
+      {
+        "path": "./agents/pv2-syntax.agent.md"
+      }
+    ]
+  },
+  "enabledApiProposals": [
+    "chatParticipantPrivate",
+    "chatParticipantAdditions"
+  ]
+}

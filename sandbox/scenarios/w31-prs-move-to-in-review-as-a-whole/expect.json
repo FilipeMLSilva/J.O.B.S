@@ -1,0 +1,80 @@
+{
+  "about": "2.2.2 (field change 31): three pull requests of one In Progress ticket are seen: the first raises ONE 'Move to In Review' order, the others find it already there and say so; the person is asked once; carrying it out writes ONE Jira transition (id 41) and clears the order. Real Jira client and TicketLifecycle.",
+  "assertions": [
+    {
+      "name": "exit 0",
+      "type": "exit",
+      "step": 0,
+      "equals": 0
+    },
+    {
+      "name": "the first pull request raises the order",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "first=offered"
+    },
+    {
+      "name": "the second finds the ticket's order already there",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "second=skipped"
+    },
+    {
+      "name": "and says its pull requests move together",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "second_says=.*already has its In Review order[^\n]*move together"
+    },
+    {
+      "name": "the third raises nothing",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "third=skipped"
+    },
+    {
+      "name": "one order for the ticket, asked once",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "order_count=1[^]*asked_once=1"
+    },
+    {
+      "name": "carrying it out moves the ticket and clears the order",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "carried_out=moved[^]*orders_after=0"
+    },
+    {
+      "name": "exactly one Jira transition",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "POST",
+        "path": {
+          "re": "/issue/ABC-101/transitions$"
+        }
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "it is In Review (id 41)",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "POST",
+        "path": {
+          "re": "/issue/ABC-101/transitions$"
+        },
+        "transition_id": "41"
+      },
+      "min": 1,
+      "max": 1
+    }
+  ]
+}

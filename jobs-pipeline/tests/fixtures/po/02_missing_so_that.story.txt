@@ -1,0 +1,6 @@
+As a customer
+I want to export my invoices
+
+Given I have invoices
+When I export them
+Then I receive a csv file

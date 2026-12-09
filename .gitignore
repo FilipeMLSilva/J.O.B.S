@@ -1,0 +1,30 @@
+# build output
+/target
+**/node_modules
+extension/dist
+extension/out
+extension/bin
+extension/source
+extension/.cache
+headless/dist
+/dist
+*.vsix
+mutants.out*
+test-output/
+e2e-output/
+sandbox/reports/
+sandbox/bin/*.exe
+sandbox/bin/*.pdb
+probe/target
+
+# secrets and local state
+*.key
+*.pem
+.env
+*.log
+
+.DS_Store
+Thumbs.db
+
+# fixtures that must stay tracked
+!extension/scripts/e2e/fixtures/*.vsix

@@ -1,0 +1,74 @@
+{
+  "about": "The cross-process ticket lock. The first run is held inside its model call (delayMs) while a second CLI process starts a run on the same ticket. The second must be refused, naming the holder (PID, host, start time) and the next step, make no model call and write no state; the first must finish untouched and release the lock. Different tickets are never blocked (pinned by the Rust regression tests, which run real processes).",
+  "assertions": [
+    {
+      "name": "the first run took the lock before the second started (the second saw its holder file)",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\\[second-run\\] the first run holds ABC-101"
+    },
+    {
+      "name": "the second run is refused, naming the holder: PID, host and start time",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "ABC-101 is already being worked on by another J\\.O\\.B\\.S run \\(PID \\d+ on \\S.*, started \\d{4}-\\d\\d-\\d\\dT[\\d:]+Z\\)"
+    },
+    {
+      "name": "the refusal says what to do next: wait, or stop the other run",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "Wait for that run to finish, or stop it"
+    },
+    {
+      "name": "the refusal says nothing was started and nothing was written",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "nothing was started and nothing was written"
+    },
+    {
+      "name": "the second run did not succeed (non-zero exit)",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\\[second-run\\] exit code [1-9]"
+    },
+    {
+      "name": "the first run exited 0",
+      "type": "exit",
+      "equals": 0
+    },
+    {
+      "name": "only the first run asked the model to refine the ticket: exactly one such call",
+      "type": "journal",
+      "where": {
+        "who": "copilot",
+        "matched": 0,
+        "exit": 0
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the first run finished normally: verified, files_changed from git",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "changes 2 file"
+    },
+    {
+      "name": "exactly one commit exists: the second run changed nothing",
+      "type": "git",
+      "check": "commitCount",
+      "equals": 1
+    },
+    {
+      "name": "the lock was released at the end of the first run (no holder file left)",
+      "type": "storage",
+      "path": "locks/.*\\.holder\\.json",
+      "none": true
+    },
+    {
+      "name": "approvals: every prompt was answered from approvals.json (none unscripted)",
+      "type": "approvals",
+      "unscripted": 0
+    }
+  ]
+}

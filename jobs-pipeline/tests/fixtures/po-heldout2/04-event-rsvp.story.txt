@@ -1,0 +1,9 @@
+As a garden member
+I want to RSVP to the spring planting event
+in order to reserve a seed tray for that day
+
+Given the event has open capacity
+When I RSVP with my member number
+Then my seed tray is reserved and I appear on the attendee list
+When capacity is full
+Then I am told the event is full and offered the waitlist

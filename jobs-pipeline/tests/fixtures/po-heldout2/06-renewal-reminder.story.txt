@@ -1,0 +1,7 @@
+As a plot renter
+So that I do not lose my plot for non-payment
+
+Given my renewal invoice is due
+When five days pass without payment
+Then I receive a reminder email
+And after fifteen days the plot is released back to the waitlist

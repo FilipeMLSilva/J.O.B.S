@@ -1,0 +1,159 @@
+{
+  "about": "The PRs Viewer lists every open PR of every configured repo (two repos on the GHE host), grouped by repo, with CI, review state, mergeability and \"changed since you last looked\". Read-only: no model, no write.",
+  "assertions": [
+    {
+      "name": "both repos were listed with ONE GraphQL call each (2.0.0: no per-PR REST calls), read-only",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "graphql": "acme/widget-api"
+      },
+      "min": 1,
+      "max": 5
+    },
+    {
+      "name": "the second repo was listed too",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "graphql": "acme/widget-web"
+      },
+      "min": 1,
+      "max": 5
+    },
+    {
+      "name": "no per-PR REST call was made for the listing (1+5M calls became one GraphQL call per repo)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": {
+          "re": "repos/acme/widget-(api|web)/(pulls/|issues/|commits/)"
+        }
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "the viewer exits 0",
+      "type": "exit",
+      "step": 0,
+      "equals": 0
+    },
+    {
+      "name": "all five open PRs are in the data",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "\"number\":12,.*\"number\":13,.*\"number\":14,.*\"number\":3,.*\"number\":4,"
+    },
+    {
+      "name": "grouped by repo: widget-api then widget-web",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "\"repo\":\"ghe.example.test/acme/widget-api\",\"rows\".*\"repo\":\"ghe.example.test/acme/widget-web\",\"rows\""
+    },
+    {
+      "name": "PR 12 (mine): CI passing, approved, clean",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "\"number\":12,(?:(?!\"number\":).)*?\"ci\":\"passing\",(?:(?!\"number\":).)*?\"review\":\"approved\",(?:(?!\"number\":).)*?\"merge\":\"clean\",(?:(?!\"number\":).)*?\"mine\":true"
+    },
+    {
+      "name": "PR 13: review requested of me, CI failing on lint",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "\"number\":13,(?:(?!\"number\":).)*?\"ci\":\"failing\",\"failingChecks\":[[]\"lint\"[\\]],(?:(?!\"number\":).)*?\"reviewRequested\":true,\"needsAttention\":true"
+    },
+    {
+      "name": "PR 14: merge conflicts, a draft, no CI",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "\"number\":14,(?:(?!\"number\":).)*?\"draft\":true,\"ci\":\"none\",(?:(?!\"number\":).)*?\"merge\":\"conflicts\""
+    },
+    {
+      "name": "PR 3 (other repo): changes requested, CI pending",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "\"number\":3,(?:(?!\"number\":).)*?\"ci\":\"pending\",(?:(?!\"number\":).)*?\"review\":\"changes_requested\""
+    },
+    {
+      "name": "PR 4: review pending from bob-dev, CI passing",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "\"number\":4,(?:(?!\"number\":).)*?\"ci\":\"passing\",(?:(?!\"number\":).)*?\"review\":\"pending\",\"pendingReviewers\":[[]\"bob-dev\"[\\]]"
+    },
+    {
+      "name": "every PR is new to you on the first look",
+      "type": "output",
+      "step": 0,
+      "stream": "stdout",
+      "matches": "\"changed\":[[]\"new to you\"[\\]]"
+    },
+    {
+      "name": "the needs-attention filter keeps 13, 14 and 3 and drops 12 and 4",
+      "type": "output",
+      "step": 1,
+      "stream": "stdout",
+      "matches": "^(?!.*\"number\":12,)(?!.*\"number\":4,).*\"number\":13,.*\"number\":14,.*\"number\":3,"
+    },
+    {
+      "name": "nothing was written to GitHub (no review, no merge)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "write": "github-review"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "no model was asked: listing is free",
+      "type": "journal",
+      "where": {
+        "who": "copilot"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "--filter 'ABC-101 || ABC-102' keeps exactly those two pull requests and drops the rest",
+      "type": "output",
+      "step": 2,
+      "stream": "stdout",
+      "matches": "^(?!.*\"number\":14,)(?!.*\"number\":3,)(?!.*\"number\":4,).*\"matched\":2.*\"number\":12,.*\"number\":13,"
+    },
+    {
+      "name": "that answer says it was an exact match, not semantic",
+      "type": "output",
+      "step": 2,
+      "stream": "stdout",
+      "matches": "^(?!.*\"semantic\").*\"matchMode\":\"exact\""
+    },
+    {
+      "name": "--filter with a typo and no exact match prints semantic and lists the related pull request (the rate limiter)",
+      "type": "output",
+      "step": 3,
+      "stream": "stdout",
+      "matches": "\"matched\":0.*\"semantic\":true.*\"number\":12,"
+    },
+    {
+      "name": "an invalid regex is a message in the answer, exit 0, and every pull request stays",
+      "type": "output",
+      "step": 4,
+      "stream": "stdout",
+      "matches": "\"queryError\":\"Invalid regex.*\"number\":12,.*\"number\":13,.*\"number\":14,.*\"number\":3,.*\"number\":4,"
+    },
+    {
+      "name": "the filter steps exit 0",
+      "type": "exit",
+      "step": 3,
+      "equals": 0
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "about": "J18 (stage J): Jira answers slowly (3 s per call, standing in for a cold or busy server). The REST client waits for it: the ticket is served, the run commits, no timeout is reported, and the whole run stays under 60 s.",
+  "assertions": [
+    {
+      "name": "Jira served the ticket despite being slow",
+      "type": "journal",
+      "where": {
+        "who": "jira-rest",
+        "method": "GET",
+        "path": {
+          "re": "/issue/[A-Za-z]+-\\d+$"
+        }
+      },
+      "min": 1
+    },
+    {
+      "name": "the run committed",
+      "type": "git",
+      "check": "subjects",
+      "matches": "^ABC-117 .+",
+      "min": 1
+    },
+    {
+      "name": "no timeout error was reported",
+      "type": "output",
+      "stream": "both",
+      "notMatches": "timed out|timeout"
+    },
+    {
+      "name": "the whole run took under 60 s",
+      "type": "elapsed",
+      "maxMs": 60000
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "about": "The head SHA moves: the next poll reads only the changed pull request, asks `compare` for the files and the diffstat, and reports new commits (with the files) plus the board moves, in plain template sentences. A third poll is a 304 again.",
+  "assertions": [
+    {
+      "name": "the poll loop ran to its own end",
+      "type": "exit",
+      "step": 0,
+      "equals": 0
+    },
+    {
+      "name": "compare is asked once, for exactly the old and new head",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "repos/acme/widget-api/compare/1111111111111111111111111111111111111111...2222222222222222222222222222222222222222",
+        "status": 200
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the new head gets its own check-runs read",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "repos/acme/widget-api/commits/2222222222222222222222222222222222222222/check-runs"
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "the pull request was read on poll 1 and poll 2 only",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "repos/acme/widget-api/pulls/7"
+      },
+      "min": 2,
+      "max": 2
+    },
+    {
+      "name": "poll 3 is a 304",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "api": "notifications",
+        "status": 304
+      },
+      "min": 1,
+      "max": 1
+    },
+    {
+      "name": "order: baseline, then the move and compare, then the 304",
+      "type": "order",
+      "of": [
+        {
+          "who": "gh",
+          "api": "notifications",
+          "status": 200
+        },
+        {
+          "who": "gh",
+          "api": "repos/acme/widget-api/compare/1111111111111111111111111111111111111111...2222222222222222222222222222222222222222"
+        },
+        {
+          "who": "gh",
+          "api": "notifications",
+          "status": 304
+        }
+      ]
+    },
+    {
+      "name": "no gh call was malformed (right host, scripted route)",
+      "type": "journal",
+      "where": {
+        "who": "gh",
+        "findingMatch": "."
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "zero `copilot` calls: the inbox never asks a model",
+      "type": "journal",
+      "where": {
+        "who": "copilot"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "Jira is read over REST: no connector is started for the whole session",
+      "type": "journal",
+      "where": {
+        "who": "mcp",
+        "event": "initialize"
+      },
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "poll 1 reports nothing (a baseline, not a flood)",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":1,[^\\n]*\"events\":\\[\\]"
+    },
+    {
+      "name": "poll 2 has new_commits",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":2,[^\\n]*\"new_commits\""
+    },
+    {
+      "name": "and the board events",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":2,[^\\n]*\"status_changed\"[^\\n]*\"ticket_added\"|\"poll\":2,[^\\n]*\"ticket_added\"[^\\n]*\"status_changed\""
+    },
+    {
+      "name": "the sentence says commits, files and the diffstat",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "pushed 2 commits to #7 touching 3 files \\(\\+46 .17\\)"
+    },
+    {
+      "name": "the board move is a sentence too",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "ABC-2 .* moved from To Do to In Progress"
+    },
+    {
+      "name": "poll 3 has nothing new beyond what poll 2 found (no repeat)",
+      "type": "output",
+      "stream": "stdout",
+      "matches": "\"poll\":3,[^\\n]*\"unread\":\\d+"
+    },
+    {
+      "name": "the typed event and its files are stored",
+      "type": "storage",
+      "path": "^inbox-feed\\.json$",
+      "contentMatches": "\"type\": \"new_commits\""
+    },
+    {
+      "name": "with the changed file names",
+      "type": "storage",
+      "path": "^inbox-feed\\.json$",
+      "contentMatches": "\"filename\": \"src/client\\.js\""
+    },
+    {
+      "name": "and the additions from compare",
+      "type": "storage",
+      "path": "^inbox-feed\\.json$",
+      "contentMatches": "\"additions\": 46"
+    }
+  ]
+}
