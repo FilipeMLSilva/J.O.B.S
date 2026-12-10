@@ -524,7 +524,12 @@ fn c_like(f: Family, raw: &str, n: usize) -> Option<Decl> {
         }
         return None;
     }
-    let rest = strip_kind_mods(t, kinds_of(f));
+    let rest = if f == Family::Zig {
+        t.strip_prefix("pub ").unwrap_or(t)
+    } else {
+        t
+    };
+    let rest = strip_kind_mods(rest, kinds_of(f));
     let kinds: &[&str] = kinds_of(f);
     if let Some((kw, after)) = keyword(rest, kinds) {
         // `enum class` (C++/Kotlin) and `enum struct`.
@@ -551,6 +556,13 @@ fn c_like(f: Family, raw: &str, n: usize) -> Option<Decl> {
             after
         };
         let (name, mut tail) = match take_name(after) {
+            Some(_) if f == Family::PowerShell && matches!(kw, "function" | "filter") => {
+                let a = after.trim_start();
+                let end = a
+                    .find(|c: char| !(is_ident_char(c) || c == '-' || c == ':'))
+                    .unwrap_or(a.len());
+                (a[..end].to_string(), &a[end..])
+            }
             Some(x) => x,
             // `companion object {` and `object : Listener {` have no name of their own.
             None if f == Family::Kotlin && kw == "object" => ("(anonymous)".to_string(), after),
@@ -1348,9 +1360,14 @@ fn line_decl(f: Family, raw: &str, t: &str, n: usize) -> Option<Decl> {
                 rest,
                 &["rec", "inline", "private", "public", "internal", "virtual"],
             );
+            let module_type = kw == "module" && keyword(rest, &["type"]).is_some();
+            let rest = keyword(rest, &["type"])
+                .filter(|_| module_type)
+                .map_or(rest, |(_, r)| r);
             let rest = rest.trim_start().trim_start_matches('\'').trim_start();
             let (name, _) = take_name(rest)?;
             let kind = match kw {
+                "module" if module_type => "module type",
                 "let" => {
                     if t2.contains('(')
                         || rest

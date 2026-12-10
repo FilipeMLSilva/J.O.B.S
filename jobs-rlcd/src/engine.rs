@@ -7,8 +7,9 @@
 //!
 //! Split (deterministic, by row id): 3/5 train the regression, 1/5 fit the
 //! isotonic calibration, 1/5 is held out to measure reliability and to
-//! choose the threshold. Calibration and the threshold never see training
-//! rows, so neither can be flattered by memorisation.
+//! confirm the threshold once. The threshold is selected on the calibration
+//! rows; neither step sees training rows, so neither is flattered by
+//! memorisation, and the reported bound is not on the rows that picked it.
 
 use std::collections::BTreeMap;
 
@@ -332,20 +333,15 @@ fn train_kind(kind: &str, rows: &[Labelled], config: Config) -> KindModel {
     let bins = reliability(&held);
     let accuracy = held.iter().filter(|s| s.1).count() as f64 / held.len() as f64;
 
-    let mut candidates: Vec<f64> = held
-        .iter()
-        .map(|s| s.0)
-        .filter(|p| *p >= config.target)
+    // The threshold is selected on the calibration split and confirmed once
+    // on the held-out evaluation split, so the reported Wilson bound is not
+    // flattered by having picked the threshold on the very rows it describes.
+    let calib_scored: Vec<(f64, bool)> = scored(&calib)
+        .into_iter()
+        .map(|(raw, ok)| (iso.predict(raw), ok))
         .collect();
-    candidates.sort_by(f64::total_cmp);
-    candidates.dedup();
-    let chosen = candidates.into_iter().find_map(|t| {
-        let sub: Vec<&(f64, bool)> = held.iter().filter(|s| s.0 >= t).collect();
-        let correct = sub.iter().filter(|s| s.1).count();
-        let lower = wilson_lower(correct, sub.len(), config.z);
-        (sub.len() >= needed && lower >= config.target)
-            .then(|| (t, lower, correct as f64 / sub.len() as f64, sub.len()))
-    });
+    let chosen = select_threshold(&calib_scored, needed, config)
+        .and_then(|t| confirm_threshold(&held, t, needed, config));
     let state = match chosen {
         Some((threshold, lower, acc, covered)) => KindState::Calibrated {
             threshold,
@@ -361,6 +357,38 @@ fn train_kind(kind: &str, rows: &[Labelled], config: Config) -> KindModel {
         },
     };
     mk(state, bins, brier(&held), lr, iso)
+}
+
+/// Lowest threshold whose rows at or above it clear the Wilson target.
+/// Reads only the rows it is given (the calibration split in `train_kind`).
+fn select_threshold(rows: &[(f64, bool)], needed: usize, config: Config) -> Option<f64> {
+    let mut candidates: Vec<f64> = rows
+        .iter()
+        .map(|s| s.0)
+        .filter(|p| *p >= config.target)
+        .collect();
+    candidates.sort_by(f64::total_cmp);
+    candidates.dedup();
+    candidates.into_iter().find(|&t| {
+        let sub: Vec<&(f64, bool)> = rows.iter().filter(|s| s.0 >= t).collect();
+        let correct = sub.iter().filter(|s| s.1).count();
+        sub.len() >= needed && wilson_lower(correct, sub.len(), config.z) >= config.target
+    })
+}
+
+/// One confirmation of a chosen threshold on unseen rows: `(threshold,
+/// wilson lower bound, accuracy, covered)` if it still clears the target.
+fn confirm_threshold(
+    held: &[(f64, bool)],
+    t: f64,
+    needed: usize,
+    config: Config,
+) -> Option<(f64, f64, f64, usize)> {
+    let sub: Vec<&(f64, bool)> = held.iter().filter(|s| s.0 >= t).collect();
+    let correct = sub.iter().filter(|s| s.1).count();
+    let lower = wilson_lower(correct, sub.len(), config.z);
+    (sub.len() >= needed && lower >= config.target)
+        .then(|| (t, lower, correct as f64 / sub.len() as f64, sub.len()))
 }
 
 #[derive(Debug, Clone)]
@@ -505,6 +533,21 @@ pub fn decide_and_log(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn threshold_selection_does_not_read_evaluation_rows() {
+        let config = Config::default();
+        let needed = min_evaluated(config.target, config.z);
+        let calib: Vec<(f64, bool)> = (0..needed * 2).map(|_| (0.99, true)).collect();
+        let t = select_threshold(&calib, needed, config).expect("calibration clears the target");
+        // Selection takes only the calibration rows: evaluation rows are not an argument.
+        // Confirmation then judges the choice on evaluation rows alone.
+        let good: Vec<(f64, bool)> = (0..needed * 2).map(|_| (0.99, true)).collect();
+        let bad: Vec<(f64, bool)> = (0..needed * 2).map(|i| (0.99, i % 2 == 0)).collect();
+        assert!(confirm_threshold(&good, t, needed, config).is_some());
+        assert!(confirm_threshold(&bad, t, needed, config).is_none());
+        assert_eq!(select_threshold(&calib, needed, config), Some(t));
+    }
+
     use super::*;
     include!("../tests/support/scratch.rs");
     use crate::fixture::{request, synthetic_rows};

@@ -274,3 +274,44 @@ fn non_ascii_sources_keep_their_structure() {
         let _ = prompt_block("src/a.kt", &s, 5, max);
     }
 }
+
+#[test]
+fn regression_zig_pub_fn() {
+    assert_eq!(
+        funcs(
+            "a.zig",
+            "pub fn add(a: i32) i32 {\n    return a;\n}\nfn sub(a: i32) i32 {\n    return a;\n}\n"
+        ),
+        ["add", "sub"]
+    );
+}
+
+#[test]
+fn regression_powershell_names_with_hyphen_and_scope() {
+    assert_eq!(
+        funcs(
+            "a.ps1",
+            "function Get-Offer {\n}\nfunction global:Run-It {\n}\nfunction Total {\n}\n"
+        ),
+        ["Get-Offer", "global:Run-It", "Total"]
+    );
+}
+
+#[test]
+fn regression_ocaml_module_and_module_type_names() {
+    assert_eq!(
+        types(
+            "a.ml",
+            "module type S = sig end\nmodule M : S = struct end\n"
+        ),
+        ["module type S", "module M"]
+    );
+}
+
+#[test]
+fn hyphens_stay_out_of_names_in_other_families() {
+    assert_eq!(funcs("a.sh", "deploy-it() {\n}\n"), Vec::<String>::new());
+    assert_eq!(funcs("a.lua", "function my-name(x) end\n"), ["my"]);
+    assert_eq!(funcs("a.ts", "function load-x() {}\n"), ["load"]);
+    assert_eq!(types("a.kt", "class Offer-X : Base()\n"), ["class Offer"]);
+}
