@@ -138,7 +138,7 @@ fn assignment_regex() -> &'static Regex {
     })
 }
 
-fn is_real_assignment_value(value: &str, quoted: bool) -> bool {
+fn is_real_assignment_value(value: &str) -> bool {
     let lower = value.to_ascii_lowercase();
     const PLACEHOLDERS: &[&str] = &[
         "example",
@@ -163,11 +163,52 @@ fn is_real_assignment_value(value: &str, quoted: bool) -> bool {
     if value.chars().all(|c| c == first) {
         return false;
     }
-    // An unquoted value must look like data (a digit and a letter), so
-    // `password: administrator-approved` in prose or `key = some_variable` in code passes.
-    quoted
-        || (value.chars().any(|c| c.is_ascii_digit())
-            && value.chars().any(|c| c.is_ascii_alphabetic()))
+    looks_like_secret_data(value)
+}
+
+/// True when `value` looks like secret DATA rather than code or prose: 8+ characters, no whitespace, not a path / URL-ish
+/// value / dotted identifier, not an ALL_CAPS env-var name, not a letters-only camelCase or kebab-case identifier, and a mix
+/// of character classes (letters and digits, or 16+ characters with mixed case or symbols).
+fn looks_like_secret_data(value: &str) -> bool {
+    if value.chars().count() < 8 || value.chars().any(char::is_whitespace) {
+        return false;
+    }
+    if value.contains('/') || value.contains('\\') {
+        return false;
+    }
+    // `word.word` (dotted identifier, file name, domain).
+    if value.contains('.')
+        && value.split('.').all(|p| {
+            !p.is_empty()
+                && p.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        })
+    {
+        return false;
+    }
+    // ALL_CAPS env-var name.
+    if value
+        .chars()
+        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        && value.chars().any(|c| c.is_ascii_uppercase())
+        && !value.chars().any(|c| c.is_ascii_digit())
+    {
+        return false;
+    }
+    let letters = value.chars().any(|c| c.is_ascii_alphabetic());
+    let digits = value.chars().any(|c| c.is_ascii_digit());
+    // Letters-only identifiers (camelCase, kebab-case, snake_case, plain words).
+    if !digits
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphabetic() || c == '-' || c == '_')
+    {
+        return false;
+    }
+    let upper = value.chars().any(|c| c.is_ascii_uppercase());
+    let lower = value.chars().any(|c| c.is_ascii_lowercase());
+    let symbols = value.chars().any(|c| !c.is_ascii_alphanumeric());
+    (letters && digits) || (value.chars().count() >= 16 && ((upper && lower) || symbols))
 }
 
 /// Every probable secret found in `text`, in the order they occur. Runs
@@ -217,17 +258,20 @@ pub fn find_probable_secrets(text: &str) -> Vec<SecretMatch> {
     }
 
     for caps in assignment_regex().captures_iter(text) {
-        let (value, quoted) = match (caps.get(1), caps.get(2), caps.get(3)) {
-            (Some(m), _, _) | (_, Some(m), _) => (m.as_str(), true),
-            (_, _, Some(m)) => (m.as_str(), false),
-            _ => continue,
+        let Some(value) = caps
+            .get(1)
+            .or(caps.get(2))
+            .or(caps.get(3))
+            .map(|m| m.as_str())
+        else {
+            continue;
         };
         let start = caps.get(0).map_or(0, |m| m.start());
         // A token already reported inside this assignment is not reported twice.
         let covered = spans
             .iter()
             .any(|&(s, e)| s >= start && s < start + caps[0].len() && e > s);
-        if !covered && is_real_assignment_value(value, quoted) {
+        if !covered && is_real_assignment_value(value) {
             matches.push(SecretMatch {
                 label: "Credential assignment",
                 start,
@@ -349,6 +393,23 @@ mod tests {
             concat!("\"client_", "secret\": \"s3cr3tvalue99\""),
         ] {
             assert!(contains_probable_secret(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn ordinary_code_shapes_assigned_to_secret_named_keys_pass() {
+        for text in [
+            "jobs_secretScan: 'read.worktree'",
+            "jobs_setupSecret: 'ungranted'",
+            "\"jobs.servicenow.setClientSecret\": \"servicenow/vscodeServiceNow.ts\"",
+            "secrets: 'NPM_TOKEN'",
+            "secret: \"dir\\\\temp\\\\vault.json\"",
+            "secret: 'https-proxy-config'",
+            "secret: 'someCamelCaseName'",
+            "SecretAccessKey: 'wJalrXUtnFEMI'",
+            "api_key = \"v1.2.3-beta.4\"",
+        ] {
+            assert!(!contains_probable_secret(text), "{text}");
         }
     }
 

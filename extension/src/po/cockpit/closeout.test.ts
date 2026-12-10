@@ -132,7 +132,7 @@ test('18.6 the Overview board: one card per row below 560 px of the pane (a cont
   // The container rule sits after the window rule and is the more specific one, so the pane wins over the window.
   assert.ok(PO_CSS.indexOf('@container (max-width: 560px) { .focus[data-view="overview"] .u-g2') > PO_CSS.indexOf('@media (max-width: 760px) { .u-g2'));
   // The new block adds no colour literal and no new component class.
-  const block = PO_CSS.slice(PO_CSS.indexOf('2.5.1 (18.6)'), PO_CSS.indexOf('/* 2.3.0 close-out: the toggle'));
+  const block = PO_CSS.slice(PO_CSS.indexOf('/* The Overview at small widths.'), PO_CSS.indexOf('/* close-out: the toggle'));
   assert.ok(block.length > 100);
   assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
   assert.doesNotMatch(block, /\.(?!focus|u-g2|u-g5|tile|lbl)[a-z][\w-]*\s*\{/, 'only the kit classes that already exist');
