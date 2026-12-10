@@ -89,7 +89,7 @@ export async function runV220(ctx, { screensDir = 'screens' } = {}) {
     f.check(await rig.eval(s2, "document.body.classList.contains('nview') && !!document.querySelector('.nhead [data-act=\"n-back\"]')"), 'See all switches the queue column to Notifications, with <- Queue (Back)');
     f.check(await rig.eval(s2, "!!document.querySelector('.nhead .clr') && !!document.querySelector('#nsearch')"), 'Clear and a search box are there');
     const chips = await rig.eval(s2, "[...document.querySelectorAll('.fchips .fchip')].map((c) => c.textContent.replace(/\\s+/g, ' ').trim())");
-    f.check(chips.length >= 3 && /Needs you \d+/.test(chips.join('|')) && /Updates \d+/.test(chips.join('|')) && /J\.O\.B\.S did this \d+/.test(chips.join('|')), 'chips by tone with counts: Needs you, Updates, J.O.B.S did this', chips.join(' | '));
+    f.check(chips.length >= 3 && /Needs you \d+/.test(chips.join('|')) && /Updates \d+/.test(chips.join('|')) && /All \d+/.test(chips.join('|')), 'chips by tone with counts: All, Needs you, Updates (the "J.O.B.S did this" group is gone; autonomous entries sit under Updates)', chips.join(' | '));
     const days = await rig.eval(s2, "[...document.querySelectorAll('.nday .lbl')].map((d) => d.textContent.trim())");
     f.check(days[0] === 'Today' && days.includes('Yesterday') && days.length >= 3, 'day groups: Today, Yesterday, then older days', days.join(' | '));
     const rows = await rig.eval(s2, "[...document.querySelectorAll('.nr')].map((r) => ({ un: r.classList.contains('un'), key: r.querySelector('.k').textContent.trim() }))");
@@ -240,7 +240,7 @@ export async function runV220(ctx, { screensDir = 'screens' } = {}) {
   await report.feature('Z08', 'Settings: the toast policy by tone; one switch per kind under Advanced (2.2.0)', async (f) => {
     await cleanLayout(rig, { keepSidebar: false });
     await rig.bridge('jobs.openSettings').catch(() => {});
-    const sid = await pageFrame(rig, "!!document.querySelector('#autonomy') && !!document.querySelector('#settings')");
+    const sid = await pageFrame(rig, "!!document.querySelector('#settings')"); // the autonomy card moved to the Agents screen
     const keys = await rig.eval(sid, "[...document.querySelectorAll('.setting')].map((s) => s.dataset.key).filter((k) => /^jobs\\.notify\\./.test(k))");
     for (const k of ['toastNeedsYou', 'updatesTrayOnly', 'autonomousHistoryOnly', 'holdWhileFocused', 'chimeWhileFocused']) f.check(keys.includes(`jobs.notify.${k}`), `Settings has jobs.notify.${k}`, '');
     const kinds = keys.filter((k) => /^jobs\.notify\.types\./.test(k));
