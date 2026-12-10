@@ -34,7 +34,7 @@ export async function runExpose(ctx, { screensDir = 'screens' } = {}) {
     const dlg = await rig.waitCard(/Expose Mechanism|test environment/i, 20000);
     const text = dlg.text;
     f.check(/test environment/i.test(text) && /cannot be undone/i.test(text) && /(uninstall|reinstall)/i.test(text), 'the warning says it is a test environment, cannot be undone inside J.O.B.S, and that the way back is a reinstall', text.slice(0, 220));
-    f.check(dlg.buttons.length === 2 && /Cancel/i.test(dlg.buttons.join(' ')) && /I understand/i.test(dlg.buttons.join(' ')), 'its buttons are Cancel and "I understand, expose the mechanism"', dlg.buttons.join(' / '));
+    f.check(/Cancel/i.test(dlg.buttons.join(' ')) && /I understand/i.test(dlg.buttons.join(' ')), 'its buttons include Cancel and "I understand, expose the mechanism" (and "Read the full details")', dlg.buttons.join(' / '));
     await f.shot(rig, path.join(screensDir, 'e01-expose-warning.png'), 'the Expose Mechanism warning');
     f.check(!!(await rig.pressCard(dlg, /^Cancel$/i)), 'Cancel pressed on the card');
     await waitFor(async () => !(await rig.eval(dlg.sid, "!!document.querySelector('.askcard[data-ask]')").catch(() => false)), 'the declined card to close', 20000, 300);

@@ -97,6 +97,8 @@ export async function runJ(ctx) {
 
   // ------------------------------------------------------------------------------------------ J01 budget and master chat
   await report.feature('J01', 'The credit budget and the master chat: /budget, the budget view, /context, the status bar item, a compaction proposal -> Compact now -> summary -> Undo', async (f) => {
+    // J.O.B.S raises no VS Code notification by default (the bell and tray carry them: jobs.notify.vscodeNotifications is off); a feature that reads toasts turns them on.
+    await rig.bridge('__setConfig', [], { section: '', key: 'jobs.notify.vscodeNotifications', value: true }).catch(() => undefined);
     W.setModel(w, [
       { match: 'You compress a long J\\.O\\.B\\.S', answer: 'E2E rolling summary: the person worked on ABC-101 and then moved to ABC-102.', label: 'J01 rolling summary (summarize role)' },
       { match: 'now ABC-102 \\(J01-TWO\\)', answer: 'Moving on to ABC-102.', label: 'J01 turn 2' },

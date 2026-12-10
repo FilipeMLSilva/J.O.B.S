@@ -2,6 +2,10 @@
  "_about": "Tests test:changed always runs: they read the source tree as text (guards, allow-lists, registries), so they can fail on a change they import nothing from. A test that scans OUTSIDE its own folder must be listed here or in `exempt` with a reason; extension/src/testChanged.test.ts fails otherwise.",
  "always": [
   {
+   "test": "extension/src/handover/oldInstall.test.ts",
+   "why": "reads src/extension.ts as text to hold the order: the storage handover runs before the start-up marks create the folder"
+  },
+  {
    "test": "extension/test/regression/noRequireCycles.test.ts",
    "why": "reads every non-test .ts under extension/src and fails on a top-level import cycle (any edit can close one)"
   },

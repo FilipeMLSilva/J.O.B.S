@@ -116,6 +116,8 @@ export async function runK(ctx) {
   const webName = 'ghe.example.test/acme/widget-web';
 
   await report.feature('K01', 'Stage K: the Agents view, the blanket (Adaptive) and Expose as Hardline: integrate 2 of 3 agents, Turn off restores, Expose moves, Diff lists 2 new sanitised files, restore is exact', async (f) => {
+    // J.O.B.S raises no VS Code notification by default (the bell and tray carry them: jobs.notify.vscodeNotifications is off); a feature that reads toasts turns them on.
+    await rig.bridge('__setConfig', [], { section: '', key: 'jobs.notify.vscodeNotifications', value: true }).catch(() => undefined);
     await cleanLayout(rig, { keepSidebar: true });
     f.check(!fs.existsSync(path.join(copilot, 'jobs')) && !fs.existsSync(path.join(home, '.jobs')), 'before anything: no ~/.copilot/jobs and no ~/.jobs in the throwaway home (never the real one)');
 

@@ -133,7 +133,8 @@ export function registerNotify(context: vscode.ExtensionContext, opts: { itemSta
   service = svc;
   early.attach((text, severity) => void svc.raise({ type: 'followup', tone: severity === 'info' ? 'info' : 'needs_you', text, toast: false }));
 
-  const refresh = (): void => {
+  // A function declaration: `early.attach` above can raise a notice at once, which calls `onChange` before this line has run (a `const` here threw "Cannot access 'refresh' before initialization").
+  function refresh(): void {
     for (const l of [...changeListeners]) {
       try {
         l();
@@ -141,7 +142,7 @@ export function registerNotify(context: vscode.ExtensionContext, opts: { itemSta
         // a listener never breaks the list
       }
     }
-  };
+  }
 
   setNotifyStatusProvider(() => ({
     unread: svc.unread,

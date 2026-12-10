@@ -177,6 +177,8 @@ export async function runV220(ctx, { screensDir = 'screens' } = {}) {
 
   // ------------------------------------------------------------------------------------------------------------ Z06
   await report.feature('Z06', 'Toast policy: a Needs-you event toasts when the window is not in front; an update does not (2.2.0)', async (f) => {
+    // J.O.B.S raises no VS Code notification by default (the bell and tray carry them: jobs.notify.vscodeNotifications is off); a feature that reads toasts turns them on.
+    await rig.bridge('__setConfig', [], { section: '', key: 'jobs.notify.vscodeNotifications', value: true }).catch(() => undefined);
     // Two events through the gh feed: a review request on PR #14 (Needs you) and an approval on PR #43 (an update).
     const world = W.setViewerWorld;
     void world;
@@ -201,6 +203,7 @@ export async function runV220(ctx, { screensDir = 'screens' } = {}) {
     await rig.runId('jobs.refreshInbox').catch(() => {});
     await sleep(16000);
     const toasts = (await rig.seen('toasts', t0)).map((t) => t.msg);
+    f.ev(`notify lines since the events: ${JSON.stringify(rig.extLines(/notify|toast|inbox/i, t0).slice(-12))}`);
     f.ev(`toasts since the events: ${JSON.stringify(toasts)}`);
     f.check(toasts.some((m) => /asked you to review #12/.test(m)), 'a Needs-you event (a review request) toasts while the cockpit is not in front', JSON.stringify(toasts));
     f.check(!toasts.some((m) => /approved/i.test(m)), 'an update (an approval) does not toast: it lands in the tray silently', JSON.stringify(toasts));
