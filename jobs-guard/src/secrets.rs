@@ -72,7 +72,7 @@ const TOKEN_PATTERNS: &[TokenPattern] = &[
     },
     TokenPattern {
         label: "OpenAI/Stripe-style secret key",
-        regex_src: "sk-[A-Za-z0-9]{20,}",
+        regex_src: "sk-[A-Za-z0-9_-]{20,}",
     },
     TokenPattern {
         label: "Slack token",
@@ -90,31 +90,26 @@ const TOKEN_PATTERNS: &[TokenPattern] = &[
         label: "Google API key",
         regex_src: "AIza[A-Za-z0-9_-]{35}",
     },
+    TokenPattern {
+        label: "JSON Web Token",
+        regex_src: r"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*",
+    },
+    TokenPattern {
+        label: "Azure connection-string key",
+        regex_src: r"(?:AccountKey|SharedAccessKey)=[A-Za-z0-9+/=]{20,}",
+    },
+    TokenPattern {
+        label: "GCP service-account private_key",
+        regex_src: r#""private_key"\s*:\s*"[^"]{20,}""#,
+    },
 ];
 
-struct PemMarker {
-    label: &'static str,
-    begin: &'static str,
-    end: &'static str,
+fn pem_header_regex() -> &'static Regex {
+    static CELL: OnceLock<Regex> = OnceLock::new();
+    CELL.get_or_init(|| {
+        Regex::new(r"-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY-----").expect("pem regex is valid")
+    })
 }
-
-const PEM_MARKERS: &[PemMarker] = &[
-    PemMarker {
-        label: "RSA private key",
-        begin: "-----BEGIN RSA PRIVATE KEY-----",
-        end: "-----END RSA PRIVATE KEY-----",
-    },
-    PemMarker {
-        label: "PKCS#8 private key",
-        begin: "-----BEGIN PRIVATE KEY-----",
-        end: "-----END PRIVATE KEY-----",
-    },
-    PemMarker {
-        label: "OpenSSH private key",
-        begin: "-----BEGIN OPENSSH PRIVATE KEY-----",
-        end: "-----END OPENSSH PRIVATE KEY-----",
-    },
-];
 
 fn compiled_token_patterns() -> &'static [(Regex, &'static str)] {
     static CELL: OnceLock<Vec<(Regex, &'static str)>> = OnceLock::new();
@@ -131,14 +126,60 @@ fn compiled_token_patterns() -> &'static [(Regex, &'static str)] {
     })
 }
 
+/// `password = "..."`, `secret: ...`, `api_key=...` style assignments. The
+/// value is captured and judged in `is_real_assignment_value`.
+fn assignment_regex() -> &'static Regex {
+    static CELL: OnceLock<Regex> = OnceLock::new();
+    CELL.get_or_init(|| {
+        Regex::new(
+            r#"(?i)(?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)[A-Za-z0-9_-]{0,20}["']?\s*(?::=|=>|:|=)\s*(?:"([^"\s{}$<>]{8,})"|'([^'\s{}$<>]{8,})'|([A-Za-z0-9/+_.~=-]{12,}))"#,
+        )
+        .expect("assignment regex is valid")
+    })
+}
+
+fn is_real_assignment_value(value: &str, quoted: bool) -> bool {
+    let lower = value.to_ascii_lowercase();
+    const PLACEHOLDERS: &[&str] = &[
+        "example",
+        "placeholder",
+        "changeme",
+        "change_me",
+        "your",
+        "xxxx",
+        "****",
+        "redacted",
+        "dummy",
+        "sample",
+        "env",
+        "todo",
+        "password",
+        "secret",
+    ];
+    if PLACEHOLDERS.iter().any(|p| lower.contains(p)) {
+        return false;
+    }
+    let first = value.chars().next().unwrap_or(' ');
+    if value.chars().all(|c| c == first) {
+        return false;
+    }
+    // An unquoted value must look like data (a digit and a letter), so
+    // `password: administrator-approved` in prose or `key = some_variable` in code passes.
+    quoted
+        || (value.chars().any(|c| c.is_ascii_digit())
+            && value.chars().any(|c| c.is_ascii_alphabetic()))
+}
+
 /// Every probable secret found in `text`, in the order they occur. Runs
 /// over the whole text (not line-by-line), so a PEM block spanning several
 /// lines is still found as one match.
 pub fn find_probable_secrets(text: &str) -> Vec<SecretMatch> {
     let mut matches = Vec::new();
 
+    let mut spans: Vec<(usize, usize)> = Vec::new();
     for (re, label) in compiled_token_patterns() {
         for m in re.find_iter(text) {
+            spans.push((m.start(), m.end()));
             matches.push(SecretMatch {
                 label,
                 start: m.start(),
@@ -146,26 +187,51 @@ pub fn find_probable_secrets(text: &str) -> Vec<SecretMatch> {
         }
     }
 
-    for pem in PEM_MARKERS {
-        let mut search_from = 0;
-        while let Some(begin_rel) = text[search_from..].find(pem.begin) {
-            let begin_abs = search_from + begin_rel;
-            let after_begin = begin_abs + pem.begin.len();
-            match text[after_begin..].find(pem.end) {
-                // Require at least one character of body between the
-                // markers, so two markers sitting back-to-back with
-                // nothing between them (e.g. this table's own two
-                // constants, however the compiler happens to lay them
-                // out) never counts as a match.
-                Some(end_rel) if end_rel > 0 => {
-                    matches.push(SecretMatch {
-                        label: pem.label,
-                        start: begin_abs,
-                    });
-                    search_from = after_begin + end_rel + pem.end.len();
-                }
-                _ => search_from = after_begin,
+    // Any `<BEGIN> [KIND ]PRIVATE KEY` header with a non-empty body and the
+    // matching END marker (EC, DSA, ENCRYPTED, RSA, OPENSSH, plain PKCS#8, ...).
+    let mut search_from = 0;
+    while let Some(h) = pem_header_regex().captures_at(text, search_from) {
+        let whole = h.get(0).expect("group 0 exists");
+        let kind = h.get(1).map_or("", |k| k.as_str());
+        let end_marker = format!("-----END {kind}PRIVATE KEY-----");
+        let after_begin = whole.end();
+        match text[after_begin..].find(&end_marker) {
+            // Two markers back-to-back (e.g. this table's own constants) never count.
+            Some(end_rel) if end_rel > 0 => {
+                let label = match kind {
+                    "RSA " => "RSA private key",
+                    "" => "PKCS#8 private key",
+                    "OPENSSH " => "OpenSSH private key",
+                    _ => "Private key (PEM)",
+                };
+                let end_abs = after_begin + end_rel + end_marker.len();
+                spans.push((whole.start(), end_abs));
+                matches.push(SecretMatch {
+                    label,
+                    start: whole.start(),
+                });
+                search_from = end_abs;
             }
+            _ => search_from = after_begin,
+        }
+    }
+
+    for caps in assignment_regex().captures_iter(text) {
+        let (value, quoted) = match (caps.get(1), caps.get(2), caps.get(3)) {
+            (Some(m), _, _) | (_, Some(m), _) => (m.as_str(), true),
+            (_, _, Some(m)) => (m.as_str(), false),
+            _ => continue,
+        };
+        let start = caps.get(0).map_or(0, |m| m.start());
+        // A token already reported inside this assignment is not reported twice.
+        let covered = spans
+            .iter()
+            .any(|&(s, e)| s >= start && s < start + caps[0].len() && e > s);
+        if !covered && is_real_assignment_value(value, quoted) {
+            matches.push(SecretMatch {
+                label: "Credential assignment",
+                start,
+            });
         }
     }
 
@@ -248,6 +314,88 @@ mod tests {
     #[test]
     fn a_lone_pem_begin_marker_is_not_a_match() {
         assert!(find_probable_secrets("-----BEGIN RSA PRIVATE KEY-----").is_empty());
+    }
+
+    // Review-fix rules. Fake values are assembled at runtime or with concat!
+    // so this file does not trip secret sweeps.
+    #[test]
+    fn detects_hyphenated_sk_keys() {
+        let key = format!("{}{}", "sk-ant-api03-", "Ab1_".repeat(8));
+        assert!(contains_probable_secret(&key));
+        let key = format!("{}{}", "sk-proj-", "Zy9-".repeat(8));
+        assert!(contains_probable_secret(&key));
+    }
+
+    #[test]
+    fn detects_any_private_key_header() {
+        for kind in ["EC ", "DSA ", "ENCRYPTED ", "RSA ", ""] {
+            let text = format!(
+                "{}{kind}{}\nMIIBfake\n{}{kind}{}",
+                concat!("-----BEG", "IN "),
+                "PRIVATE KEY-----",
+                "-----END ",
+                "PRIVATE KEY-----"
+            );
+            assert!(contains_probable_secret(&text), "kind {kind:?}");
+        }
+    }
+
+    #[test]
+    fn detects_credential_assignments() {
+        for text in [
+            concat!("pass", "word = \"hunter2hunter2\""),
+            concat!("sec", "ret: \"abcd1234efgh\""),
+            concat!("api", "_key=a1b2c3d4e5f6g7h8"),
+            concat!("\"client_", "secret\": \"s3cr3tvalue99\""),
+        ] {
+            assert!(contains_probable_secret(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn detects_a_jwt() {
+        let jwt = format!(
+            "{}.{}.{}",
+            "eyJhbGciOiJIUzI1", "eyJzdWIiOiIxMjM0NTY3", "sig_fake-123"
+        );
+        assert!(contains_probable_secret(&format!("Bearer {jwt}")));
+    }
+
+    #[test]
+    fn detects_azure_connection_string_keys() {
+        let a = format!("{}{}", "AccountKey=", "QWJjZGVmZ2hpamtsbW5vcHFy+/==");
+        let s = format!("{}{}", "SharedAccessKey=", "QWJjZGVmZ2hpamtsbW5vcHFy");
+        assert!(contains_probable_secret(&a));
+        assert!(contains_probable_secret(&s));
+    }
+
+    #[test]
+    fn detects_gcp_service_account_private_key() {
+        let text = format!(
+            "{{\"{}\": \"{}\"}}",
+            "private_key", "fakefakefakefakefakefake\\nfake"
+        );
+        assert!(contains_probable_secret(&text));
+    }
+
+    #[test]
+    fn ordinary_code_and_prose_about_passwords_pass() {
+        for text in [
+            "Enter your password to continue.",
+            "let password = read_password();",
+            "password: String,",
+            "fn check(password: &str, secret: &Secret) {}",
+            "the api_key field is optional",
+            "password = \"{}\"",
+            "secret: administrator-approved",
+            "password = \"changeme-example\"",
+            "token = next_token",
+            "max_tokens = 4096",
+            "sk-short",
+            "eyJ is a prefix",
+        ] {
+            assert!(!contains_probable_secret(text), "{text}");
+        }
     }
 
     /// M0b (J.O.B.S A7 cleanup): the secret shapes exist twice — this
