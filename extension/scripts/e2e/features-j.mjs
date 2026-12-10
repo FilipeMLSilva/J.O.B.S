@@ -129,7 +129,10 @@ export async function runJ(ctx) {
     f.check(/J\.O\.B\.S budget: \d+\/\d+ requests today/.test(bar), 'the budget status bar item shows requests against the daily limit', (/J\.O\.B\.S budget:[^\n]*/.exec(bar) ?? [''])[0]);
     // VS Code shows no second notification with the same text as one it already showed (found on CI, where the command matrix F04 runs Show budget earlier with the same numbers;
     // reproduced here by running it twice: the second call raised no toast, not even after Clear All). So the daily limit is changed by one, and the message is a new one.
-    await rig.bridge('__setConfig', [], { section: '', key: 'jobs.budget.maxModelRequestsPerDay', value: 301 }).catch(() => undefined);
+    const limit = 301 + (Date.now() % 600); // a number no earlier toast of the window can have shown
+    await rig.bridge('__setConfig', [], { section: '', key: 'jobs.budget.maxModelRequestsPerDay', value: limit }).catch((e) => console.log('[j01] __setConfig failed:', e?.message ?? e));
+    const applied = await waitFor(() => (new RegExp(`"jobs\\.budget\\.maxModelRequestsPerDay"\\s*:\\s*${limit}\\b`).test(fs.existsSync(rig.settingsFile()) ? fs.readFileSync(rig.settingsFile(), 'utf8') : '') ? true : null), 'the new daily limit in settings.json', 10000, 500).catch(() => false);
+    f.check(applied, `the daily limit was changed to ${limit} (so the Show budget toast cannot be a de-duplicated repeat)`, '');
     await rig.dismissToasts();
     const t0 = Date.now();
     await rig.runPalette('J.O.B.S: Show budget', { exact: false });

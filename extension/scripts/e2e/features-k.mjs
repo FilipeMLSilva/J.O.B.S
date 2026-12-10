@@ -199,13 +199,15 @@ export async function runK(ctx) {
 
     f.step('J.O.B.S: Turn off restores every setting exactly; Turn on puts the blanket back');
     const t0 = Date.now();
+    await rig.installObservers().catch(() => undefined); // idempotent; a workbench reload after the chat.* settings changes would have dropped window.__e2e
     await rig.runId('jobs.turnOff');
     await waitFor(() => blanketKeys().length === 0, 'the blanket settings to be removed', 30000, 500);
     f.check(JSON.stringify(userSettings()) === JSON.stringify(settingsBefore), 'settings.json is exactly what it was before the blanket', JSON.stringify(userSettings()).slice(0, 160));
     f.check(!fs.existsSync(path.join(home, '.jobs')), 'the mirror and the snapshot are gone');
     f.check(JSON.stringify(norm(walk(copilot))) === JSON.stringify(before), '~/.copilot is untouched');
     const toasts = (await rig.seen('toasts', t0)).map((t) => t.msg).join(' | ');
-    f.check(/back exactly as it was/.test(toasts), 'it says so', toasts.slice(0, 160));
+    const obs = /back exactly as it was/.test(toasts) ? '' : ` [diagnostic: __e2e ${await rig.wbEval('typeof window.__e2e').catch(() => '?')}; toasts now ${JSON.stringify(await rig.toastsNow().catch(() => []))}]`;
+    f.check(/back exactly as it was/.test(toasts), 'it says so', toasts.slice(0, 160) + obs);
     report.cmd('jobs.turnOff', 'PASS', 'palette command, after the blanket was on', 'every setting back exactly; the mirror and snapshot removed');
     await rig.runId('jobs.turnOn');
     await waitFor(() => blanketKeys().length >= 4, 'the blanket to come back', 30000, 500);
@@ -268,6 +270,7 @@ export async function runK(ctx) {
     // thrown error, a `copilot model-transient` recovery report and, on the CI runner, no message within the wait. The note is scripted like every other model answer in the suites.
     fs.mkdirSync(path.dirname(w.modelScript), { recursive: true });
     fs.appendFileSync(w.modelScript, JSON.stringify({ label: 'K01 patch note', match: 'You write the .What and why. note of an improvement patch', answer: 'E2E scripted note: two adopted user agents travel as new files.' }) + '\n');
+    const patchCard = (ms) => rig.waitCard(/differs? from the shipped copy|identical to the shipped|could not write/i, ms).catch(() => undefined);
     T('diff press');
     const d0 = Date.now();
     // The first Diff after Expose reads a freshly written source tree (Windows scans it): the prompt comes up several seconds late. In the cockpit it is an inline field of an ask card, else an input box.
@@ -282,10 +285,14 @@ export async function runK(ctx) {
         await rig.answerInput('E2E: adopted agents only');
         return true;
       }
-      return (await rig.seen('toasts', d0)).some((t) => /differs? from the shipped copy|identical to the shipped|could not write/.test(t.msg)) ? true : null;
+      if ((await patchCard(1500)) || (await rig.seen('toasts', d0)).some((t) => /differs? from the shipped copy|identical to the shipped|could not write/.test(t.msg))) return true;
+      return null;
     }, 'the patch prompt to be answered or the patch message', 90000, 500).catch(() => undefined);
     T('diff answered');
-    const msg = await waitFor(async () => (await rig.seen('toasts', d0)).map((t) => t.msg).find((m) => /differs? from the shipped copy|identical to the shipped|could not write/.test(m)) ?? null, 'the patch message', 60000, 500).catch(async () => (await f.shot(rig, 'k-06-diff-stuck-dark.png', 'Diff: no message'), `no message; toasts: ${(await rig.seen('toasts', d0)).map((t) => t.msg).join(' | ')}; console: ${rig.extLines(/expose|patch|jobs-/i, d0).join(' | ')}; dialog: ${JSON.stringify(await rig.dialogState().catch(() => null))}; quick: ${JSON.stringify(await rig.quickInputState().catch(() => null))}`));
+    // With the cockpit showing (keepOpen above), the message is not a toast: it is an in-page confirm card with one "Open package" button (pageAskVscode.ts). Read either.
+    const msg = await waitFor(async () => (await rig.seen('toasts', d0)).map((t) => t.msg).find((m) => /differs? from the shipped copy|identical to the shipped|could not write/.test(m)) ?? (await patchCard(1500))?.text ?? null, 'the patch message', 60000, 500).catch(async () => (await f.shot(rig, 'k-06-diff-stuck-dark.png', 'Diff: no message'), `no message; toasts: ${(await rig.seen('toasts', d0)).map((t) => t.msg).join(' | ')}; console: ${rig.extLines(/expose|patch|jobs-/i, d0).join(' | ')}; dialog: ${JSON.stringify(await rig.dialogState().catch(() => null))}; quick: ${JSON.stringify(await rig.quickInputState().catch(() => null))}`));
+    const leftCard = await patchCard(1000);
+    if (leftCard) await rig.pressCard(leftCard, /./); // the single "Open package" button: closes the card before the restore step
     f.check(/2 source files differ from the shipped copy/.test(msg), 'it says exactly 2 source files differ', msg.replace(/\s+/g, ' ').slice(0, 200));
     f.check(/2 adopted user agents \(alpha\.agent\.md, beta\.agent\.md\) travel as new files, sanitised/.test(msg), 'and names them as adopted user agents', msg.replace(/\s+/g, ' ').slice(-220));
     const pkgDir = /The package is (.+?): the diff/.exec(msg)?.[1];

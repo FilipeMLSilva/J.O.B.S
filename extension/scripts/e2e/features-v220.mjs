@@ -192,6 +192,10 @@ export async function runV220(ctx, { screensDir = 'screens' } = {}) {
     const t0 = Date.now();
     await rig.bridge('workbench.action.files.newUntitledFile').catch(() => {}); // another editor in front: the cockpit is not
     await sleep(1500);
+    // Diagnostic: the toast is held while the cockpit is in front (notify/service.ts), so the other editor must really be the active one. Fail here, clearly, if it is not.
+    const tabsNow = await rig.tabs().catch(() => []);
+    f.ev(`editor tabs after the new untitled file: ${JSON.stringify(tabsNow)}`);
+    f.check(tabsNow.some((t) => t.active && /Untitled/i.test(t.label)), 'precondition: the untitled editor is the active tab, so the cockpit is not in front', JSON.stringify(tabsNow));
     await rig.runId('jobs.refreshInbox').catch(() => {});
     await sleep(14000);
     await rig.runId('jobs.refreshInbox').catch(() => {});
