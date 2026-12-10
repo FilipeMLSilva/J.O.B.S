@@ -785,6 +785,26 @@ if ($sec -and '${which}' -ne 'primary') {
     this.rules.push(r);
     return r;
   }
+  /**
+   * The in-page ask card (`.askcard[data-ask]`) whose text matches `textRe`. With the cockpit showing, 2.5.x routes questions into these cards instead of a native modal dialog
+   * (src/cockpit/pageAskVscode.ts), so the approver (which only answers `.monaco-dialog-box`) never sees them. Resolves { sid, id, text, buttons }.
+   */
+  async waitCard(textRe, ms = 30000) {
+    const pred = `[...document.querySelectorAll('.askcard[data-ask]')].some((c) => new RegExp(${JSON.stringify(textRe.source)}, ${JSON.stringify(textRe.flags)}).test(c.innerText.replace(/\\s+/g, ' ')))`;
+    const sid = await this.findWebview(pred, ms);
+    const card = await this.eval(sid, `(() => { const c = [...document.querySelectorAll('.askcard[data-ask]')].find((c) => new RegExp(${JSON.stringify(textRe.source)}, ${JSON.stringify(textRe.flags)}).test(c.innerText.replace(/\\s+/g, ' '))); return { id: c.dataset.ask, text: c.innerText.replace(/\\s+/g, ' '), buttons: [...c.querySelectorAll('[data-act=ask]')].map((b) => b.textContent.trim()) }; })()`);
+    return { sid, ...card };
+  }
+  /** Press the button of an ask card (found by waitCard) whose label matches `buttonRe`. Returns the label pressed, or undefined when none matched. */
+  async pressCard(card, buttonRe) {
+    return this.eval(card.sid, `(() => { const c = document.querySelector('.askcard[data-ask=' + JSON.stringify(${JSON.stringify(card.id)}) + ']'); const b = c && [...c.querySelectorAll('[data-act=ask]')].find((x) => new RegExp(${JSON.stringify(buttonRe.source)}, ${JSON.stringify(buttonRe.flags)}).test(x.textContent.trim())); if (!b) return undefined; b.click(); return b.textContent.trim(); })()`);
+  }
+  /** Wait for the ask card matching `textRe` and press the button matching `buttonRe`: the in-page counterpart of addRule(match, button). */
+  async answerCard(textRe, buttonRe, ms = 30000) {
+    const card = await this.waitCard(textRe, ms);
+    const pressed = await this.pressCard(card, buttonRe);
+    return { ...card, pressed };
+  }
   async approverTick() {
     if (!this.approverOn || this.approverBusy || this.approverPaused) return;
     this.approverBusy = true;
