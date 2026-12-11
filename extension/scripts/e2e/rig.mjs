@@ -673,6 +673,18 @@ if ($sec -and '${which}' -ne 'primary') {
     })()`);
   }
   async runPalette(title, { exact = true } = {}) {
+    // Every failure inside one round comes BEFORE Enter (nothing ran), so a round that lost the box (a toast or a webview took the focus while typing) is retried once from a fresh palette.
+    for (let round = 1; ; round++) {
+      try {
+        return await this.paletteRound(title, exact);
+      } catch (e) {
+        if (round === 2) throw e;
+        console.log(`[rig] palette "${title}": ${e?.message ?? e}; opening the palette again`);
+      }
+    }
+  }
+
+  async paletteRound(title, exact) {
     await this.escape().catch(() => {});
     await sleep(150);
     // F1 can land before the workbench takes keys (first call after launch): press again until the box is really open.
@@ -696,16 +708,20 @@ if ($sec -and '${which}' -ne 'primary') {
     }, `palette row "${title}"`, exact ? 8000 : 3000, 100).catch(() => null);
     if (!st) {
       let last = '';
+      let seen = null;
       st = await waitFor(async () => {
-        const s = await this.quickInputState();
-        if (!s || s.value.toLowerCase() !== want || s.rows.length === 0) return null;
+        const s = (seen = await this.quickInputState());
+        // The palette's box holds ">" before the typed text.
+        if (!s || s.value.replace(/^>\s*/, '').toLowerCase() !== want || s.rows.length === 0) return null;
         const sig = s.rows.map((r) => r.label).join('\n');
         if (sig !== last) {
           last = sig;
           return null;
         }
         return s;
-      }, `palette rows for "${title}"`, 8000, 250);
+      }, `palette rows for "${title}"`, exact ? 3000 : 8000, 250).catch((e) => {
+        throw new Error(`${e.message} (the box: ${seen ? `"${seen.value}", ${seen.rows.length} rows: ${seen.rows.slice(0, 4).map((r) => r.label).join(' | ')}` : 'closed'})`);
+      });
     }
     const row = exactRow(st) ?? (exact ? undefined : st.rows[0]);
     if (!row) {
