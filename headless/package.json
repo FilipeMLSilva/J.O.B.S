@@ -1,6 +1,6 @@
 {
   "name": "jobs-headless",
-  "version": "1.0.0",
+  "version": "2.5.7",
   "private": true,
   "description": "J.O.B.S headless host (E4): the sidecar's outbound ports without VS Code.",
   "bin": {

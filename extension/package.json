@@ -2,7 +2,7 @@
   "name": "jobs",
   "displayName": "J.O.B.S: Just One Built-in System",
   "description": "Just One Built-in System: one screen for what needs you, what is running and what you are watching. a local record and a Jira-to-pull-request pipeline, embedded in VS Code.",
-  "version": "1.0.0",
+  "version": "2.5.7",
   "publisher": "filipemlsilva",
   "icon": "media/icon.png",
   "author": "Filipe Silva",
