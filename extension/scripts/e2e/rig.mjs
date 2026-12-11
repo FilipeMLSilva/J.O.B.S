@@ -667,66 +667,66 @@ if ($sec -and '${which}' -ne 'primary') {
       const w = document.querySelector('.quick-input-widget');
       if (!w || getComputedStyle(w).display === 'none') return null;
       const input = w.querySelector('.quick-input-box input');
-      const rows = [...w.querySelectorAll('.quick-input-list .monaco-list-row')].map((r) => ({ label: ((r.querySelector('.label-name') || r.querySelector('.monaco-icon-label-container')) || r).textContent.trim(), desc: ((r.querySelector('.label-description') || {}).textContent || '').trim(), focused: r.classList.contains('focused') }));
+      const rows = [...w.querySelectorAll('.quick-input-list .monaco-list-row')].map((r) => ({ label: ((r.querySelector('.label-name') || r.querySelector('.monaco-icon-label-container')) || r).textContent.trim(), desc: ((r.querySelector('.label-description') || {}).textContent || '').trim(), focused: r.classList.contains('focused'), hl: !!r.querySelector('.highlight') }));
       const title = ((w.querySelector('.quick-input-title') || {}).textContent || '').trim();
       return { value: input ? input.value : '', placeholder: input ? input.placeholder : '', title, rows, message: ((w.querySelector('.quick-input-message') || {}).textContent || '').trim() };
     })()`);
   }
   async runPalette(title, { exact = true } = {}) {
-    // Every failure inside one round comes BEFORE Enter (nothing ran), so a round that lost the box (a toast or a webview took the focus while typing) is retried once from a fresh palette.
+    // Every failure inside a round comes BEFORE Enter (nothing ran). A round that lost the box (another quick pick took its place) is tried once more
+    // from a fresh palette; "no command titled" is an answer, not a lost box (cards.mjs runs a palette-hidden command by id on it), so it is not retried.
     for (let round = 1; ; round++) {
       try {
         return await this.paletteRound(title, exact);
       } catch (e) {
-        if (round === 2) throw e;
+        if (round === 2 || e?.answer) throw e;
         console.log(`[rig] palette "${title}": ${e?.message ?? e}; opening the palette again`);
       }
     }
   }
 
   async paletteRound(title, exact) {
-    await this.escape().catch(() => {});
-    await sleep(150);
+    // Close whatever quick input is open first: a command run by id through the bridge (not awaited) can raise its own quick pick seconds later, and
+    // one that takes the palette's place swallows the typing (found on CI: J01 typed into F04's "Testing: what next?" and a "Today | Yesterday" pick).
+    for (let i = 0; i < 4 && (await this.quickInputOpen().catch(() => false)); i++) {
+      await this.escape().catch(() => {});
+      await sleep(200);
+    }
+    const isPalette = (s) => !!s && s.value.startsWith('>'); // the command palette's box holds ">" before the typed text; a command's own pick does not
     // F1 can land before the workbench takes keys (first call after launch): press again until the box is really open.
     for (let attempt = 1; attempt <= 4; attempt++) {
       // From the second try on, ask the workbench for the palette through the companion's command bridge (F1 goes to the focused webview frame when
       // one has the keyboard, and a webview that just changed layout does not always hand it back).
       if (attempt >= 2) await this.bridge('workbench.action.showCommands').catch(() => {});
       else await this.press('F1', 'F1', 112);
-      if (await waitFor(() => this.quickInputOpen(), 'the command palette', attempt === 4 ? 8000 : 3000, 100).catch(() => false)) break;
+      if (await waitFor(async () => isPalette(await this.quickInputState()), 'the command palette', attempt === 4 ? 8000 : 3000, 100).catch(() => false)) break;
       if (attempt === 4) throw new Error('timed out waiting for the command palette (F1 pressed 4 times)');
     }
     await this.typeText(title);
     const want = title.toLowerCase();
     const exactRow = (s) => s?.rows.find((r) => r.label.toLowerCase() === want);
-    // The palette lists its recently used commands until the typed filter applies (a debounce after the text lands): rows read before then are NOT the
-    // matches, and row 0 is whatever ran last (found on CI: J01's Show budget ran the docs writer the F04 matrix had just run). So read the rows once an
-    // exact match is listed, or, when no exact match is needed, once the box holds the typed text and the rows have stopped changing.
-    let st = await waitFor(async () => {
-      const s = await this.quickInputState();
-      return exactRow(s) ? s : null;
-    }, `palette row "${title}"`, exact ? 8000 : 3000, 100).catch(() => null);
-    if (!st) {
-      let last = '';
-      let seen = null;
-      st = await waitFor(async () => {
-        const s = (seen = await this.quickInputState());
-        // The palette's box holds ">" before the typed text.
-        if (!s || s.value.replace(/^>\s*/, '').toLowerCase() !== want || s.rows.length === 0) return null;
-        const sig = s.rows.map((r) => r.label).join('\n');
-        if (sig !== last) {
-          last = sig;
-          return null;
-        }
-        return s;
-      }, `palette rows for "${title}"`, exact ? 3000 : 8000, 250).catch((e) => {
-        throw new Error(`${e.message} (the box: ${seen ? `"${seen.value}", ${seen.rows.length} rows: ${seen.rows.slice(0, 4).map((r) => r.label).join(' | ')}` : 'closed'})`);
-      });
-    }
-    const row = exactRow(st) ?? (exact ? undefined : st.rows[0]);
+    // Read the rows only when they are the palette's matches for the typed text: the box is the palette and holds the text, and the rows show the
+    // matched letters (or say nothing matches). Before that they are its recently used list, whose row 0 is whatever ran last. A list with no
+    // highlight that holds still for 1.5 s counts too (a match the palette does not mark).
+    const typed = (s) => isPalette(s) && s.value.replace(/^>\s*/, '').toLowerCase() === want;
+    const marked = (s) => s.rows.length === 0 || s.rows.some((r) => r.hl || /^no matching commands/i.test(r.label));
+    let seen = null;
+    let sig = '';
+    let since = 0;
+    const st = await waitFor(async () => {
+      const s = (seen = await this.quickInputState());
+      if (!typed(s)) return null;
+      if (marked(s)) return s;
+      const now = s.rows.map((r) => r.label).join('\n');
+      if (now !== sig) [sig, since] = [now, Date.now()];
+      return Date.now() - since >= 1500 ? s : null;
+    }, `the palette's matches for "${title}"`, 8000, 100).catch((e) => {
+      throw new Error(`${e.message} (the box: ${seen ? `"${seen.value}", ${seen.rows.length} rows: ${seen.rows.slice(0, 4).map((r) => r.label).join(' | ')}` : 'closed'})`);
+    });
+    const row = exactRow(st) ?? (exact ? undefined : st.rows.find((r) => !/^no matching commands/i.test(r.label)));
     if (!row) {
       await this.escape();
-      throw new Error(`palette: no command titled "${title}" (saw: ${st.rows.slice(0, 5).map((r) => r.label).join(' | ')})`);
+      throw Object.assign(new Error(`palette: no command titled "${title}" (saw: ${st.rows.slice(0, 5).map((r) => r.label).join(' | ')})`), { answer: true });
     }
     // Walk the focus to the wanted row with the arrow keys, and press Enter only once the FOCUSED row is it (the list can still re-filter between the read and the keys).
     for (let tries = 0; ; tries++) {
