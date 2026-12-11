@@ -191,3 +191,17 @@ test('The offer names every previous id that is installed, and only those', () =
   syncOldInstallNotice(['previous-publisher.jobs'], ledger, OLD_INSTALL_GATE);
   assert.match(ledger.list().find((r) => r.id === OLD_INSTALL_NOTICE_ID)?.gateText ?? '', /\(previous-publisher\.jobs\) is still installed/);
 });
+
+test('a start-up mark written into the new storage first blocks the handover (so extension.ts must hand over BEFORE startStartupMarks)', async () => {
+  const { appendMark } = await import('../startup.js');
+  const w = world();
+  appendMark(w.own, { name: 'x', atMs: 1, sinceMs: 1 } as never, 'id');
+  assert.equal(handOverStorage(w.own).kind, 'kept-own');
+});
+
+test('activate() calls handOverStorage before startStartupMarks', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'extension.ts'), 'utf8');
+  const h = src.indexOf('handOverStorage(context.globalStorageUri');
+  const m = src.indexOf('startStartupMarks(context)');
+  assert.ok(h > 0 && m > 0 && h < m, 'the storage handover must run before the start-up marks create the folder');
+});

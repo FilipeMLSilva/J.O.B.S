@@ -49,9 +49,10 @@ export async function runCockpit4(ctx, { screensDir = 'screens' } = {}) {
 
     // From here the person has turned the switch on (Settings > Autonomous: "a click also opens the chat").
     // (A switch written by hand is asked about once, in the accountable warning; the person accepts it.)
-    rig.addRule(/Turn on autonomous mode/i, /I am accountable/i, { once: true });
+    // With the cockpit showing the warning is an in-page ask card, not a native dialog: answer the card.
     rig.writeSettings({ 'jobs.autonomous.skip.openOnClick': true });
-    await waitFor(() => (rig.extLines(/openOnClick|autonomy/i).length >= 0 && rig.dialogLog?.some((d) => /Turn on autonomous mode/i.test(d.message) && /accountable/i.test(String(d.answered))) ? true : null), 'the accountable warning to be accepted', 20000, 500);
+    const warn = await rig.answerCard(/Turn on autonomous mode/i, /I am accountable/i, 30000);
+    f.check(!!warn.pressed, 'the accountable warning was accepted', `${warn.text.slice(0, 160)} [${warn.buttons.join(' / ')}]`);
     await sleep(2500);
     f.step('T11 a (openOnClick on): a click on an item with no chat creates its chat, once');
     await selectRowDom(rig, /ABC-105/);

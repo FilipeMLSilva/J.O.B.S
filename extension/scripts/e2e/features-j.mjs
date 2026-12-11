@@ -97,6 +97,8 @@ export async function runJ(ctx) {
 
   // ------------------------------------------------------------------------------------------ J01 budget and master chat
   await report.feature('J01', 'The credit budget and the master chat: /budget, the budget view, /context, the status bar item, a compaction proposal -> Compact now -> summary -> Undo', async (f) => {
+    // J.O.B.S raises no VS Code notification by default (the bell and tray carry them: jobs.notify.vscodeNotifications is off); a feature that reads toasts turns them on.
+    await rig.bridge('__setConfig', [], { section: '', key: 'jobs.notify.vscodeNotifications', value: true }).catch(() => undefined);
     W.setModel(w, [
       { match: 'You compress a long J\\.O\\.B\\.S', answer: 'E2E rolling summary: the person worked on ABC-101 and then moved to ABC-102.', label: 'J01 rolling summary (summarize role)' },
       { match: 'now ABC-102 \\(J01-TWO\\)', answer: 'Moving on to ABC-102.', label: 'J01 turn 2' },
@@ -129,10 +131,13 @@ export async function runJ(ctx) {
     f.check(/J\.O\.B\.S budget: \d+\/\d+ requests today/.test(bar), 'the budget status bar item shows requests against the daily limit', (/J\.O\.B\.S budget:[^\n]*/.exec(bar) ?? [''])[0]);
     // VS Code shows no second notification with the same text as one it already showed (found on CI, where the command matrix F04 runs Show budget earlier with the same numbers;
     // reproduced here by running it twice: the second call raised no toast, not even after Clear All). So the daily limit is changed by one, and the message is a new one.
-    await rig.bridge('__setConfig', [], { section: '', key: 'jobs.budget.maxModelRequestsPerDay', value: 301 }).catch(() => undefined);
+    const limit = 301 + (Date.now() % 600); // a number no earlier toast of the window can have shown
+    await rig.bridge('__setConfig', [], { section: '', key: 'jobs.budget.maxModelRequestsPerDay', value: limit }).catch((e) => console.log('[j01] __setConfig failed:', e?.message ?? e));
+    const applied = await waitFor(() => (new RegExp(`"jobs\\.budget\\.maxModelRequestsPerDay"\\s*:\\s*${limit}\\b`).test(fs.existsSync(rig.settingsFile()) ? fs.readFileSync(rig.settingsFile(), 'utf8') : '') ? true : null), 'the new daily limit in settings.json', 10000, 500).catch(() => false);
+    f.check(applied, `the daily limit was changed to ${limit} (so the Show budget toast cannot be a de-duplicated repeat)`, '');
     await rig.dismissToasts();
     const t0 = Date.now();
-    await rig.runPalette('J.O.B.S: Show budget', { exact: false });
+    await rig.runPalette('J.O.B.S: Show budget'); // exact: a near match would run some other command (the palette's recently used list) and wait 30 s for a toast that cannot come
     const toast = await waitFor(async () => (await rig.seen('toasts', t0)).map((t) => t.msg).find((m) => /Credits today/.test(m)) ?? null, 'the Show budget message', 30000, 400).catch(async (e) => { console.log('[j01] no Show budget toast; now:', JSON.stringify(await rig.toastsNow().catch(() => [])).slice(0, 600), 'seen:', JSON.stringify((await rig.seen('toasts', t0)).map((t) => t.msg.slice(0, 80)))); await f.shot(rig, 'j01-xx-no-budget-toast-dark.png', 'no Show budget toast'); throw e; });
     f.check(/Credits today: [\d.]+ of 140/.test(toast) && /Credits this month/.test(toast) && /Credits by role today/.test(toast), 'Show budget lists the credit lines with the request counts', flat(toast).slice(0, 220));
     report.cmd('jobs.showBudget', 'PASS', 'the palette (the status bar item runs the same command)', 'the credit lines are in the message');

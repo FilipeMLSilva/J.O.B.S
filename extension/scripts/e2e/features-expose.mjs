@@ -29,15 +29,15 @@ export async function runExpose(ctx, { screensDir = 'screens' } = {}) {
     const pill = await rig.eval(sid, "(() => { const r = document.querySelector('.sheet [data-data=\"expose\"] .pill'); return r ? r.textContent.trim() : ''; })()");
     f.check(pill === '', 'before exposing, the Expose row has no "On" pill', pill);
     f.step('press the Expose row: a modal warning, held open so it can be read');
-    rig.approverPaused = true;
-    await clickUntil(() => rig.clickIn(sid, '.sheet [data-data="expose"]'), async () => !!(await rig.dialogState()), { tries: 3, settle: 6000 });
-    const dlg = await rig.waitDialog(/Expose Mechanism/i, 20000);
-    const text = `${dlg.message} ${dlg.detail}`;
+    // With the cockpit showing, the question is an in-page ask card (pageAskVscode.ts), not a native dialog.
+    await clickUntil(() => rig.clickIn(sid, '.sheet [data-data="expose"]'), async () => !!(await rig.findWebview("!!document.querySelector('.askcard[data-ask]')", 1500).catch(() => undefined)), { tries: 3, settle: 6000 });
+    const dlg = await rig.waitCard(/Expose Mechanism|test environment/i, 20000);
+    const text = dlg.text;
     f.check(/test environment/i.test(text) && /cannot be undone/i.test(text) && /(uninstall|reinstall)/i.test(text), 'the warning says it is a test environment, cannot be undone inside J.O.B.S, and that the way back is a reinstall', text.slice(0, 220));
-    f.check(dlg.buttons.length === 2 && /Cancel/i.test(dlg.buttons.join(' ')) && /I understand/i.test(dlg.buttons.join(' ')), 'its buttons are Cancel and "I understand, expose the mechanism"', dlg.buttons.join(' / '));
+    f.check(/Cancel/i.test(dlg.buttons.join(' ')) && /I understand/i.test(dlg.buttons.join(' ')), 'its buttons include Cancel and "I understand, expose the mechanism" (and "Read the full details")', dlg.buttons.join(' / '));
     await f.shot(rig, path.join(screensDir, 'e01-expose-warning.png'), 'the Expose Mechanism warning');
-    rig.approverPaused = false; // the approver now answers it: Cancel is its default answer
-    await waitFor(async () => !(await rig.dialogState()), 'the declined dialog to close', 20000, 300);
+    f.check(!!(await rig.pressCard(dlg, /^Cancel$/i)), 'Cancel pressed on the card');
+    await waitFor(async () => !(await rig.eval(dlg.sid, "!!document.querySelector('.askcard[data-ask]')").catch(() => false)), 'the declined card to close', 20000, 300);
     await sleep(2000);
     f.check(!fs.existsSync(root), 'Cancel writes nothing');
   });
@@ -45,8 +45,9 @@ export async function runExpose(ctx, { screensDir = 'screens' } = {}) {
   await report.feature('E02', 'Confirming exposes the mechanism: the folder, the settings mirror, the Expose pill, the Mechanism page', async (f) => {
     await cleanLayout(rig, { keepSidebar: false });
     const sid = await openSheet(rig);
-    rig.addRule(/Expose Mechanism/i, /I understand/i, { once: true });
-    await clickUntil(() => rig.clickIn(sid, '.sheet [data-data="expose"]'), async () => fs.existsSync(path.join(root, '.exposed')) || !!(await rig.dialogState()), { tries: 3, settle: 8000 });
+    await clickUntil(() => rig.clickIn(sid, '.sheet [data-data="expose"]'), async () => fs.existsSync(path.join(root, '.exposed')) || !!(await rig.findWebview("!!document.querySelector('.askcard[data-ask]')", 1500).catch(() => undefined)), { tries: 3, settle: 8000 });
+    const ok = await rig.answerCard(/Expose Mechanism|test environment/i, /I understand/i, 30000);
+    f.check(!!ok.pressed, 'the warning card was confirmed with "I understand"', ok.buttons.join(' / '));
     await waitFor(() => fs.existsSync(path.join(root, '.exposed')), 'the .exposed marker', 180000, 1000);
     await sleep(4000);
     const names = fs.readdirSync(root);

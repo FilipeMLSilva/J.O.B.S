@@ -667,38 +667,80 @@ if ($sec -and '${which}' -ne 'primary') {
       const w = document.querySelector('.quick-input-widget');
       if (!w || getComputedStyle(w).display === 'none') return null;
       const input = w.querySelector('.quick-input-box input');
-      const rows = [...w.querySelectorAll('.quick-input-list .monaco-list-row')].map((r) => ({ label: ((r.querySelector('.label-name') || r.querySelector('.monaco-icon-label-container')) || r).textContent.trim(), desc: ((r.querySelector('.label-description') || {}).textContent || '').trim(), focused: r.classList.contains('focused') }));
+      const rows = [...w.querySelectorAll('.quick-input-list .monaco-list-row')].map((r) => ({ label: ((r.querySelector('.label-name') || r.querySelector('.monaco-icon-label-container')) || r).textContent.trim(), desc: ((r.querySelector('.label-description') || {}).textContent || '').trim(), focused: r.classList.contains('focused'), hl: !!r.querySelector('.highlight') }));
       const title = ((w.querySelector('.quick-input-title') || {}).textContent || '').trim();
       return { value: input ? input.value : '', placeholder: input ? input.placeholder : '', title, rows, message: ((w.querySelector('.quick-input-message') || {}).textContent || '').trim() };
     })()`);
   }
   async runPalette(title, { exact = true } = {}) {
-    await this.escape().catch(() => {});
-    await sleep(150);
+    // Every failure inside a round comes BEFORE Enter (nothing ran). A round that lost the box (another quick pick took its place) is tried once more
+    // from a fresh palette; "no command titled" is an answer, not a lost box (cards.mjs runs a palette-hidden command by id on it), so it is not retried.
+    for (let round = 1; ; round++) {
+      try {
+        return await this.paletteRound(title, exact);
+      } catch (e) {
+        if (round === 2 || e?.answer) throw e;
+        console.log(`[rig] palette "${title}": ${e?.message ?? e}; opening the palette again`);
+      }
+    }
+  }
+
+  async paletteRound(title, exact) {
+    // Close whatever quick input is open first: a command run by id through the bridge (not awaited) can raise its own quick pick seconds later, and
+    // one that takes the palette's place swallows the typing (found on CI: J01 typed into F04's "Testing: what next?" and a "Today | Yesterday" pick).
+    for (let i = 0; i < 4 && (await this.quickInputOpen().catch(() => false)); i++) {
+      await this.escape().catch(() => {});
+      await sleep(200);
+    }
+    const isPalette = (s) => !!s && s.value.startsWith('>'); // the command palette's box holds ">" before the typed text; a command's own pick does not
     // F1 can land before the workbench takes keys (first call after launch): press again until the box is really open.
     for (let attempt = 1; attempt <= 4; attempt++) {
       // From the second try on, ask the workbench for the palette through the companion's command bridge (F1 goes to the focused webview frame when
       // one has the keyboard, and a webview that just changed layout does not always hand it back).
       if (attempt >= 2) await this.bridge('workbench.action.showCommands').catch(() => {});
       else await this.press('F1', 'F1', 112);
-      if (await waitFor(() => this.quickInputOpen(), 'the command palette', attempt === 4 ? 8000 : 3000, 100).catch(() => false)) break;
+      if (await waitFor(async () => isPalette(await this.quickInputState()), 'the command palette', attempt === 4 ? 8000 : 3000, 100).catch(() => false)) break;
       if (attempt === 4) throw new Error('timed out waiting for the command palette (F1 pressed 4 times)');
     }
     await this.typeText(title);
-    const st = await waitFor(async () => {
-      const s = await this.quickInputState();
-      return s && s.rows.length > 0 ? s : null;
-    }, `palette rows for "${title}"`, 8000, 100);
     const want = title.toLowerCase();
-    const row = st.rows.find((r) => r.label.toLowerCase() === want) ?? (exact ? undefined : st.rows[0]);
+    const exactRow = (s) => s?.rows.find((r) => r.label.toLowerCase() === want);
+    // Read the rows only when they are the palette's matches for the typed text: the box is the palette and holds the text, and the rows show the
+    // matched letters (or say nothing matches). Before that they are its recently used list, whose row 0 is whatever ran last. A list with no
+    // highlight that holds still for 1.5 s counts too (a match the palette does not mark).
+    const typed = (s) => isPalette(s) && s.value.replace(/^>\s*/, '').toLowerCase() === want;
+    const marked = (s) => s.rows.length === 0 || s.rows.some((r) => r.hl || /^no matching commands/i.test(r.label));
+    let seen = null;
+    let sig = '';
+    let since = 0;
+    const st = await waitFor(async () => {
+      const s = (seen = await this.quickInputState());
+      if (!typed(s)) return null;
+      if (marked(s)) return s;
+      const now = s.rows.map((r) => r.label).join('\n');
+      if (now !== sig) [sig, since] = [now, Date.now()];
+      return Date.now() - since >= 1500 ? s : null;
+    }, `the palette's matches for "${title}"`, 8000, 100).catch((e) => {
+      throw new Error(`${e.message} (the box: ${seen ? `"${seen.value}", ${seen.rows.length} rows: ${seen.rows.slice(0, 4).map((r) => r.label).join(' | ')}` : 'closed'})`);
+    });
+    const row = exactRow(st) ?? (exact ? undefined : st.rows.find((r) => !/^no matching commands/i.test(r.label)));
     if (!row) {
       await this.escape();
-      throw new Error(`palette: no command titled "${title}" (saw: ${st.rows.slice(0, 5).map((r) => r.label).join(' | ')})`);
+      throw Object.assign(new Error(`palette: no command titled "${title}" (saw: ${st.rows.slice(0, 5).map((r) => r.label).join(' | ')})`), { answer: true });
     }
-    // The first row is the best match; require it to be the one wanted, else walk down with the arrow keys.
-    const idx = st.rows.indexOf(row);
-    for (let i = 0; i < idx; i++) await this.press('ArrowDown', 'ArrowDown', 40);
-    await sleep(100);
+    // Walk the focus to the wanted row with the arrow keys, and press Enter only once the FOCUSED row is it (the list can still re-filter between the read and the keys).
+    for (let tries = 0; ; tries++) {
+      const s = (await this.quickInputState()) ?? { rows: [] };
+      const wi = s.rows.findIndex((r) => r.label === row.label);
+      const fi = Math.max(0, s.rows.findIndex((r) => r.focused));
+      if (wi >= 0 && s.rows[fi]?.label === row.label) break;
+      if (tries === 6) {
+        await this.escape();
+        throw new Error(`palette: could not focus "${row.label}" (focused: ${s.rows[fi]?.label ?? 'none'})`);
+      }
+      if (wi >= 0) for (let i = 0; i < Math.abs(wi - fi); i++) await this.press(wi > fi ? 'ArrowDown' : 'ArrowUp', wi > fi ? 'ArrowDown' : 'ArrowUp', wi > fi ? 40 : 38);
+      await sleep(150);
+    }
     await this.enter();
     return row.label;
   }
@@ -784,6 +826,26 @@ if ($sec -and '${which}' -ne 'primary') {
     const r = { match, button, used: 0, ...opts };
     this.rules.push(r);
     return r;
+  }
+  /**
+   * The in-page ask card (`.askcard[data-ask]`) whose text matches `textRe`. With the cockpit showing, 2.5.x routes questions into these cards instead of a native modal dialog
+   * (src/cockpit/pageAskVscode.ts), so the approver (which only answers `.monaco-dialog-box`) never sees them. Resolves { sid, id, text, buttons }.
+   */
+  async waitCard(textRe, ms = 30000) {
+    const pred = `[...document.querySelectorAll('.askcard[data-ask]')].some((c) => new RegExp(${JSON.stringify(textRe.source)}, ${JSON.stringify(textRe.flags)}).test(c.innerText.replace(/\\s+/g, ' ')))`;
+    const sid = await this.findWebview(pred, ms);
+    const card = await this.eval(sid, `(() => { const c = [...document.querySelectorAll('.askcard[data-ask]')].find((c) => new RegExp(${JSON.stringify(textRe.source)}, ${JSON.stringify(textRe.flags)}).test(c.innerText.replace(/\\s+/g, ' '))); return { id: c.dataset.ask, text: c.innerText.replace(/\\s+/g, ' '), buttons: [...c.querySelectorAll('[data-act=ask]')].map((b) => b.textContent.trim()) }; })()`);
+    return { sid, ...card };
+  }
+  /** Press the button of an ask card (found by waitCard) whose label matches `buttonRe`. Returns the label pressed, or undefined when none matched. */
+  async pressCard(card, buttonRe) {
+    return this.eval(card.sid, `(() => { const c = document.querySelector('.askcard[data-ask=' + JSON.stringify(${JSON.stringify(card.id)}) + ']'); const b = c && [...c.querySelectorAll('[data-act=ask]')].find((x) => new RegExp(${JSON.stringify(buttonRe.source)}, ${JSON.stringify(buttonRe.flags)}).test(x.textContent.trim())); if (!b) return undefined; b.click(); return b.textContent.trim(); })()`);
+  }
+  /** Wait for the ask card matching `textRe` and press the button matching `buttonRe`: the in-page counterpart of addRule(match, button). */
+  async answerCard(textRe, buttonRe, ms = 30000) {
+    const card = await this.waitCard(textRe, ms);
+    const pressed = await this.pressCard(card, buttonRe);
+    return { ...card, pressed };
   }
   async approverTick() {
     if (!this.approverOn || this.approverBusy || this.approverPaused) return;

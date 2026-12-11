@@ -35,13 +35,12 @@ export async function runTopbar(ctx, { screensDir = 'screens' } = {}) {
     f.check(!/J\.O\.B\.S Notifications/.test(await tabsNow()), 'no Notifications editor tab was opened (2.2.0 cut the panel)', await tabsNow());
     await rig.clickIn(sid, '[data-act="bell"]');
     f.check(await waitFor(() => rig.eval(sid, "!document.querySelector('#trayhost .tray')"), 'the tray to close', 8000, 250).catch(() => false), 'the bell again closes the tray (it toggles)');
-    f.step('Autonomous chip opens Settings filtered to jobs.autonomous.skip');
+    f.step('Autonomous chip opens the Agents screen on its autonomy section');
     await rig.clickIn(sid, '[data-act="autonomous"]');
     await sleep(2500);
-    const tabs = await tabsNow();
-    const filtered = await rig.wbEval("(() => [...document.querySelectorAll('.settings-editor .suggest-input-container .view-line, .settings-editor .monaco-editor .view-lines')].map((e) => e.textContent).join('|'))()");
-    f.check(/jobs\.autonomous\.skip/.test(filtered), 'the Settings search is filtered to jobs.autonomous.skip', filtered);
-    await f.shot(rig, path.join(screensDir, 'x10-settings.png'), 'Settings on the skip switches');
+    const agents = await rig.findWebview("!!document.querySelector('#autonomy')", 20000).catch(() => undefined);
+    f.check(!!agents, 'the Agents screen is open with the autonomy section (#autonomy) showing the skip switches', await tabsNow());
+    await f.shot(rig, path.join(screensDir, 'x10-settings.png'), 'Agents screen on the autonomy switches');
     f.step('Stop all / Resume');
     await openCockpit(rig, { clean: false });
     const sid2 = await openCockpit(rig, { clean: false });

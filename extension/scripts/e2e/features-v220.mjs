@@ -89,7 +89,7 @@ export async function runV220(ctx, { screensDir = 'screens' } = {}) {
     f.check(await rig.eval(s2, "document.body.classList.contains('nview') && !!document.querySelector('.nhead [data-act=\"n-back\"]')"), 'See all switches the queue column to Notifications, with <- Queue (Back)');
     f.check(await rig.eval(s2, "!!document.querySelector('.nhead .clr') && !!document.querySelector('#nsearch')"), 'Clear and a search box are there');
     const chips = await rig.eval(s2, "[...document.querySelectorAll('.fchips .fchip')].map((c) => c.textContent.replace(/\\s+/g, ' ').trim())");
-    f.check(chips.length >= 3 && /Needs you \d+/.test(chips.join('|')) && /Updates \d+/.test(chips.join('|')) && /J\.O\.B\.S did this \d+/.test(chips.join('|')), 'chips by tone with counts: Needs you, Updates, J.O.B.S did this', chips.join(' | '));
+    f.check(chips.length >= 3 && /Needs you \d+/.test(chips.join('|')) && /Updates \d+/.test(chips.join('|')) && /All \d+/.test(chips.join('|')), 'chips by tone with counts: All, Needs you, Updates (the "J.O.B.S did this" group is gone; autonomous entries sit under Updates)', chips.join(' | '));
     const days = await rig.eval(s2, "[...document.querySelectorAll('.nday .lbl')].map((d) => d.textContent.trim())");
     f.check(days[0] === 'Today' && days.includes('Yesterday') && days.length >= 3, 'day groups: Today, Yesterday, then older days', days.join(' | '));
     const rows = await rig.eval(s2, "[...document.querySelectorAll('.nr')].map((r) => ({ un: r.classList.contains('un'), key: r.querySelector('.k').textContent.trim() }))");
@@ -177,6 +177,8 @@ export async function runV220(ctx, { screensDir = 'screens' } = {}) {
 
   // ------------------------------------------------------------------------------------------------------------ Z06
   await report.feature('Z06', 'Toast policy: a Needs-you event toasts when the window is not in front; an update does not (2.2.0)', async (f) => {
+    // J.O.B.S raises no VS Code notification by default (the bell and tray carry them: jobs.notify.vscodeNotifications is off); a feature that reads toasts turns them on.
+    await rig.bridge('__setConfig', [], { section: '', key: 'jobs.notify.vscodeNotifications', value: true }).catch(() => undefined);
     // Two events through the gh feed: a review request on PR #14 (Needs you) and an approval on PR #43 (an update).
     const world = W.setViewerWorld;
     void world;
@@ -192,11 +194,16 @@ export async function runV220(ctx, { screensDir = 'screens' } = {}) {
     const t0 = Date.now();
     await rig.bridge('workbench.action.files.newUntitledFile').catch(() => {}); // another editor in front: the cockpit is not
     await sleep(1500);
+    // Diagnostic: the toast is held while the cockpit is in front (notify/service.ts), so the other editor must really be the active one. Fail here, clearly, if it is not.
+    const tabsNow = await rig.tabs().catch(() => []);
+    f.ev(`editor tabs after the new untitled file: ${JSON.stringify(tabsNow)}`);
+    f.check(tabsNow.some((t) => t.active && /Untitled/i.test(t.label)), 'precondition: the untitled editor is the active tab, so the cockpit is not in front', JSON.stringify(tabsNow));
     await rig.runId('jobs.refreshInbox').catch(() => {});
     await sleep(14000);
     await rig.runId('jobs.refreshInbox').catch(() => {});
     await sleep(16000);
     const toasts = (await rig.seen('toasts', t0)).map((t) => t.msg);
+    f.ev(`notify lines since the events: ${JSON.stringify(rig.extLines(/notify|toast|inbox/i, t0).slice(-12))}`);
     f.ev(`toasts since the events: ${JSON.stringify(toasts)}`);
     f.check(toasts.some((m) => /asked you to review #12/.test(m)), 'a Needs-you event (a review request) toasts while the cockpit is not in front', JSON.stringify(toasts));
     f.check(!toasts.some((m) => /approved/i.test(m)), 'an update (an approval) does not toast: it lands in the tray silently', JSON.stringify(toasts));
@@ -240,7 +247,7 @@ export async function runV220(ctx, { screensDir = 'screens' } = {}) {
   await report.feature('Z08', 'Settings: the toast policy by tone; one switch per kind under Advanced (2.2.0)', async (f) => {
     await cleanLayout(rig, { keepSidebar: false });
     await rig.bridge('jobs.openSettings').catch(() => {});
-    const sid = await pageFrame(rig, "!!document.querySelector('#autonomy') && !!document.querySelector('#settings')");
+    const sid = await pageFrame(rig, "!!document.querySelector('#settings')"); // the autonomy card moved to the Agents screen
     const keys = await rig.eval(sid, "[...document.querySelectorAll('.setting')].map((s) => s.dataset.key).filter((k) => /^jobs\\.notify\\./.test(k))");
     for (const k of ['toastNeedsYou', 'updatesTrayOnly', 'autonomousHistoryOnly', 'holdWhileFocused', 'chimeWhileFocused']) f.check(keys.includes(`jobs.notify.${k}`), `Settings has jobs.notify.${k}`, '');
     const kinds = keys.filter((k) => /^jobs\.notify\.types\./.test(k));

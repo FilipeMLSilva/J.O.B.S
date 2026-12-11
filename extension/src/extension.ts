@@ -127,11 +127,11 @@ let degraded: DegradedMonitor | undefined;
 
 export function activate(context: vscode.ExtensionContext): void {
   quietVsCodeNotifications(context); // Before anything can raise one: VS Code notifications from J.O.B.S go to its bell unless switched on
-  const mark = startStartupMarks(context); // F2b (17.7): where start-up time goes, in the "J.O.B.S" output channel and startup.jsonl (shown by the Health report).
-  recordLoadedBuild(context); // F2b (11c): which bundle is loaded, shipped or live.
-  // FIRST of all (everything below reads the global storage): the publisher changed (undefined_publisher, the previous publisher id, now the new publisher id), so this install's storage is a new, empty
-  // folder. Copy the newest previous install's into it (never a move, never over existing state) and say so once. See handover/oldInstall.ts.
   const handover = handOverStorage(context.globalStorageUri.fsPath);
+  const mark = startStartupMarks(context); // F2b (17.7): where start-up time goes, in the "J.O.B.S" output channel and startup.jsonl (shown by the Health report). Its first mark creates the storage folder, so it runs AFTER the handover.
+  recordLoadedBuild(context); // F2b (11c): which bundle is loaded, shipped or live.
+  // FIRST of all, before the start-up marks write into the storage (everything below reads the global storage): the publisher changed (undefined_publisher, the previous publisher id, now the new publisher id), so this install's storage is a new, empty
+  // folder. Copy the newest previous install's into it (never a move, never over existing state) and say so once. See handover/oldInstall.ts.
   mark('storage-handover');
   const handoverNote = handoverMessage(handover);
   if (handoverNote) void vscode.window.showInformationMessage(handoverNote, 'Open the Setup Wizard').then((pick) => (pick ? vscode.commands.executeCommand('jobs.openWizard') : undefined));

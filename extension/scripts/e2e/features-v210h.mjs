@@ -35,6 +35,15 @@ export async function runV210h(ctx, { screensDir = 'screens', kept = false } = {
   const gs = path.join(w.data, 'User', 'globalStorage');
   const oldDir = path.join(gs, 'undefined_publisher.jobs');
   const ownDir = path.join(gs, 'filipemlsilva.jobs');
+  /** What the J.O.B.S bell holds: every line of every entry of its history (src/notify/history.ts, HISTORY_FILE). Lines merged into one entry count one each. */
+  const bellLines = () => {
+    try {
+      const h = JSON.parse(fs.readFileSync(path.join(ownDir, 'notify-history.json'), 'utf8'));
+      return (h?.entries ?? []).flatMap((e) => (Array.isArray(e.lines) && e.lines.length ? e.lines : [e.text]));
+    } catch {
+      return [];
+    }
+  };
   const installed = () => {
     const f = path.join(w.ext, 'extensions.json');
     try {
@@ -52,14 +61,20 @@ export async function runV210h(ctx, { screensDir = 'screens', kept = false } = {
     if (!kept) {
       f.check(own.includes('cockpit-work.json') && own.includes('takeovers'), 'the new install\'s storage now holds the ledger and the takeovers of the old one (copied)', own.join(', '));
       f.check(fs.readFileSync(path.join(ownDir, 'cockpit-work.json'), 'utf8').includes(OLD_RECORD.id), 'the copied ledger carries the old run record', '');
-      const toasts = (await rig.seen('toasts', 0)).map((t) => t.msg);
-      f.check(toasts.some((m) => /previous install/i.test(m) && /copied over/i.test(m)), 'one message says the data from the previous install was copied over (and the old folder stays as the backup)', toasts.join(' | ').slice(0, 300));
-      f.check(toasts.filter((m) => /copied over/i.test(m)).length === 1, 'it is said once');
+      // The message is raised in activate(), before any test can turn VS Code notifications on: by default (jobs.notify.vscodeNotifications off) it goes
+      // to the J.O.B.S bell, whose history is notify-history.json in the new storage. Read the bell, and the toasts too (where the switch is on).
+      const said = await waitFor(() => {
+        const lines = bellLines();
+        return lines.some((m) => /copied over/i.test(m)) ? lines : null;
+      }, 'the handover message in the bell', 30000, 1000).catch(() => bellLines());
+      const messages = [...said, ...(await rig.seen('toasts', 0)).map((t) => t.msg)].filter((m) => /copied over/i.test(m));
+      f.check(messages.some((m) => /previous install/i.test(m)), 'one message says the data from the previous install was copied over (and the old folder stays as the backup)', [...said, ...messages].join(' | ').slice(0, 300));
+      f.check(messages.length === 1, 'it is said once', String(messages.length));
     } else {
       f.check(own.includes('own-state.txt') && fs.readFileSync(path.join(ownDir, 'own-state.txt'), 'utf8') === 'the new install already has state of its own', 'the new install\'s own state file is exactly as it was', own.join(', '));
       f.check(!fs.readFileSync(path.join(ownDir, 'cockpit-work.json'), 'utf8').includes(OLD_RECORD.id), 'the old run record was NOT copied over the new install\'s ledger');
-      const toasts = (await rig.seen('toasts', 0)).map((t) => t.msg);
-      f.check(!toasts.some((m) => /copied over/i.test(m)), 'no "copied over" message', toasts.join(' | ').slice(0, 200));
+      const toasts = [...bellLines(), ...(await rig.seen('toasts', 0)).map((t) => t.msg)];
+      f.check(!toasts.some((m) => /copied over/i.test(m)), 'no "copied over" message (bell or toast)', toasts.join(' | ').slice(0, 200));
     }
     f.check(fs.existsSync(path.join(oldDir, 'cockpit-work.json')) && fs.existsSync(path.join(oldDir, 'takeovers', 'ABC-105.json')), 'the old folder is STILL on disk with its files: a copy, never a move (the backup)', fs.existsSync(oldDir) ? fs.readdirSync(oldDir).join(', ') : 'missing');
     const leftovers = fs.readdirSync(gs).filter((d) => /handover-partial/.test(d));
