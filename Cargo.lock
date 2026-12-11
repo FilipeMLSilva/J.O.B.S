@@ -115,7 +115,7 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
 name = "jobs-audit"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "jobs-decision",
  "jobs-guard",
@@ -128,7 +128,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-bridge"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -136,7 +136,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-context"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "jobs-guard",
  "jobs-lint",
@@ -147,7 +147,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-core"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "jobs-audit",
  "jobs-bridge",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-decision"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "jobs-guard",
  "jobs-resilience",
@@ -183,7 +183,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-docs"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "jobs-expose",
  "jobs-guard",
@@ -193,7 +193,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-expose"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -201,7 +201,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-guard"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "regex",
  "serde_json",
@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-health"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "jobs-audit",
  "jobs-context",
@@ -222,7 +222,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-incident"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "jobs-guard",
  "regex",
@@ -230,7 +230,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-learn"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "jobs-context",
  "jobs-record",
@@ -240,7 +240,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-lint"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "jobs-guard",
  "zip",
@@ -248,7 +248,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-pipeline"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "jobs-docs",
  "jobs-expose",
@@ -260,7 +260,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-plan"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -268,7 +268,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-record"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "jobs-bridge",
  "jobs-guard",
@@ -279,11 +279,11 @@ dependencies = [
 
 [[package]]
 name = "jobs-resilience"
-version = "1.0.0"
+version = "2.5.7"
 
 [[package]]
 name = "jobs-rlcd"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "jobs-decision",
  "serde",
@@ -292,7 +292,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-route"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "jobs-plan",
  "serde",
@@ -301,7 +301,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-standup"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "jobs-decision",
  "jobs-record",
@@ -309,7 +309,7 @@ dependencies = [
 
 [[package]]
 name = "jobs-trace"
-version = "1.0.0"
+version = "2.5.7"
 dependencies = [
  "jobs-expose",
  "jobs-guard",
