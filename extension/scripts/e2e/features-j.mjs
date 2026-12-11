@@ -137,7 +137,7 @@ export async function runJ(ctx) {
     f.check(applied, `the daily limit was changed to ${limit} (so the Show budget toast cannot be a de-duplicated repeat)`, '');
     await rig.dismissToasts();
     const t0 = Date.now();
-    await rig.runPalette('J.O.B.S: Show budget', { exact: false });
+    await rig.runPalette('J.O.B.S: Show budget'); // exact: a near match would run some other command (the palette's recently used list) and wait 30 s for a toast that cannot come
     const toast = await waitFor(async () => (await rig.seen('toasts', t0)).map((t) => t.msg).find((m) => /Credits today/.test(m)) ?? null, 'the Show budget message', 30000, 400).catch(async (e) => { console.log('[j01] no Show budget toast; now:', JSON.stringify(await rig.toastsNow().catch(() => [])).slice(0, 600), 'seen:', JSON.stringify((await rig.seen('toasts', t0)).map((t) => t.msg.slice(0, 80)))); await f.shot(rig, 'j01-xx-no-budget-toast-dark.png', 'no Show budget toast'); throw e; });
     f.check(/Credits today: [\d.]+ of 140/.test(toast) && /Credits this month/.test(toast) && /Credits by role today/.test(toast), 'Show budget lists the credit lines with the request counts', flat(toast).slice(0, 220));
     report.cmd('jobs.showBudget', 'PASS', 'the palette (the status bar item runs the same command)', 'the credit lines are in the message');

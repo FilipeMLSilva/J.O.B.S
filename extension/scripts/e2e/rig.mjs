@@ -685,20 +685,46 @@ if ($sec -and '${which}' -ne 'primary') {
       if (attempt === 4) throw new Error('timed out waiting for the command palette (F1 pressed 4 times)');
     }
     await this.typeText(title);
-    const st = await waitFor(async () => {
-      const s = await this.quickInputState();
-      return s && s.rows.length > 0 ? s : null;
-    }, `palette rows for "${title}"`, 8000, 100);
     const want = title.toLowerCase();
-    const row = st.rows.find((r) => r.label.toLowerCase() === want) ?? (exact ? undefined : st.rows[0]);
+    const exactRow = (s) => s?.rows.find((r) => r.label.toLowerCase() === want);
+    // The palette lists its recently used commands until the typed filter applies (a debounce after the text lands): rows read before then are NOT the
+    // matches, and row 0 is whatever ran last (found on CI: J01's Show budget ran the docs writer the F04 matrix had just run). So read the rows once an
+    // exact match is listed, or, when no exact match is needed, once the box holds the typed text and the rows have stopped changing.
+    let st = await waitFor(async () => {
+      const s = await this.quickInputState();
+      return exactRow(s) ? s : null;
+    }, `palette row "${title}"`, exact ? 8000 : 3000, 100).catch(() => null);
+    if (!st) {
+      let last = '';
+      st = await waitFor(async () => {
+        const s = await this.quickInputState();
+        if (!s || s.value.toLowerCase() !== want || s.rows.length === 0) return null;
+        const sig = s.rows.map((r) => r.label).join('\n');
+        if (sig !== last) {
+          last = sig;
+          return null;
+        }
+        return s;
+      }, `palette rows for "${title}"`, 8000, 250);
+    }
+    const row = exactRow(st) ?? (exact ? undefined : st.rows[0]);
     if (!row) {
       await this.escape();
       throw new Error(`palette: no command titled "${title}" (saw: ${st.rows.slice(0, 5).map((r) => r.label).join(' | ')})`);
     }
-    // The first row is the best match; require it to be the one wanted, else walk down with the arrow keys.
-    const idx = st.rows.indexOf(row);
-    for (let i = 0; i < idx; i++) await this.press('ArrowDown', 'ArrowDown', 40);
-    await sleep(100);
+    // Walk the focus to the wanted row with the arrow keys, and press Enter only once the FOCUSED row is it (the list can still re-filter between the read and the keys).
+    for (let tries = 0; ; tries++) {
+      const s = (await this.quickInputState()) ?? { rows: [] };
+      const wi = s.rows.findIndex((r) => r.label === row.label);
+      const fi = Math.max(0, s.rows.findIndex((r) => r.focused));
+      if (wi >= 0 && s.rows[fi]?.label === row.label) break;
+      if (tries === 6) {
+        await this.escape();
+        throw new Error(`palette: could not focus "${row.label}" (focused: ${s.rows[fi]?.label ?? 'none'})`);
+      }
+      if (wi >= 0) for (let i = 0; i < Math.abs(wi - fi); i++) await this.press(wi > fi ? 'ArrowDown' : 'ArrowUp', wi > fi ? 'ArrowDown' : 'ArrowUp', wi > fi ? 40 : 38);
+      await sleep(150);
+    }
     await this.enter();
     return row.label;
   }
