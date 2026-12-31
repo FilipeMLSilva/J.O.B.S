@@ -120,6 +120,7 @@ import { JobPlans } from '../adhoc/jobPlans.js';
 import { journalSection, runJournal } from '../devagent/pipeline/runJournal.js';
 import { agentChatTranscript, earlierChatSection, replacedChatOf } from '../chats/archivedChat.js';
 import { sessionDataDirOf } from '../budget/chatCredits.js';
+import { setPersonDecisionsFile } from '../devagent/pipeline/personDecisions.js';
 
 /** The ticket a tool call is about (its key, or the key in its handoff id), for the run journal. */
 function journalKeyOf(input: Record<string, unknown>): string | undefined {
@@ -157,12 +158,35 @@ const toolCall = new AsyncLocalStorage<{ token: vscode.CancellationToken | undef
 const cancelledOf = (token: vscode.CancellationToken | undefined): Promise<void> | undefined =>
   token ? (token.isCancellationRequested ? Promise.resolve() : new Promise<void>((r) => { const d = token.onCancellationRequested(() => (d.dispose(), r())); })) : undefined;
 
-/** follows the live run of `key` for its chat: what it did since, then its question in full, its end, or "still working". */
+/**
+ * A follow the editor cut off (the chat's
+ * request ended or its connection dropped) is recorded in the run journal, and the next follow says so first, so the agent knows the run went on.
+ */
+const followCut = new Map<string, number>();
+
+/** Follows the live run of `key` for its chat: what it did since, then its question in full, its end, or "still working". */
 async function followPipeline(key: string): Promise<string> {
   // Following is not a change: the ticket's lane is free for the next write (an answer, a rewind) while this call follows the run
   yieldLane();
   const cancelled = cancelledOf(toolCall.getStore()?.token);
   const k = key.toUpperCase();
+  const cut = followCut.get(k);
+  followCut.delete(k);
+  const lead = cut ? `Your previous follow of ${k} was cancelled at ${new Date(cut).toTimeString().slice(0, 5)} (it came back "Canceled": the chat's request ended, in the editor or by a stop in the chat; that never stops the run): the run went on, and this is where it is now.\n\n` : '';
+  let settled = false;
+  void cancelled?.then(() => {
+    if (settled) return;
+    followCut.set(k, Date.now());
+    runJournal()?.append(k, 'line', { text: `[jobs-lmtools] a follow of ${k} was cancelled by its chat request (the editor or a stop in the chat, not J.O.B.S); the run goes on` });
+  });
+  try {
+    return lead + (await followPipelineOnce(k, cancelled));
+  } finally {
+    settled = true;
+  }
+}
+
+async function followPipelineOnce(k: string, cancelled: Promise<void> | undefined): Promise<string> {
   const run = () => workLedger()?.list().find((r) => r.kind === 'run' && r.key?.toUpperCase() === k);
   const before = run()?.log ?? '';
   // A background chat (nobody has it open) is not asked: its follow waits for the person's answer on the card, then follows the run on from it
@@ -354,8 +378,8 @@ export function registerLmTools(
     protectedBranches: () => vscode.workspace.getConfiguration('jobs.git').get<string[]>('protectedBranches') ?? [],
     autoPush: () => effectiveAutonomy(context).commitPush,
     rounds: () => vscode.workspace.getConfiguration('jobs.review').get<number>('rounds'),
-    roundsFile: joinPath(storagePath, 'self-review-rounds.json'), // B7b: the round counts survive a window restart (per worktree and branch)
-    decisionsFile: joinPath(storagePath, 'person-decisions.json'), // The person's decisions per ticket, each confirmed on its own gate
+    roundsFile: joinPath(storagePath, 'self-review-rounds.json'), // The round counts survive a window restart (per worktree and branch)
+    decisionsFile: (setPersonDecisionsFile(joinPath(storagePath, 'person-decisions.json')), joinPath(storagePath, 'person-decisions.json')), // The person's decisions per ticket, each confirmed on its own gate; the pipeline, the review-comment jobs and the notes share it (never published)
     needsYou: (key, text) => notifyService()?.raise({ type: 'completion', item: key, title: key, text, tone: 'needs_you', target: { command: 'jobs.cockpit.select', args: { key }, kind: 'pipeline', item: key } }),
     trace: (line) => console.log(line),
     ledger: workLedger, // M4b: each stage of the push is a row on the chat job's Progress tab
@@ -653,7 +677,7 @@ export function registerLmTools(
       if ('why' in found) return `J.O.B.S could not tell which ad-hoc work this chat is (${found.why === 'no-session' ? 'the call carried no chat session' : 'this chat is not open ad-hoc work'}), so no ticket was created. Call jobsSessionContext once, then pass chat: the id J.O.B.S gave this chat (chat-...).`;
       const out = await make(found.id, ticket);
       if ('error' in out) return out.error;
-      return `Created ${out.key} in ${out.project}${out.criteria ? `; its acceptance criteria are ${out.criteria}` : ''}. This chat's work is now ${out.key} in the cockpit. To run the pipeline on it, call jobsStartPipeline with ${out.key}; or keep working here and push with jobsPushChatJob and ticketKey ${out.key}.`;
+      return `Created ${out.key} in ${out.project}${out.criteria ? `; its acceptance criteria are ${out.criteria}` : ''}${out.jira ? `; ${out.jira}` : ''}. This chat's work is now ${out.key} in the cockpit. To run the pipeline on it, call jobsStartPipeline with ${out.key}; or keep working here and push with jobsPushChatJob and ticketKey ${out.key}.`;
     },
     // The documents of the files a chat is about to commit by hand (Join, addressing comments, fixing pipelines).
     pushChatJob: chatPush,

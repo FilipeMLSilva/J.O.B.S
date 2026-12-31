@@ -72,6 +72,7 @@ import { registerDefaultAgent } from './chats/defaultAgentVscode.js';
 import { startStartupMarks } from './startupVscode.js';
 import { recordLoadedBuild, reportManifestDrift } from './loadedBuildVscode.js';
 import { loadedBuild, buildLine } from './loadedBuild.js';
+import { wireKeychainMirror } from './secrets/keychainMirrorVscode.js';
 
 let sidecar: SidecarManager | undefined;
 
@@ -126,20 +127,21 @@ function guardAfterSetup(context: vscode.ExtensionContext): void {
 let degraded: DegradedMonitor | undefined;
 
 export function activate(context: vscode.ExtensionContext): void {
-  quietVsCodeNotifications(context); // Before anything can raise one: VS Code notifications from J.O.B.S go to its bell unless switched on
+  // FIRST of all (everything below reads or writes the global storage): the publisher changed (undefined_publisher, the previous publisher id, now the new publisher id), so this
+  // install's storage is a new, empty folder. Copy the newest previous install's into it (never a move, never over existing state) and say so once. See
+  // handover/oldInstall.ts. The start-up marks write into it, so they come after.
   const handover = handOverStorage(context.globalStorageUri.fsPath);
-  const mark = startStartupMarks(context); // F2b (17.7): where start-up time goes, in the "J.O.B.S" output channel and startup.jsonl (shown by the Health report). Its first mark creates the storage folder, so it runs AFTER the handover.
-  recordLoadedBuild(context); // F2b (11c): which bundle is loaded, shipped or live.
-  // FIRST of all, before the start-up marks write into the storage (everything below reads the global storage): the publisher changed (undefined_publisher, the previous publisher id, now the new publisher id), so this install's storage is a new, empty
-  // folder. Copy the newest previous install's into it (never a move, never over existing state) and say so once. See handover/oldInstall.ts.
-  mark('storage-handover');
+  quietVsCodeNotifications(context); // Before anything can raise one: VS Code notifications from J.O.B.S go to its bell unless switched on
+  const mark = startStartupMarks(context); // Where start-up time goes, in the "J.O.B.S" output channel and startup.jsonl (shown by the Health report).
+  recordLoadedBuild(context); // Which bundle is loaded, shipped or live.
   const handoverNote = handoverMessage(handover);
   if (handoverNote) void vscode.window.showInformationMessage(handoverNote, 'Open the Setup Wizard').then((pick) => (pick ? vscode.commands.executeCommand('jobs.openWizard') : undefined));
   setUiAssets(context); // C7: where the shared webview stylesheet finds its bundled fonts.
   setModelMemory(context.globalState);
   setSecretStorage(context.secrets); // the Atlassian token lives here, never in a file or a webview.
+  wireKeychainMirror(context); // The Jira, Confluence and GitHub tokens survive a reinstall or a new publisher id (secrets/keychainMirror.ts).
   vsCodeProjectMap(); // Which Jira, Confluence and repositories each project uses (Alpha and Beta side by side).
-  wireHardlinesSetting(); // B2: `jobs.rules.warn` (Enforce / Warn per rule); the floor is never reached by it.
+  wireHardlinesSetting(); // `jobs.rules.warn` (Enforce / Warn per rule); the floor is never reached by it.
   wireTeams(context); // The Plans team of every ticket J.O.B.S creates (`jobs.jira.teams`, learned, or the project's sister tickets).
   const showStatus = vscode.commands.registerCommand('jobs.showStatus', () => {
     vscode.window.showInformationMessage(formatStatusMessage(new Date(), { version: EXTENSION_VERSION, sidecar: sidecar?.currentState ?? 'stopped', live: isLiveNow(), ...(loadedBuild() ? { build: buildLine(loadedBuild()!.build) } : {}) }));

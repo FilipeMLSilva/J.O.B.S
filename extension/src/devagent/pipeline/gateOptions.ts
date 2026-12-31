@@ -56,14 +56,17 @@ const SEND_BACK_DOES: Readonly<Record<string, string>> = {
 /**
  * That question's own options, as its card draws them.
  */
-export function noChangeOptions(): GateOption[] {
-  return [
-    { label: 'Verified externally', action: 'recheck', does: "FIRST jobsProveCriterion for each failing criterion with its evidence (a run record entry or a CI run that J.O.B.S checks; the person's own proof is confirmed by them in J.O.B.S), THEN this: the check runs again on the same change and counts them met" },
+export function noChangeOptions(title = ''): GateOption[] {
+  // A proof clears unproven CRITERIA only, so it is offered only when the failing check is the criteria's (validation), never a command's
+  const commandFailed = / failing (tests|lint|typecheck|unit|integration|e2e|build) check /.test(title);
+  const out: GateOption[] = [
+    ...(commandFailed ? [] : [{ label: 'Verified externally', action: 'recheck' as const, does: "FIRST jobsProveCriterion for each failing criterion with its evidence (a run record entry or a CI run that J.O.B.S checks; the person's own proof is confirmed by them in J.O.B.S), THEN this: the check runs again on the same change and counts them met" }]),
     { label: 'Check again', action: 'recheck', recommended: true, does: 'runs the failing check again on the same change (nothing is written)' },
     { label: 'Go on, not verified', action: 'approve', does: "goes on with the check failing; the change is marked not verified and pushing stays the person's call" },
     { label: 'Stop', action: 'decline', does: 'ends the run; the edits stay in the worktree' },
     { label: SEND_BACK, action: 'revise', words: true, does: 'Development does what the person says, Self-Review reads it, then the check runs again' },
   ];
+  return out;
 }
 
 /**
@@ -76,7 +79,7 @@ export function optionByLabel(g: { step: string; repos: readonly unknown[]; titl
 
 /** The options of a question at `step`, in the card's order. `repos`: several repos are asked at once (approve some of them). `title`: the question's (the "nothing more to change" one has its own). */
 export function gateOptions(step: string, repos = 1, title = ''): GateOption[] {
-  if (step === 'tests' && title.startsWith(NO_FURTHER_CHANGE)) return noChangeOptions();
+  if (step === 'tests' && title.startsWith(NO_FURTHER_CHANGE)) return noChangeOptions(title);
   const out: GateOption[] = [{ label: GATE_PRIMARY[step] ?? 'Approve', action: 'approve', does: step === 'tests' ? 'runs the suites again (start what was missing first)' : step === 'self-review' ? 'Self-Review counts as done by you, with these findings noted; the run goes on' : step === 'steps-open' ? 'the open steps count as done by you, as they are; the run goes on' : 'approves it; the run goes on' }];
   // The step's own answers first, then Stop, then the person's own words
   if (step === 'validation') {

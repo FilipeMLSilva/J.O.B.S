@@ -27,6 +27,7 @@ export const TOOL_GRANT: Readonly<Record<string, Grant>> = {
   jobs_answerGate: 'ungranted', // an agent can neither ask nor answer a gate
   jobs_startPipeline: 'ungranted',
   jobs_rewindPipeline: 'ungranted',
+  jobs_stopPipeline: 'ungranted', // Stops one run; a pipeline control for the person
   jobs_docsConfig: 'ungranted',
   jobs_syncPipeline: 'ungranted',
   jobs_refineTicket: 'jira.write', // only through the one writer (JiraPoWriter)
@@ -87,7 +88,7 @@ export const COMMAND_GRANT: Readonly<Record<string, Capability>> = {
 /** Every other non-PO command: a door for the person (a screen, a sign-in, a switch, a pipeline control). */
 export const UI_COMMANDS: readonly string[] = [
   'showStatus', 'openWizard', 'openSettings', 'openDecide', 'toggleMode', 'openIncidentReports', 'recordContracts', 'stopAll', 'resume', 'toggleKillSwitch', 'reindexDocs',
-  'exportAudit', 'showBudget', 'models.check', 'generateRepoInstructions', 'healthReport', 'showPlan', 'showLocalDecisions', 'undoLastAutomaticDecision', 'fleetView',
+  'exportAudit', 'showBudget', 'tokenReport', 'models.check', 'generateRepoInstructions', 'healthReport', 'showPlan', 'showLocalDecisions', 'undoLastAutomaticDecision', 'fleetView',
   'runTicket', 'refineStory', 'createStory', 'promoteToTicket', 'rekeyTicket', 'pauseRecord', 'resumeRecord', 'learnedPreferences', 'pauseLearning', 'resumeLearning',
   'openInbox', 'refreshInbox', 'markInboxSeen', 'openBoard', 'devAgent', 'postApprovedReviews', 'docsStatus', 'standup', 'openPipeline', 'getStarted', 'openChecklist',
   'showKnownLimitations', 'chatJob.push', 'automations', 'exportAutomationWorkflow', 'openChat', 'exposeMechanism', 'openMechanism', 'openAgents', 'newAgent', 'configureInChat', 'refreshAgentCheckBaselines', 'turnOff', 'turnOn',

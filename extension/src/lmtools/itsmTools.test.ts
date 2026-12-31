@@ -148,9 +148,9 @@ test('a write tool passes exactly what it was given to the consent-gated path; m
   assert.equal(f.calls.length, before, 'nothing reached the write path');
 });
 
-test('the kill switch refuses every ITSM tool before anything else runs, writes included', async () => {
+test('the kill switch refuses every ITSM tool before anything else runs, writes included; reading a ticket still works', async () => {
   const f = fakePorts();
-  for (const t of ITSM_TOOLS) assert.match(await invokeGuarded(t, { number: 'INC0012345', text: 'x', state: 's', code: 'c', notes: 'n' }, deps({ stopped: true, ports: f.ports })), /kill switch/, t.name);
+  for (const t of ITSM_TOOLS.filter((x) => x.name !== 'jobs_itsmRead')) assert.match(await invokeGuarded(t, { number: 'INC0012345', text: 'x', state: 's', code: 'c', notes: 'n' }, deps({ stopped: true, ports: f.ports })), /kill switch/, t.name);
   assert.deepEqual(f.calls, []);
 });
 

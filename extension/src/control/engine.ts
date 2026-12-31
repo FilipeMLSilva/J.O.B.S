@@ -32,22 +32,32 @@ export function formatControlTooltip(state: ControlState): string {
     : 'Click to stop everything (halts every running pipeline).';
 }
 
+/** What the extension host itself must do when the switch flips (the sidecar cannot reach the processes the host started). */
+export interface ControlHooks {
+  /** The switch is on: end every process tree J.O.B.S started (suites, servers, probes) and start none. Returns how many were ended. */
+  onStop?(): number;
+  onResume?(): void;
+}
+
 export class ControlEngine {
   constructor(
     private readonly sidecar: ControlSidecar,
     private readonly view: ControlView,
     private readonly notifier: ControlNotifier,
+    private readonly hooks: ControlHooks = {},
   ) {}
 
   /** `control/stopAll`: cancels every running pipeline and latches the switch. */
   async stopAll(): Promise<void> {
     try {
       const result = await this.sidecar.request<StopAllResult>('control/stopAll', {});
+      const killed = this.hooks.onStop?.() ?? 0;
       this.view.render({ kind: 'known', stopped: true, runningCount: 0 });
+      const procs = killed ? ` and ended ${killed} command${killed === 1 ? '' : 's'} it had started (tests, servers)` : '';
       this.notifier.info(
         result.cancelledCount === 1
-          ? 'J.O.B.S stopped 1 running task. Nothing runs until you resume.'
-          : `J.O.B.S stopped ${result.cancelledCount} running tasks. Nothing runs until you resume.`,
+          ? `J.O.B.S stopped 1 running task${procs}. Nothing runs until you resume; questions, notes and reads still work.`
+          : `J.O.B.S stopped ${result.cancelledCount} running tasks${procs}. Nothing runs until you resume; questions, notes and reads still work.`,
       );
     } catch (err) {
       this.view.render({ kind: 'unavailable' });
@@ -59,6 +69,7 @@ export class ControlEngine {
   async resume(): Promise<void> {
     try {
       await this.sidecar.request('control/start', {});
+      this.hooks.onResume?.();
       await this.refresh();
       this.notifier.info('J.O.B.S resumed.');
     } catch (err) {
@@ -73,6 +84,9 @@ export class ControlEngine {
     try {
       const status = await this.sidecar.request<StatusResult>('control/status', {});
       state = { kind: 'known', stopped: status.stopped, runningCount: status.runningCount };
+      // the switch may have been flipped elsewhere (the credit guard, another window): the host's processes follow it
+      if (status.stopped) this.hooks.onStop?.();
+      else this.hooks.onResume?.();
     } catch {
       state = { kind: 'unavailable' };
     }

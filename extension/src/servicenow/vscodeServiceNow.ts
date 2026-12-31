@@ -21,6 +21,7 @@ import { currentBootTime } from './bootStamp.js';
 import { forgetLegacySignIn, secretSessionStore, secretTokenStore } from './secretStores.js';
 import { parseCurlSession } from './session.js';
 import { BROWSER_TOOLS_MISSING } from '../browser/embeddedSignIn.js';
+import { registerSsoSibling } from '../browser/ssoSiblings.js';
 import { vscodeEmbeddedSignIn } from '../browser/vscodeEmbeddedBrowser.js';
 
 /** One boot-stamped store pair over VS Code's SecretStorage (servicenow/secretStores.ts): a session or token from before a restart is discarded. */
@@ -43,6 +44,16 @@ export function vsCodeServiceNow(context: vscode.ExtensionContext, trace: (line:
     embedded: vscodeEmbeddedSignIn(),
   });
   resetOnChange(context, client);
+  // The person signed in to another service through the company SSO (the developer portal): without a session, ServiceNow is
+  // signed in quietly with it; when that does not work, nothing is shown and the sign-in asks the next time ServiceNow is needed
+  const snow = client;
+  context.subscriptions.push(
+    registerSsoSibling('ServiceNow', async () => {
+      if (!snow.canSignInEmbedded() || (await snowSignedIn(context))) return;
+      const r = await snow.embeddedSignIn({ quietOnly: true });
+      trace(`[jobs-servicenow] quiet sign-in with the SSO of another service's sign-in: ${r.ok ? 'signed in' : r.reason}`);
+    }),
+  );
   return client;
 }
 

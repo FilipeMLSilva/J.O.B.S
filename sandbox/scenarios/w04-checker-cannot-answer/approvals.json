@@ -1,0 +1,21 @@
+[
+  {
+    "match": "validate the acceptance criteria",
+    "answer": "y",
+    "note": "the person agrees with what the checker found"
+  },
+  {
+    "match": "apply developer agent edits",
+    "answer": "y"
+  },
+  {
+    "match": "commit and push",
+    "answer": "y",
+    "note": "the ONE combined gate: commit, hooks, then push of the ticket branch"
+  },
+  {
+    "match": "pull request",
+    "answer": "y",
+    "note": "the PR approval: gh pr create"
+  }
+]

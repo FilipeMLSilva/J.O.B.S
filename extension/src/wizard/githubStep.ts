@@ -67,16 +67,20 @@ export async function proveGithub(runner: CommandRunner, repo?: string, onState?
   if (ref?.explicitHost) {
     // The first status call may have looked at github.com only: ask for every host before declaring a mismatch.
     let hosts = state.hosts ?? [state.host];
-    if (!hosts.some((h) => h.toLowerCase() === ref.host)) {
+    let account = state.host.toLowerCase() === ref.host ? state.account : undefined;
+    if (account === undefined) {
       const all = await runner.run('gh', ['auth', 'status']);
-      hosts = [...new Set([...hosts, ...parseAuthStatus(`${all.stdout}
-${all.stderr}`).hosts.filter((h) => h.ok).map((h) => h.host)])];
+      const good = parseAuthStatus(`${all.stdout}\n${all.stderr}`).hosts.filter((h) => h.ok);
+      hosts = [...new Set([...hosts, ...good.map((h) => h.host)])];
+      account = good.find((h) => h.host.toLowerCase() === ref.host)?.account;
     }
     const mismatch = hostMismatchMessage(ref, hosts);
     if (mismatch) return { stepId: 'github', proofId: 'github', label: 'GitHub', ok: false, detail: mismatch };
     const view = await proveGhRepoView(runner, repo, ref.host);
-    return { stepId: 'github', proofId: 'github', label: 'GitHub', ok: view.ok, detail: view.ok ? `signed in to ${ref.host}; ${view.detail}` : view.detail };
+    return { stepId: 'github', proofId: 'github', label: 'GitHub', ok: view.ok, detail: view.ok ? `signed in to ${ref.host}${account ? ` as ${account}` : ''}; ${view.detail}` : view.detail };
   }
+  // With no repository named, `gh repo view` would read the extension host's own folder: the sign-in is all there is to prove.
+  if (!repo) return { stepId: 'github', proofId: 'github', label: 'GitHub', ok: true, detail: `signed in to ${state.host} as ${state.account}; no repository chosen yet` };
   const view = await proveGhRepoView(runner, repo, state.host);
   return {
     stepId: 'github',

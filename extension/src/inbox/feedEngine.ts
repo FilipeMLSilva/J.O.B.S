@@ -44,6 +44,8 @@ export interface FeedDeps {
   sidecar: FeedSidecar;
   degraded: () => InboxDegradedGate | undefined;
   repos: RepoResolver;
+  /** The GitHub host to use when the workspace folder is not one repository (`jobs.github.host`, else gh's signed-in host; `undefined` is github.com). */
+  defaultHost?: () => Promise<string | undefined>;
   /** Builds the PR reader for a host (production: `gh` through the guarded runner). */
   prFeed: (host: string) => PrFeedPort;
   board: BoardPort;
@@ -300,7 +302,15 @@ export class FeedEngine {
 
   private async hostOf(): Promise<string> {
     if (this.host) return this.host;
-    const ref = parseRepoRef(assertRepo(await this.deps.repos.resolveRepo()));
+    let repo: string;
+    try {
+      repo = assertRepo(await this.deps.repos.resolveRepo());
+    } catch (err) {
+      // The feed reads notifications, so it needs only the host: a folder that holds several repositories must not stop it. Not kept, a folder can change.
+      if (!this.deps.defaultHost) throw err;
+      return (await this.deps.defaultHost()) ?? 'github.com';
+    }
+    const ref = parseRepoRef(repo);
     if (!ref) throw new Error('could not tell which GitHub host this workspace uses');
     this.host = ref.host;
     return ref.host;

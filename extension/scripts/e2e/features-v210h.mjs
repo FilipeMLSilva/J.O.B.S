@@ -61,15 +61,9 @@ export async function runV210h(ctx, { screensDir = 'screens', kept = false } = {
     if (!kept) {
       f.check(own.includes('cockpit-work.json') && own.includes('takeovers'), 'the new install\'s storage now holds the ledger and the takeovers of the old one (copied)', own.join(', '));
       f.check(fs.readFileSync(path.join(ownDir, 'cockpit-work.json'), 'utf8').includes(OLD_RECORD.id), 'the copied ledger carries the old run record', '');
-      // The message is raised in activate(), before any test can turn VS Code notifications on: by default (jobs.notify.vscodeNotifications off) it goes
-      // to the J.O.B.S bell, whose history is notify-history.json in the new storage. Read the bell, and the toasts too (where the switch is on).
-      const said = await waitFor(() => {
-        const lines = bellLines();
-        return lines.some((m) => /copied over/i.test(m)) ? lines : null;
-      }, 'the handover message in the bell', 30000, 1000).catch(() => bellLines());
-      const messages = [...said, ...(await rig.seen('toasts', 0)).map((t) => t.msg)].filter((m) => /copied over/i.test(m));
-      f.check(messages.some((m) => /previous install/i.test(m)), 'one message says the data from the previous install was copied over (and the old folder stays as the backup)', [...said, ...messages].join(' | ').slice(0, 300));
-      f.check(messages.length === 1, 'it is said once', String(messages.length));
+      // VS Code notifications are off by default: the message is in the bell's history.
+      const said = await waitFor(() => rig.bell().filter((m) => /was copied over/.test(m.msg)).length || null, 'the message in the bell', 30000, 500).catch(() => 0);
+      f.check(said === 1, 'one message in the bell says the data from the previous install was copied over, once', String(said));
     } else {
       f.check(own.includes('own-state.txt') && fs.readFileSync(path.join(ownDir, 'own-state.txt'), 'utf8') === 'the new install already has state of its own', 'the new install\'s own state file is exactly as it was', own.join(', '));
       f.check(!fs.readFileSync(path.join(ownDir, 'cockpit-work.json'), 'utf8').includes(OLD_RECORD.id), 'the old run record was NOT copied over the new install\'s ledger');

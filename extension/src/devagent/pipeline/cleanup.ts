@@ -26,6 +26,7 @@ import { WORKTREE_PREFIX } from '../../review/integration.js';
 import { protectedBy } from './branchGuard.js';
 import { SetupState } from './setup.js';
 import { samePathIn, withRepoLock } from './worktree.js';
+import { plainRef } from '../../live/refName.js';
 
 export type PrState = 'open' | 'closed' | 'merged';
 
@@ -173,9 +174,7 @@ export function prFactsFrom(body: unknown, keyOf: (title: string, headRef: strin
 
 // ---------------------------------------------------------------------------------------------------------------- git, exact shapes
 
-const REF_RE = /^[A-Za-z0-9._/-]+$/;
 const SHA_RE = /^[0-9a-f]{7,40}$/;
-const plainRef = (v: string | undefined): v is string => typeof v === 'string' && REF_RE.test(v) && !v.startsWith('-') && !v.includes('..');
 const safePath = (v: string | undefined): v is string => typeof v === 'string' && v.length > 0 && v.length < 1024 && !v.startsWith('-') && !/[\0\r\n]/.test(v);
 
 /** Why a `git` argument list is refused, or `undefined` when it is one of the cleanup's exact shapes. No reset, no checkout, no push; `--force` only to

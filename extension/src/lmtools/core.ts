@@ -44,6 +44,9 @@ import { getScaffoldPort, type ScaffoldToolPort } from '../roster/scaffold.js';
 import { cleanAgentName } from '../roster/agentName.js';
 import { CHECK_AGENT_DEF, checkAgentRun, type CheckDeps } from '../agentChecks/tool.js';
 import { techRefinementOf, type TechRefinement } from '../backlog/techRefine.js';
+import { recentRunEnd, runJournal } from '../devagent/pipeline/runJournal.js';
+import { recordPersonDecision } from '../devagent/pipeline/personDecisions.js';
+import { stopRun } from '../devagent/pipeline/runStop.js';
 
 export type ToolMode = 'dev' | 'po' | 'any';
 
@@ -224,11 +227,35 @@ async function currentMode(sidecar: LmSidecar, storagePath: string): Promise<str
   }
 }
 
+/**
+ * The tools that only read, ask the person or write J.O.B.S's own record. They run while the kill switch is on; everything
+ * that runs, writes outward or pushes stays refused.
+ */
+export const KILL_SWITCH_EXEMPT: ReadonlySet<string> = new Set([
+  'jobs_ask',
+  'jobs_handoffNote',
+  'jobs_adhocStatus',
+  'jobs_stopPipeline',
+  'jobs_sessionContext',
+  'jobs_handoffContext',
+  'jobs_jiraRead',
+  'jobs_confluenceRead',
+  'jobs_confluenceSearch',
+  'jobs_itsmRead',
+  'jobs_docsSearch',
+  'jobs_archiveSearch',
+  'jobs_inbox',
+  'jobs_awsWhoAmI',
+  'jobs_configCatalog',
+  'jobs_setupRead',
+  'jobs_agentFacts',
+]);
+
 /** The guard in front of every tool. Returns the refusal text, or undefined when the tool may run. */
-export async function refusalFor(def: Pick<LmToolDef, 'mode'>, deps: Pick<LmToolDeps, 'sidecar' | 'degraded' | 'storagePath'>): Promise<string | undefined> {
+export async function refusalFor(def: Pick<LmToolDef, 'mode'> & { name?: string }, deps: Pick<LmToolDeps, 'sidecar' | 'degraded' | 'storagePath'>): Promise<string | undefined> {
   try {
-    if ((await deps.sidecar.request<{ stopped: boolean }>('control/status', {})).stopped) {
-      return 'J.O.B.S is stopped (kill switch). Nothing was run. The person must resume it.';
+    if (!(def.name && KILL_SWITCH_EXEMPT.has(def.name)) && (await deps.sidecar.request<{ stopped: boolean }>('control/status', {})).stopped) {
+      return 'J.O.B.S is stopped (kill switch). Nothing was run. The person must resume it. (Questions with jobsAsk, handoff notes and reads still work while it is stopped.)';
     }
   } catch (err) {
     return `The J.O.B.S sidecar did not answer, so nothing was run: ${message(err)}`;
@@ -570,16 +597,19 @@ export const answerGate: LmToolDef = {
         input = { ...input, action: 'revise' };
       } else if (ids.length) input = { ...input, action: 'choose', options: ids };
       else if (str(input, 'instructions') && str(input, 'action') !== 'decline') input = { ...input, action: 'revise' };
+    } else if (choice && !gate && !str(input, 'action')) {
+      return `Not answered: no pending question has runId ${runId} and gateId ${gateId} (it was answered, closed or replaced). Read jobsHandoffContext again and answer its pendingGate with the ids it lists; \`choice\` alone is enough.`;
     } else if (choice && gate) {
-      const o = optionByLabel(gate, choice);
-      if (!o) return `Not answered: "${choice}" is not an option of this question. Its options: ${gateOptions(gate.step, gate.repos.length, gate.title).map((x) => `"${x.label}"`).join(', ')}.`;
+      const o = optionByLabel(gate, choice) ?? cardOption(gate, choice);
+      if (!o) return `Not answered: "${choice}" is not an option of this question. Its options: ${[...new Set([...gateOptions(gate.step, gate.repos.length, gate.title).map((x) => x.label), ...questionOf(gate).options.map((x) => x.label)])].map((x) => `"${x}"`).join(', ')}.`;
+      if ('answer' in o) input = { ...input, ...o.answer };
       if (o.action === 'rewind') return 'Not answered: "Back to Planning" is jobsRewindPipeline to planning with the person\'s words, not an answer to this question.';
       // Test manually is no answer: the person tests in a terminal on the worktree, then answers with what they found
       if (o.action === 'manual') return `Not answered: the person tests it by hand. Open a terminal in the run's worktree${gate.repos.length ? ` (${gate.repos.map((r) => r.repo).join(', ')})` : ''}, tell them what to check (the criteria not proven, and the steps on the question), and wait: they answer with "${GATE_PRIMARY.validation}", the criteria they validated, "${PROCEED_UNVERIFIED}" or "${SEND_BACK}" with what failed.`;
       if (o.words && !str(input, 'instructions')) return `Not answered: "${o.label}" needs the person's words (instructions): ask them what to change.`;
-      if (o.action === 'approve-subset' && !Array.isArray(input.repos)) return `Not answered: "${o.label}" needs repos: the ones the person names.`;
+      if (o.action === 'approve-subset' && !Array.isArray(input.repos) && !Array.isArray(input.criteria)) return gate.checklist?.length ? `Not answered: "${o.label}" needs criteria: the ids of the criteria the person validated (for example ["ACC-1"]).` : `Not answered: "${o.label}" needs repos: the ones the person names.`;
       if (o.label === 'Verified externally') return 'Not answered: "Verified externally" is recorded with jobsProveCriterion for each failing criterion first (with its evidence); the check then runs again by itself.';
-      input = { ...input, action: o.action };
+      if (!('answer' in o)) input = { ...input, action: o.action };
     }
     const parsed = parseAnswerInput(input);
     if (!parsed.ok) return `Not answered: ${parsed.message}`;
@@ -599,6 +629,18 @@ export const answerGate: LmToolDef = {
     return said;
   },
 };
+
+/**
+ * A pipeline question's option as its cockpit card labels it, when the step's own option list has no such label: the card's answer, ready to
+ * pass on. Only options answered at once (`gate` / `pick`) qualify; the others keep their own flow.
+ */
+function cardOption(gate: PendingGate, label: string): { label: string; action: string; words?: boolean; answer: Record<string, unknown> } | undefined {
+  const o = optionOf(questionOf(gate), label);
+  if (!o) return undefined;
+  if (o.answer.kind === 'gate') return { label: o.label, action: o.answer.answer.action, answer: { ...o.answer.answer } };
+  if (o.answer.kind === 'pick') return { label: o.label, action: 'pick', answer: { action: 'pick', verdict: o.answer.verdict } };
+  return undefined;
+}
 
 /** The answer is a yes to what J.O.B.S then writes outward (the refinement's "Post it"). */
 function isOutwardYes(gate: PendingGate, a: GateAnswer): boolean {
@@ -621,6 +663,7 @@ function answeredText(gate: PendingGate, a: GateAnswer): string {
     case 'decline':
       return `Declined the ${step}. Nothing more happens for it.`;
     case 'approve-subset':
+      if (a.criteria?.length) return `Recorded ${a.criteria.join(', ')} as validated by the person. A criterion not named goes on marked not verified.`;
       return `Approved the ${step} for ${a.repos.join(', ')} only. The other repos are left as they are and reported as not taken further.`;
     case 'pick':
       return `Picked ${a.verdict} for the ${step}.`;
@@ -636,7 +679,7 @@ function answeredText(gate: PendingGate, a: GateAnswer): string {
 }
 
 // The job tools of a dispatched chat. The agent opens in `Dev - KEY` / `PO - KEY` / `Review - KEY` with the job as its first
-// message and claims it by calling one of these. 2026-10-23: the pipeline tool FOLLOWS the run in the chat (devagent/pipeline/chatFollow.ts): it returns
+// message and claims it by calling one of these. The pipeline tool FOLLOWS the run in the chat (devagent/pipeline/chatFollow.ts): it returns
 // when the run needs the person (a gate), ends, or a cap passes. Text typed in a chat while a request runs is QUEUED until that request ends, so it
 // never waits past a question: the person's answer goes in as soon as the question is shown.
 const TICKET_KEY = /^[A-Z][A-Z0-9_]*-\d+$/;
@@ -662,6 +705,9 @@ function withRecentAnswers(text: string, registry: GateRegistry, key: string): s
   return section ? `${section}\n\n${text}` : text;
 }
 
+/** A run that ended this recently is followed up, not started again, unless the call says `fresh`. */
+const RECENT_END_MS = 2 * 60 * 60_000;
+
 export const startPipeline: LmToolDef = {
   name: 'jobs_startPipeline',
   mode: 'dev',
@@ -677,12 +723,34 @@ export const startPipeline: LmToolDef = {
     // a run that is live is FOLLOWED, never started again (a second click, a reopened chat, a repeated call): continuity.
     if (deps.pipelineLive?.(key) && deps.followPipeline) return withRecentAnswers(await deps.followPipeline(key), deps.gates ?? gateRegistry(), key);
     if (!claim.first && !deps.followPipeline) return `The dev pipeline for ${key} was already started: it is running in the background. Read its progress with jobsHandoffContext; do not start it again.`;
+    // A run that
+    // ended lately is reported, not restarted; a new run takes `fresh: true`, on the person's word
+    const ended = input.fresh === true || (claim.first && claim.dispatched) ? undefined : recentRunEnd(runJournal(), key, Date.now(), RECENT_END_MS);
+    if (ended) {
+      return `The last dev pipeline run of ${key} ended at ${ended.at.slice(11, 16)} UTC (${ended.kind}${ended.text ? `: ${ended.text}` : ''}). Nothing was started. Its record: ${ended.path}. To carry that work on, use jobsSyncPipeline (adopt what is committed) or jobsRewindPipeline (redo a step). Start a new run (every step again) only when the person asks for one: call this tool again with fresh: true.`;
+    }
     // The chat's own folder (a checkout or worktree of the ticket's repository); the run looks there when the window has no folder open
     return deps.startPipeline(key, absFolder(str(input, 'workFolder')));
   },
 };
 
 const STEP_NAMES: Record<RewindStep, string> = { research: 'Research', planning: 'Planning', development: 'Development', 'self-review': 'Self-Review', validation: 'Validation', tests: 'Tests', checks: 'Checks', docs: 'Documentation' };
+
+/** Stops ONE ticket's pipeline run, its running commands included. */
+export const stopPipeline: LmToolDef = {
+  name: 'jobs_stopPipeline',
+  mode: 'dev',
+  costsModelCall: false,
+  invocation: (i) => `J.O.B.S: stopping the dev pipeline run of ${typeof i.ticketKey === 'string' ? i.ticketKey : 'the ticket'} (only that run)`,
+  async run(input, deps) {
+    const key = str(input, 'ticketKey')?.toUpperCase();
+    if (!key || !TICKET_KEY.test(key)) return 'Needs ticketKey (for example ABC-123).';
+    if (deps.pipelineLive && !deps.pipelineLive(key)) return `No dev pipeline run of ${key} is working in this window, so nothing was stopped. To redo a step, call jobsRewindPipeline; to carry on work done by hand, jobsSyncPipeline.`;
+    const why = str(input, 'reason') ? `Stopped from the chat: ${str(input, 'reason')!.slice(0, 200)}` : 'Stopped from the chat';
+    const r = stopRun(key, why, deps.gates ?? gateRegistry());
+    return `Stopping the run of ${key}: ${r.killed ? `${r.killed} running command(s) ended, ` : ''}${r.closed ? `${r.closed} open question(s) closed, ` : ''}and it asks and applies nothing more; it ends at its current step (a model call still running finishes first). The other runs and the kill switch are untouched. The edits stay in the run's worktree. Next: jobsRewindPipeline to redo a step, or jobsSyncPipeline after working by hand.`;
+  },
+};
 
 export const rewindPipeline: LmToolDef = {
   name: 'jobs_rewindPipeline',
@@ -719,6 +787,8 @@ export const rewindPipeline: LmToolDef = {
     const tooLong = planInstructionsRefusal(instructions);
     if (tooLong) return tooLong;
     const folder = absFolder(str(input, 'workFolder'));
+    // The person's words that send the work back are a decision on the ticket
+    if (instructions) recordPersonDecision(key, `Sent back to ${to}: ${instructions}`, 'rewind');
     return deps.rewindPipeline({ ticketKey: key, to, ...(instructions ? { instructions } : {}), ...(repos.length ? { repos } : {}), ...(input.discard === true ? { discard: true } : {}), ...(folder ? { workFolder: folder } : {}) });
   },
 };
@@ -807,7 +877,7 @@ export const postReview: LmToolDef = {
     const number = Number(input.number);
     const verdict = reviewVerdictOf(input.verdict);
     if (!repo || !body || !Number.isInteger(number) || number <= 0) return 'Needs repo ("owner/name"), number (the PR number) and body (the review text the person settled on).';
-    // Caveat 1: a review always concludes with a verdict: the chat's own (2026-10-22), which the person may override in the approval.
+    // Caveat 1: a review always concludes with a verdict: the chat's own, which the person may override in the approval.
     if (!verdict) return 'Needs verdict: "approve" or "request changes", your conclusion from the review.';
     if (!deps.postReview) return 'Posting a review is not available in this host.';
     // B-02: `present` = the call came from a chat the person has open, where the confirmation card was shown (or their recorded yes stood in for it).
@@ -889,6 +959,10 @@ export interface AdhocTicketInput {
   what: string[];
   criteria: string[];
   edgeCases: string[];
+  /** Assign the ticket to the person (default yes). */
+  assignToMe?: boolean;
+  /** Put it in the board's active sprint and move it to In Progress (default yes): the work is already under way in this chat. */
+  startNow?: boolean;
 }
 
 const strList = (input: Record<string, unknown>, k: string): string[] => (Array.isArray(input[k]) ? (input[k] as unknown[]).filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim()).slice(0, 30) : []);
@@ -904,7 +978,7 @@ export function adhocTicketOf(input: Record<string, unknown>): AdhocTicketInput 
   const project = str(input, 'project')?.toUpperCase();
   if (project && !/^[A-Z][A-Z0-9_]{1,19}$/.test(project)) return { error: `'${project}' is not a Jira project key like ABC.` };
   const why = str(input, 'why');
-  return { title, story, criteria, what: strList(input, 'what'), edgeCases: strList(input, 'edgeCases'), ...(project ? { project } : {}), ...(why ? { why } : {}) };
+  return { title, story, criteria, what: strList(input, 'what'), edgeCases: strList(input, 'edgeCases'), ...(project ? { project } : {}), ...(why ? { why } : {}), assignToMe: input.assignToMe !== false, startNow: input.startNow !== false };
 }
 
 /**
@@ -933,6 +1007,7 @@ export const adhocCreateTicket: LmToolDef = {
         ...list('Edge cases', t.edgeCases),
         '',
         'The team is set from the project (Plans). Marked "Written by J.O.B.S".',
+        [t.assignToMe !== false ? 'It is assigned to you' : 'It stays unassigned', t.startNow !== false ? 'put in the active sprint and moved to In Progress (the work is under way here).' : 'left in its first status.'].join(', '),
       ].join('\n'),
     };
   },
@@ -1182,4 +1257,4 @@ const checkAgent: LmToolDef = {
   run: (input, deps) => checkAgentRun(input, deps.agentChecks?.()),
 };
 
-export const LM_TOOLS: readonly LmToolDef[] = [ask, reviewDraft, planTicket, secretScan, docsSearch, storyCheck, inbox, archiveSearch, devAgent, sessionContext, handoffContext, handoffNote, answerGate, startPipeline, rewindPipeline, syncPipeline, refineTicket, postReview, markCriteria, proveCriterion, adhocStatus, adhocCreateTicket, updateDocs, docsConfig, techRefinement, pushChatJob, resolveThreads, scaffoldAgent, agentFacts, writeAgent, checkAgent];
+export const LM_TOOLS: readonly LmToolDef[] = [ask, reviewDraft, planTicket, secretScan, docsSearch, storyCheck, inbox, archiveSearch, devAgent, sessionContext, handoffContext, handoffNote, answerGate, startPipeline, stopPipeline, rewindPipeline, syncPipeline, refineTicket, postReview, markCriteria, proveCriterion, adhocStatus, adhocCreateTicket, updateDocs, docsConfig, techRefinement, pushChatJob, resolveThreads, scaffoldAgent, agentFacts, writeAgent, checkAgent];

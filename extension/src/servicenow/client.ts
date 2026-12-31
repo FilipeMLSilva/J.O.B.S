@@ -177,9 +177,9 @@ export class SnowClient {
    * The sign-in in VS Code's integrated browser. The instance opens in a tab there, you sign in yourself, and J.O.B.S keeps the session once
    * you are in. Nothing is typed for you. `ok` is false with the reason in words.
    */
-  async embeddedSignIn(): Promise<{ ok: true } | { ok: false; reason: string }> {
+  async embeddedSignIn(opts: { quietOnly?: boolean } = {}): Promise<{ ok: true } | { ok: false; reason: string }> {
     if (!this.o.browser) throw new Error("This host offers no sign-in in VS Code's browser.");
-    const r = await this.o.browser.embeddedLogin();
+    const r = await this.o.browser.embeddedLogin(opts);
     if (!r.ok) return { ok: false, reason: r.reason };
     await this.sessions.set(r.session);
     this.o.auth.reset();

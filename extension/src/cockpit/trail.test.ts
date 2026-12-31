@@ -83,17 +83,17 @@ function trailRecord(): WorkRecord {
 }
 
 // The trail is the steps in order (was one "A to B" chip per move); a step reached by going back is yellow with a back arrow
-test('D3 trail: the Progress tab flow is in order, yellow where the run went back, green passed, blue the step at work, with no glyphs', () => {
+test('D3 trail: the Progress tab flow is in order, green passed, blue the step at work, with no glyphs; a step run again is one chip with its rounds, and a step that runs again later is grey', () => {
   const p = progressOf(trailRecord())!;
   assert.deepEqual(p.trail.map((c) => `${c.label}|${c.tone}`), [
-    'Research|green', 'Planning|green', 'Development|green', 'Tests|green', 'Self-Review|green', 'Checks|green',
-    'Development|yellow', 'Self-Review|blue',
+    'Research|green', 'Planning|green', 'Development ×2|green', 'Tests|green', 'Self-Review ×2|blue', 'Checks|grey',
   ]);
   assert.match(p.health!.text, /^Regressing: back at Self-Review after reaching Checks \(1 move\(s\) back since/);
   const html = renderFocus(buildFocus({ item, now: T0, record: trailRecord(), tab: 'progress' }));
-  assert.match(html, /<span class="psep" aria-hidden="true">↩<\/span><span class="chip ptrail tone-yellow"[^>]*>Development<\/span>/);
+  assert.match(html, /<span class="psep" aria-hidden="true">→<\/span><span class="chip ptrail tone-green"[^>]*>Development ×2<\/span>/);
+  assert.match(html, /<span class="chip ptrail tone-grey"[^>]*>Checks<\/span>/);
   assert.match(html, /<span class="chip ptrail tone-green"[^>]*>Research<\/span>/);
-  assert.match(html, /<span class="chip ptrail tone-blue"[^>]*>Self-Review<\/span>/);
+  assert.match(html, /<span class="chip ptrail tone-blue"[^>]*>Self-Review ×2<\/span>/);
   assert.match(html, /<div class="phealth tone-yellow">/);
   const row = /<div class="ptrails">([\s\S]*?)<\/div>/.exec(html)![1]!;
   assert.doesNotMatch(row, /[✓✗✔✘]/, 'no tick or cross glyphs');
@@ -112,7 +112,7 @@ test('D3 trail: the chips use the Tests tab tokens, and those hold in both theme
   for (const theme of HARNESS_THEMES) {
     const page = harnessPage({ id: 'trail', html, messages: [] }, theme);
     assert.ok(page.includes(`vscode-${theme}`));
-    for (const cls of ['tone-yellow', 'tone-green', 'tone-blue']) assert.match(page, new RegExp(`class="chip ptrail ${cls}"`), `${theme} ${cls}`);
+    for (const cls of ['tone-grey', 'tone-green', 'tone-blue']) assert.match(page, new RegExp(`class="chip ptrail ${cls}"`), `${theme} ${cls}`);
     assert.match(page, /\.ptrail \{/);
   }
   // each theme defines the three tokens the tones resolve to (queue-green, queue-blue, state-fault)
@@ -134,25 +134,28 @@ test('D3: a step with open items blocks as yellow; "Approve as it is" (confirmSt
   assert.equal(barOf(rec())!.find((b) => b.id === 'self-review')!.state, 'done', 'green after Approve as it is');
 });
 
-test('A back-and-forth is one "A ⇄ B ×n" chip; three rounds with nothing past them is Looping (red); a restart is a grey marker', async () => {
+test('Each step is one chip with its rounds; three rounds with nothing past them is Looping (red); a restart is said on its step', async () => {
   const { flowOf } = await import('./focus.js');
   const order = ['Research', 'Planning', 'Development', 'Self-Review', 'Validation', 'Tests', 'Checks'];
   const mv = (from: string, to: string, back = false, restart = false) => ({ from, to, back, at: T0, ...(restart ? { restart } : {}) });
   const loop = [mv('Planning', 'Development'), mv('Development', 'Self-Review'), mv('Self-Review', 'Development', true), mv('Development', 'Self-Review'), mv('Self-Review', 'Development', true), mv('Development', 'Self-Review'), mv('Self-Review', 'Development', true)];
   const f = flowOf(loop, order, 'running');
-  assert.deepEqual(f.trail.map((c) => `${c.label}|${c.tone}`), ['Planning|green', 'Development ⇄ Self-Review ×3|blue']);
+  assert.deepEqual(f.trail.map((c) => `${c.label}|${c.tone}`), ['Planning|green', 'Development ×4|blue', 'Self-Review ×3|grey'], 'the step that runs again after the current one is grey');
   assert.match(f.health!.text, /^Looping: Self-Review ⇄ Development 3 times/);
   assert.equal(f.health!.tone, 'red');
   const on = flowOf([...loop.slice(0, 4), mv('Self-Review', 'Validation'), mv('Validation', 'Tests')], order, 'running');
-  assert.deepEqual(on.trail.map((c) => c.label), ['Planning', 'Development ⇄ Self-Review ×1', 'Validation', 'Tests']);
+  assert.deepEqual(on.trail.map((c) => `${c.label}|${c.tone}`), ['Planning|green', 'Development ×2|green', 'Self-Review ×2|green', 'Validation|green', 'Tests|blue']);
   assert.match(on.health!.text, /^Progressing: at Tests \(step 6 of 7\), 1 move\(s\) back on the way/);
-  // One round back is already the chip, and the run working on a review's findings is Reworking, not Regressing
+  // Development, Tests and Self-Review each ran twice; one chip each, no repeat of the chain
+  const field = flowOf([mv('Research', 'Planning'), mv('Planning', 'Development'), mv('Development', 'Tests'), mv('Tests', 'Self-Review'), mv('Self-Review', 'Development', true), mv('Development', 'Tests'), mv('Tests', 'Self-Review'), mv('Self-Review', 'Checks')], ['Research', 'Planning', 'Development', 'Tests', 'Self-Review', 'Checks'], 'running');
+  assert.deepEqual(field.trail.map((c) => c.label), ['Research', 'Planning', 'Development ×2', 'Tests ×2', 'Self-Review ×2', 'Checks']);
+  // The run working on a review's findings is Reworking, not Regressing
   const once = flowOf(loop.slice(0, 3), order, 'running');
-  assert.deepEqual(once.trail.map((c) => `${c.label}|${c.tone}`), ['Planning|green', 'Development ⇄ Self-Review ×1|blue']);
+  assert.deepEqual(once.trail.map((c) => `${c.label}|${c.tone}`), ['Planning|green', 'Development ×2|blue', 'Self-Review|grey']);
   assert.equal(once.health!.text, 'Reworking: back at Development for Self-Review (round 1)');
   assert.deepEqual(flowOf(loop.slice(0, 2), order, 'running').trail.map((c) => c.label), ['Planning', 'Development', 'Self-Review'], 'forward moves are their own chips');
   const again = flowOf([mv('Checks', 'Development', true), mv('Development', 'Checks', false, true), mv('Checks', 'Validation')], order, 'waiting');
-  assert.ok(again.trail.some((c) => c.restart && c.tone === 'grey' && c.label === 'Started again at Checks'));
+  assert.ok(again.trail.some((c) => c.label === 'Checks ×2' && /started again here/.test(c.title ?? '')), JSON.stringify(again.trail));
   assert.equal(again.health!.tone, 'yellow');
   assert.match(again.health!.text, /^Waiting for you at Validation/);
 });

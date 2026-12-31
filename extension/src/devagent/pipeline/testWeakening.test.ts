@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { testWeakenings } from './testWeakening.js';
+import { sessionSource } from '../../testFixtures/sessionSource.js';
 
 const file = (path: string, hunk: string): string => `diff --git a/${path} b/${path}\nindex 111..222 100644\n--- a/${path}\n+++ b/${path}\n@@ -1,9 +1,9 @@\n${hunk}\n`;
 
@@ -69,7 +70,7 @@ test('honest changes are not refused: new tests, a renamed test, a rewritten ass
 test('a change that deletes or weakens a test is refused for autonomy: the Commit and Push question carries a guard no mode answers (static: the session asks with the guard)', async () => {
   const { readFileSync } = await import('node:fs');
   const { join } = await import('node:path');
-  const session = readFileSync(join(__dirname, 'session.ts'), 'utf8');
+  const session = sessionSource();
   assert.match(session, /testWeakenings\(/, 'the session runs the check before Commit and Push');
   assert.match(session, /guard: 'weakens or removes a test'/, 'with a guard, so no mode answers it');
 });
@@ -88,4 +89,18 @@ test('An assertion widened to accept another value for the same thing is a weake
   assert.ok(testWeakenings(regexLiteral).some((w) => /widens/.test(w.what)));
   const exact = diff.replace("cy.contains('a', new RegExp(`${LOGIN_LINK_TEXT}|Einloggen mit Personalnummer`))", "cy.contains('a', LOGIN_LINK_TEXT)");
   assert.ok(!testWeakenings(exact).some((w) => /widens/.test(w.what)), 'the path check alone is not a widening');
+});
+
+const diffOf = (file: string, removed: string[], added: string[], head = ''): string => `diff --git a/${file} b/${file}\n${head}--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n${removed.map((l) => `-${l}`).join('\n')}${removed.length && added.length ? '\n' : ''}${added.map((l) => `+${l}`).join('\n')}\n`;
+
+test('A removed mock reset, a deleted snapshot file and an existing spec mostly rewritten are weakenings; a snapshot\'s own churn is not', () => {
+  const reset = testWeakenings(diffOf('src/hook.spec.ts', ["    jest.spyOn(Linking, 'openURL').mockClear();"], []));
+  assert.deepEqual(reset.map((w) => w.what), ['removes a mock reset (1: mockClear, mockReset, clearAllMocks...), so state leaks between tests']);
+  const snap = testWeakenings('diff --git a/src/__snapshots__/App.spec.tsx.snap b/src/__snapshots__/App.spec.tsx.snap\ndeleted file mode 100644\n--- a/src/__snapshots__/App.spec.tsx.snap\n+++ /dev/null\n');
+  assert.deepEqual(snap.map((w) => w.what), ['deletes the snapshot file']);
+  assert.deepEqual(testWeakenings(diffOf('src/__snapshots__/A.spec.tsx.snap', ['// Snapshot v1, https://example.com/old'], ['// Snapshot v1, https://example.com/new'])), []);
+  const lines = Array.from({ length: 200 }, (_, n) => `  const v${n} = ${n};`);
+  const rewrite = testWeakenings(diffOf('src/booking.spec.ts', lines, lines.slice(0, 20)));
+  assert.ok(rewrite.some((w) => /removes most of the existing test file \(200 lines removed, 20 added\)/.test(w.what)));
+  assert.deepEqual(testWeakenings(diffOf('src/new.spec.ts', [], lines, 'new file mode 100644\n')), [], 'a new spec is no rewrite');
 });

@@ -156,7 +156,7 @@ test('a result is capped, and a failing sidecar call is short text, not a throw'
 test('package.json declares exactly the registered tools; costly ones confirm first', () => {
   const pkg = JSON.parse(readFileSync(join(__dirname, '..', '..', 'package.json'), 'utf8')) as { contributes: { languageModelTools: { name: string }[] } };
   assert.deepEqual(pkg.contributes.languageModelTools.map((t) => t.name).sort(), [...LM_TOOLS, ...SETUP_TOOLS, ...ITSM_TOOLS, ...ATLASSIAN_TOOLS, ...AWS_TOOLS, ...poLmTools(() => undefined)].map((t) => t.name).sort()); // + the three read-only AWS tools (awsTools.ts); + the three read-only Jira/Confluence tools (atlassianTools.ts); + the seventeen PO action tools (po/actions); Stage G: + the four Setup tools (setupTools.ts)
-  assert.equal(LM_TOOLS.length, 31); // + jobs_ask (an agent's question on its item's card, answered there or in the chat; recorded for RLCD); + jobs_proveCriterion (a criterion verified outside the checker; an AI's evidence is checked by code, the person confirms their own in J.O.B.S); + jobs_techRefinement (Dev mode's Refine records the technical refinement; one comment after the person's yes on J.O.B.S's own card); + jobs_docsConfig (the Documentation settings chat reads and saves the repository's full-documentation scope; no model call); + jobs_adhocCreateTicket (its card is the approval of the one create); + jobs_checkAgent (the agent checks; costs a model call per fixture, so it confirms); + jobs_scaffoldAgent, jobs_agentFacts, jobs_writeAgent (the Scaffold Agent chat); + jobs_resolveThreads (18.3, resolves a thread after J.O.B.S's marked reply); + jobs_pushChatJob (its card is a gate of its own, so it does not confirm here); + jobs_rewindPipeline, jobs_syncPipeline; + jobs_handoffContext, jobs_handoffNote; Stage Q: + jobs_answerGate; Stage M: + jobs_startPipeline, jobs_refineTicket, jobs_postReview; caveat 4: + jobs_markCriteria; caveat 9: + jobs_adhocStatus; + jobs_updateDocs (it asks with its own cost quote)
+  assert.equal(LM_TOOLS.length, 32); // + jobs_stopPipeline (stops one run; no model call, so it does not confirm); + jobs_ask (an agent's question on its item's card, answered there or in the chat; recorded for RLCD); + jobs_proveCriterion (a criterion verified outside the checker; an AI's evidence is checked by code, the person confirms their own in J.O.B.S); + jobs_techRefinement (Dev mode's Refine records the technical refinement; one comment after the person's yes on J.O.B.S's own card); + jobs_docsConfig (the Documentation settings chat reads and saves the repository's full-documentation scope; no model call); + jobs_adhocCreateTicket (its card is the approval of the one create); + jobs_checkAgent (the agent checks; costs a model call per fixture, so it confirms); + jobs_scaffoldAgent, jobs_agentFacts, jobs_writeAgent (the Scaffold Agent chat); + jobs_resolveThreads (18.3, resolves a thread after J.O.B.S's marked reply); + jobs_pushChatJob (its card is a gate of its own, so it does not confirm here); + jobs_rewindPipeline, jobs_syncPipeline; + jobs_handoffContext, jobs_handoffNote; Stage Q: + jobs_answerGate; Stage M: + jobs_startPipeline, jobs_refineTicket, jobs_postReview; caveat 4: + jobs_markCriteria; caveat 9: + jobs_adhocStatus; + jobs_updateDocs (it asks with its own cost quote)
   const askNotNeeded = new Set(['jobs_reviewDraft', 'jobs_startPipeline', 'jobs_devAgent', 'jobs_refineTicket', 'jobs_storyCheck']);
   for (const t of LM_TOOLS) if (t.costsModelCall && !askNotNeeded.has(t.name)) assert.ok(t.confirmation, `${t.name} must confirm before a model call`);
   for (const n of askNotNeeded) assert.equal(LM_TOOLS.find((t) => t.name === n)!.confirmation, undefined, n);
@@ -184,7 +184,7 @@ test('jobs_sessionContext: mode, active ticket, plan and the last @jobs exchange
   assert.match(text, /Run ticket asks for the ticket/);
   assert.match(text, /Models by role[\s\S]*summarize: wants claude-haiku-5\.5[\s\S]*development: wants claude-sonnet-5\.5/); // Stage I
   const methods = new Set(h.calls.map((c) => c.method));
-  assert.deepEqual([...methods].sort(), ['control/status', 'mode/get', 'plan/get', 'plan/list']);
+  assert.deepEqual([...methods].sort(), ['mode/get', 'plan/get', 'plan/list'], 'read only: it runs under the kill switch too, so it does not ask it');
   assert.equal(tool('jobs_sessionContext').mode, 'any', 'works in both modes');
   assert.equal(tool('jobs_sessionContext').costsModelCall, false);
 });
@@ -235,7 +235,7 @@ test('jobs_startPipeline: starts once, returns at once, a second call (or a call
   assert.match(await invokeGuarded(tool('jobs_startPipeline'), { ticketKey: 'nonsense' }, h.deps), /Needs ticketKey/);
 });
 
-test('M-5 the dispatch is the consent: a pending job skips the confirmation card; 2.5.5: an agent acting on its own asks no card either (the run asks at its gates)', () => {
+test('M-5 the dispatch is the consent: a pending job skips the confirmation card; An agent acting on its own asks no card either (the run asks at its gates)', () => {
   for (const [name, kind] of [['jobs_startPipeline', 'start'], ['jobs_refineTicket', 'refine']] as const) {
     const t = tool(name);
     // No card at all; the pipeline asks at each gate and the refinement before any Jira write
@@ -293,7 +293,7 @@ test('Jobs_startPipeline FOLLOWS a live run instead of starting it again; jobs_a
   assert.match(tool('jobs_answerGate').invocation!({ action: 'approve' }), /answering \(approve\) and carrying the run on/);
 });
 
-test('(field case): the pipeline tools return the next question whole (the plan), not cut at the 3 000 default', () => {
+test(': the pipeline tools return the next question whole (the plan), not cut at the 3 000 default', () => {
   for (const name of ['jobs_startPipeline', 'jobs_answerGate']) {
     const def = LM_TOOLS.find((t) => t.name === name)!;
     assert.equal(def.maxChars, PIPELINE_RESULT_CHARS, name);

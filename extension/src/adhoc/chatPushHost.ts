@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { docsGap, layoutOf } from '../devagent/pipeline/docsLayout.js';
-import { DEFAULT_CHECK_TIMEOUT_MS, failureOf, type CheckRunner } from '../devagent/pipeline/checks.js';
+import { checkTimeoutMs, failureOf, type CheckRunner } from '../devagent/pipeline/checks.js';
 import { checkCommandRefusal, type SuiteConfig } from '../devagent/pipeline/checkTools.js';
 import { commandRefusal, fsInspectEnv } from '../devagent/pipeline/scriptInspect.js';
 import { runTestSuites } from '../devagent/pipeline/testRun.js';
@@ -20,6 +20,8 @@ import { CheckoutReader } from '../review/checkout.js';
 import type { CommandRunner } from '../wizard/ports.js';
 import { guardWorktreePush, realPushTarget } from './chatWorktree.js';
 import { newChatPushState, pushChatJob, type ChatPushOutcome, type ChatStep, type ChatPushPorts, type ConsentCard } from './chatPush.js';
+import { refreshPrDescription } from '../devagent/pipeline/publish.js';
+import { keepRefusal, readPersonDecisions, type PersonDecision } from '../devagent/pipeline/personDecisions.js';
 
 export interface ChatPushHostDeps {
   runner: CommandRunner;
@@ -74,10 +76,15 @@ export interface ChatPlanItem {
   how: string;
   files?: string[];
   verify?: string;
+  /** The person's decision (its number in the ticket's record) this item keeps and answers with their reason, instead of changing it. */
+  keeps?: number;
 }
 
-/** The plan's items as the tool received them: each needs what and how; at most 30. A string: why they are refused. */
-export function planItemsOf(raw: unknown): ChatPlanItem[] | string {
+/**
+ * The plan's items as the tool received them: each needs what and how; at most 30. A string: why they are refused. An item with intent "keep" (a
+ * review comment against something the person decided) must name that decision in the ticket's record; one the record does not cover is fixed, not kept.
+ */
+export function planItemsOf(raw: unknown, intent: { key?: string; decisions: readonly PersonDecision[] } = { decisions: [] }): ChatPlanItem[] | string {
   if (!Array.isArray(raw) || raw.length === 0) return 'Needs items: one per approved item of the plan, each {item, how, files?, verify?}.';
   if (raw.length > 30) return 'At most 30 items: group small ones.';
   const out: ChatPlanItem[] = [];
@@ -88,7 +95,14 @@ export function planItemsOf(raw: unknown): ChatPlanItem[] | string {
     const how = s(o.how);
     if (!item || !how) return `Item ${n + 1} needs both "item" (what the approved plan asks) and "how" (how you address it, after reading the code).`;
     const files = Array.isArray(o.files) ? o.files.map(s).filter((f): f is string => !!f).slice(0, 20) : [];
-    out.push({ item, how, ...(files.length ? { files } : {}), ...(s(o.verify) ? { verify: s(o.verify)! } : {}) });
+    const keep = o.intent === 'keep';
+    if (o.intent !== undefined && o.intent !== 'keep' && o.intent !== 'fix') return `Item ${n + 1}: "intent" is "fix" (the comment stands) or "keep" (the person decided it: reply with their reason).`;
+    if (keep) {
+      const why = keepRefusal(intent.key, intent.decisions, o.decision);
+      if (why) return `Item ${n + 1} cannot be kept: ${why}.`;
+    }
+    const d = keep ? intent.decisions[Number(o.decision) - 1]! : undefined;
+    out.push({ item, how: d ? `Keep it, the person decided it (decision ${Number(o.decision)}: ${d.text}); reply with their reason: ${how}` : how, ...(files.length ? { files } : {}), ...(s(o.verify) ? { verify: s(o.verify)! } : {}), ...(d ? { keeps: Number(o.decision) } : {}) });
   }
   return out;
 }
@@ -284,7 +298,7 @@ export function createChatPushTool(d: ChatPushHostDeps): (input: { worktree: str
         return 'No lint or test suite is saved for this repository in J.O.B.S Setup, so J.O.B.S ran nothing. Say so to the person; you may send.';
       }
       if (!d.checkRunner) return 'J.O.B.S cannot run the checks in this window. Tell the person.';
-      const timeout = DEFAULT_CHECK_TIMEOUT_MS;
+      const timeout = checkTimeoutMs();
       note('checks', 'running', `J.O.B.S runs ${[...repoChecks!.lint, ...repoChecks!.tests.map((t) => t.command)].map((c) => `\`${c}\``).join(', ')}`);
       const inspect = fsInspectEnv(input.worktree);
       // what is checked is the change as it is when the checks start: an edit while they run is a change since
@@ -305,7 +319,7 @@ export function createChatPushTool(d: ChatPushHostDeps): (input: { worktree: str
         note('checks', passed ? 'done' : 'failed', `lint \`${c}\`: ${passed ? 'passed' : r.timedOut ? 'timed out' : `failed (exit ${r.code})`}`, passed ? undefined : failureOf(r.output).slice(0, 2000), true);
         lines.push(`lint \`${c}\`: ${passed ? 'passed' : `FAILED\n${failureOf(r.output).slice(0, 1500)}`}`);
       }
-      const outcomes = await runTestSuites(repoChecks!.tests, input.worktree, d.checkRunner, timeout, { parallel: tunable('tests.parallelSuites') === 1, trace: d.trace });
+      const outcomes = await runTestSuites(repoChecks!.tests, input.worktree, d.checkRunner, timeout, { parallel: tunable('tests.parallelSuites') === 1, baseline: tunable('tests.baseline') === 1, trace: d.trace });
       for (const o of outcomes) {
         if (o.status === 'failed' || o.status === 'refused') ok = false;
         note('checks', o.status === 'passed' || o.status === 'unavailable' ? 'done' : 'failed', o.status === 'unavailable' ? `${o.detail} (not run here)` : o.detail, o.status === 'failed' ? o.excerpt?.slice(0, 2000) : undefined, true);
@@ -320,10 +334,14 @@ export function createChatPushTool(d: ChatPushHostDeps): (input: { worktree: str
     const ledger = d.ledger?.();
     // The plan comes first, then each item
     if (input.action === 'plan') {
-      const items = planItemsOf(input.items);
+      const decisions = input.key ? readPersonDecisions(input.key) : [];
+      const items = planItemsOf(input.items, { ...(input.key ? { key: input.key } : {}), decisions });
       if (typeof items === 'string') return `Not recorded: ${items}`;
       if (!ledger?.chatJobPlan?.(match, items)) return 'Not recorded: no running chat job of J.O.B.S matches this worktree (its branch or remote). Tell the person.';
-      return `Recorded your plan: ${items.length} item(s), shown under Plan in the cockpit and queued under Address. Address them one at a time; after each one, call jobsPushChatJob with action "addressed", the item number and one sentence of what you did: J.O.B.S records the files it changed.`;
+      const kept = items.filter((x) => x.keeps !== undefined);
+      // the reason to answer with, for the replies (the record itself is never posted)
+      const reasons = kept.length ? ` Kept on the person's decision, so reply with their reason and change nothing for: ${kept.map((x) => `item ${items.indexOf(x) + 1} (decision ${x.keeps}: ${decisions[x.keeps! - 1]!.text})`).join('; ')}.` : '';
+      return `Recorded your plan: ${items.length} item(s), shown under Plan in the cockpit and queued under Address.${reasons} Address them one at a time; after each one, call jobsPushChatJob with action "addressed", the item number and one sentence of what you did: J.O.B.S records the files it changed.`;
     }
     const planned = ledger?.chatJobPlanned?.(match);
     if (input.action === 'addressed') {
@@ -348,6 +366,10 @@ export function createChatPushTool(d: ChatPushHostDeps): (input: { worktree: str
       if (last.key !== (await contentKey())) return 'Not pushed: the change moved on since J.O.B.S last ran the checks. Call action "check" again on the change as it is, then send.';
     }
     if (input.action === 'guard') {
+      // No matching chat job, no guard
+      if (ledger?.chatJobPlanned && planned === undefined) {
+        return `Not guarded: no running chat job of J.O.B.S matches this worktree (its ticket${input.key ? ` ${input.key}` : ''}, branch${branch ? ` ${branch}` : ''} or remote), so its push was left as it is. A chat job is launched from the pull request's card in the cockpit (Address the review, Resolve conflicts); for ticket work, hand the commits to the pipeline with jobsSyncPipeline, which pushes them itself. Tell the person.`;
+      }
       const g = await guardWorktreePush(d.runner, input.worktree);
       // the worktree made ready is the start of the job, not a check
       note('plan', g.ok ? 'done' : 'failed', g.ok ? 'Worktree ready: the plain git push is disabled there' : `not guarded: ${g.reason}`);
@@ -357,6 +379,19 @@ export function createChatPushTool(d: ChatPushHostDeps): (input: { worktree: str
           : `The plain git push is now disabled in ${input.worktree} (only there: your own checkout is unchanged). Next, before editing anything: read each comment and the code it points at, then record your plan with jobsPushChatJob action "plan". When the work is committed, call it with action "send": J.O.B.S checks it, asks the person, and pushes it itself.`
         : `Not guarded: ${g.reason}`;
     }
-    return describeChatPush(await pushChatJob({ ...ports, note }, { worktree: input.worktree, ...(input.key ? { key: input.key } : {}), ...(input.decision ? { decision: input.decision } : {}) }));
+    const pushed = await pushChatJob({ ...ports, note }, { worktree: input.worktree, ...(input.key ? { key: input.key } : {}), ...(input.decision ? { decision: input.decision } : {}) });
+    // A push after the pull request was opened is said in its description (only one J.O.B.S wrote)
+    if (pushed.status !== 'pushed') return describeChatPush(pushed);
+    const updated = await refreshPrDescription(
+      {
+        gh: (args) => d.runner.run('gh', args, { cwd: input.worktree }),
+        git: (args) => d.runner.run('git', args, { cwd: input.worktree }),
+        now: () => new Date(),
+      },
+      pushed.branch,
+      input.key,
+    );
+    d.trace(`[jobs-chat-push] ${pushed.branch}: ${updated}`);
+    return `${describeChatPush(pushed)}\nPull request description: ${updated}.`;
   };
 }

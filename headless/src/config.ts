@@ -24,6 +24,8 @@ export type TransportKind = 'copilot-cli' | 'fake';
 export interface HeadlessConfig {
   /** `jobs.budget.*` */
   budget: BudgetLimits;
+  /** `jobs.checks.repos` (keyed by repo): the checks the person configured; when a repo has an entry, exactly that runs. */
+  checksRepos?: unknown;
   /** `jobs.context.maxChars` (0 = no cap). */
   contextMaxChars: number;
   /** `jobs.repo` */
@@ -101,12 +103,15 @@ export interface HeadlessConfig {
 
 type Raw = Record<string, unknown>;
 
+/** Settings whose value IS an object: flattening one would leave the key itself empty. */
+const OBJECT_KEYS = new Set(['jobs.jira.transitions', 'jobs.tunables', 'jobs.checks.repos']);
+
 /** `{ "a.b": 1, "a": { "c": 2 } }` becomes `{ "a.b": 1, "a.c": 2 }`. */
 export function flatten(input: unknown, prefix = '', out: Raw = {}): Raw {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return out;
   for (const [k, v] of Object.entries(input as Raw)) {
     const key = prefix ? `${prefix}.${k}` : k;
-    if (typeof v === 'object' && v !== null && !Array.isArray(v)) flatten(v, key, out);
+    if (typeof v === 'object' && v !== null && !Array.isArray(v) && !OBJECT_KEYS.has(key)) flatten(v, key, out);
     else out[key] = v;
   }
   return out;
@@ -131,6 +136,16 @@ function asNumberMap(v: unknown): Record<string, number> | undefined {
   const out: Record<string, number> = {};
   for (const [k, n] of Object.entries(v)) if (typeof n === 'number' && Number.isFinite(n)) out[k] = n;
   return Object.keys(out).length ? out : undefined;
+}
+
+/** An object setting: as written in the file, or a JSON string (the environment, or a file written that way). */
+function asObject(v: unknown, what: string): unknown {
+  if (typeof v !== 'string' || v.trim() === '') return v && typeof v === 'object' ? v : undefined;
+  try {
+    return JSON.parse(v) as unknown;
+  } catch {
+    throw new Error(`${what} must be JSON (an object)`);
+  }
 }
 
 function asString(v: unknown): string | undefined {
@@ -230,6 +245,7 @@ export function loadConfig(opts: { file?: string; env?: NodeJS.ProcessEnv; cwd?:
   return {
     budget: budgetLimitsFrom((k) => asNumber(get(`jobs.budget.${k}`))),
     contextMaxChars: Math.max(0, Math.floor(asNumber(get('jobs.context.maxChars')) ?? DEFAULT_CONTEXT_MAX_CHARS)),
+    checksRepos: asObject(get('jobs.checks.repos'), 'jobs.checks.repos'),
     repo: asString(get('jobs.repo')),
     githubHost: asString(get('jobs.github.host')),
     routingRepos: asRepos(get('jobs.routing.repos')),
@@ -278,7 +294,7 @@ export function loadConfig(opts: { file?: string; env?: NodeJS.ProcessEnv; cwd?:
     },
     backlogRefineTypes: asStrings(get('jobs.backlog.refineTypes'), 'jobs.backlog.refineTypes'),
     exposeHome: asString(get('jobs.headless.exposeHome')),
-    tunables: asNumberMap(get('jobs.tunables')),
+    tunables: asNumberMap(asObject(get('jobs.tunables'), 'jobs.tunables')),
     atlassianOptions: atlassianOptionsFrom((key) => (key.endsWith('Seconds') ? asNumber(get(key)) : get(key))),
   };
 }

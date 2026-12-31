@@ -243,6 +243,20 @@ export function journalSection(paths: readonly string[]): string {
   ].join('\n');
 }
 
+/** How the ticket's newest run ended, when it ended within `withinMs` of `now` (its journal's `end` entry); undefined otherwise. */
+export function recentRunEnd(j: Pick<RunJournal, 'list'> | undefined, key: string, now: number, withinMs: number, read: (path: string) => JournalRead = readJournal): { at: string; kind: string; text: string; path: string } | undefined {
+  const path = j?.list(key)[0];
+  if (!path) return undefined;
+  try {
+    const end = [...read(path).entries].reverse().find((e) => e.kind === 'end');
+    if (!end || now - Date.parse(end.at) > withinMs) return undefined;
+    const d = end.data;
+    return { at: end.at, kind: String(d.kind ?? ''), text: String(d.text ?? '').slice(0, 400), path };
+  } catch {
+    return undefined;
+  }
+}
+
 let journal: RunJournal | undefined;
 /** The window's journal (set when the extension starts). */
 export function runJournal(): RunJournal | undefined {

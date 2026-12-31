@@ -202,6 +202,17 @@ export function metEvidence(evidence: string): boolean {
   return /[\w./-]+:\d+/.test(evidence) || /[\w./-]*(?:test|spec|e2e|cypress|detox|maestro)[\w./-]*\.[a-z]{2,4}\b/i.test(evidence) || /\b(?:CI|check|workflow|pipeline|run)\b[^.]{0,60}\b(?:pass(?:ed|es)?|green|succeeded)\b/i.test(evidence);
 }
 
+/**
+ * A "partly" names a concrete gap in the change: a file or a code name, or a behaviour the change does not have, in more than a few words. "Could be
+ * more robust", "edge cases" or "not fully" with nothing named is not one.
+ */
+export function concreteGap(missing: string): boolean {
+  const m = missing.trim();
+  if (m.split(/\s+/).length < 4) return false;
+  if (/^(?:not (?:fully|completely|entirely)|could (?:be|also)|might|may|some edge cases?|more tests?|robustness|hardening|partially)\b/i.test(m) && !/[\w./-]+\.[a-z]{1,5}\b|`[^`]+`/.test(m)) return false;
+  return /[\w./-]+\.[a-z]{1,5}\b|`[^`]+`|\b(?:does not|doesn't|never|no|missing|lacks?|without|only)\b/i.test(m);
+}
+
 /** The criteria of `criteria` (`ACC-n: text`) as labels and texts. */
 export function criteriaRows(criteria: readonly string[]): { acc: string; text: string }[] {
   return criteria.map((c, n) => {
@@ -234,6 +245,14 @@ export function parsePass(text: string, criteria: readonly string[]): PassResult
     // "met" stands on code (file:line) or on a test or check that exercises it (a test file, a passing CI check), never on nothing
     if (verdict === 'met' && !metEvidence(evidence)) return { acc, text, verdict: 'unclear', evidence, reason: 'judged met, but with no file:line, test or check as evidence', ...how };
     if (verdict === 'unclear') return { acc, text, verdict, evidence, reason: reason || 'the change does not show it', ...how };
+    // "partly" is never a final verdict. One that names what is missing
+    // in this change is "not met" for exactly that; one that names nothing concrete is "unverified", for the person to check, and blocks nothing
+    if (verdict === 'partly') {
+      const missing = str(c.missing) || reason;
+      return concreteGap(missing)
+        ? { acc, text, verdict: 'not met', evidence, reason: `missing: ${missing}` }
+        : { acc, text, verdict: 'unclear', evidence, reason: `judged partly met without naming what is missing${missing ? ` (${missing})` : ''}`, ...how };
+    }
     return { acc, text, verdict, evidence, ...(reason ? { reason } : {}) };
   });
   const findings: Finding[] = [];
@@ -323,7 +342,7 @@ export function partsOf(diff: string, files: readonly { path: string; content: s
   return { parts, notRead };
 }
 
-const SCHEMA = `{"criteria":[{"acc":"ACC-1","verdict":"met | not met | partly | unclear","evidence":"path/to/file.ts:42 what the code does there","reason":"for unclear: what you looked at, and why it still does not show it","verify":"for unclear: how a person checks it (the steps, the screen, the command)"}],"findings":[{"severity":"blocking | minor","file":"path/to/file.ts","line":42,"problem":"...","impact":"...","fix":"..."}],"intent":{"match":"yes | partly | no","summary":"one sentence"},"edgeCases":["the case, and what the code does in it"]}`;
+const SCHEMA = `{"criteria":[{"acc":"ACC-1","verdict":"met | not met | partly | unclear","evidence":"path/to/file.ts:42 what the code does there","missing":"for partly: the exact behaviour this change lacks, and where it should be","reason":"for unclear: what you looked at, and why it still does not show it","verify":"for unclear: how a person checks it (the steps, the screen, the command)"}],"findings":[{"severity":"blocking | minor","file":"path/to/file.ts","line":42,"problem":"...","impact":"...","fix":"..."}],"intent":{"match":"yes | partly | no","summary":"one sentence"},"edgeCases":["the case, and what the code does in it"]}`;
 
 /** The prompt of one part of one pull request. */
 export function passPrompt(x: { key: string; ticket: { title: string; description: string }; criteria: readonly string[]; research: string; pr: DeepPr; others: readonly DeepPr[]; evidence?: IntegrationEvidence; part: Part; index: number; total: number; elsewhere: readonly string[] }): string {
@@ -336,7 +355,8 @@ export function passPrompt(x: { key: string; ticket: { title: string; descriptio
     '- A criterion about another repository, another service or work outside this pull request\'s purpose (its own description says what it is for) is "unclear" with the reason, never "not met".',
     'Rules:',
     '- Verify each criterion before you judge it: follow the code path that delivers it through the files below, look for a test in the change that exercises it (and what it asserts), and read the checkout context (the checks and test runs, CI results). Being unable to run something is no reason to fail a criterion.',
-    '- Each criterion: "met" with evidence: file:line from the files below, a test in the change that exercises it, or a check or CI run that passed; "not met" when the change contradicts it or leaves it out where it should be; "partly" with what is missing; "unclear" only when, after that, nothing here shows it either way: say what you looked at (reason) and how a person checks it (verify). An unclear criterion is listed for the person to verify; it never blocks the review on its own.',
+    '- Each criterion: "met" with evidence: file:line from the files below, a test in the change that exercises it, or a check or CI run that passed; "not met" when the change contradicts it or leaves it out where it should be; "partly" ONLY with "missing": the exact behaviour this change lacks and where it should be (it then counts as not met for that); "unclear" only when, after that, nothing here shows it either way: say what you looked at (reason) and how a person checks it (verify). An unclear criterion is listed for the person to verify; it never blocks the review on its own.',
+    '- Be conclusive, and judge what the criterion MEANS, not its exact words: a change that delivers it in another reasonable way, or covers its main path with a test, is met. A nice-to-have beyond it, a hardening, a style point or a hypothetical edge case is a minor finding, never "partly". "Can" in a criterion means nothing may block it, not that it happens by itself.',
     '- Findings are real problems only, each with the file, the line, the problem, its impact and the fix. "blocking": wrong behaviour, a broken caller, a failing check, a security or data problem; anything else is "minor".',
     '- A failing configured check in the context is a blocking finding.',
     '- Intent: does the change do what the ticket means (yes, partly, no), in one sentence.',

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { sessionSource } from '../testFixtures/sessionSource.js';
 
 const src = (rel: string): string => readFileSync(join(__dirname, '..', rel), 'utf8').replace(/\r\n/g, '\n');
 
@@ -25,7 +26,7 @@ test('B8c wiring: registering the tools sets the real action ports over the AWS 
 });
 
 test('B8c wiring: the session hands the writer its slot, and refused actions go back through Self-Review', () => {
-  const s = src('devagent/pipeline/session.ts');
+  const s = sessionSource();
   assert.match(s, /withPlan\(\{ \.\.\.e, \.\.\.\(slot && !e\.slot \? \{ slot \} : \{\}\) \}\)/);
   assert.match(s, /\.\.\.\(extra\.slot \? \{ slot: extra\.slot \} : \{\}\)/);
   assert.match(s, /if \(res\.actionNote\) actionNote = res\.actionNote;/);
@@ -42,6 +43,6 @@ test('B8c: the Developer slot never calls a tool or the model loop itself: no to
   }
   // the writer's single call is ONE runCall: no loop around it besides the one widened re-call
   const dev = src('devagent/pipeline/developer.ts');
-  assert.equal((dev.match(/await call\(/g) ?? []).length, 2, 'exactly two call sites: the call and the ONE widened re-call');
+  assert.equal((dev.match(/await call\(/g) ?? []).length, 3, 'exactly three call sites: the call, the ONE repeat of a malformed answer and the ONE widened re-call');
   assert.doesNotMatch(dev, /while\s*\(|for\s*\(;;\)/);
 });

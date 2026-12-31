@@ -68,8 +68,23 @@ export async function runUi({ rig, w, report, outDir, theme, tag }) {
   sid = await cockpitSid(rig);
   console.log('[ui] chip', await rig.eval(sid, "document.querySelector('[data-act=autonomous]')?.textContent").catch((e) => String(e)));
   console.log(JSON.stringify(await rowsOf(rig, sid)));
+  // ABC-101 has a run and a pull request, so its row is a group: the run is its own row under it.
+  const openRun = async () => {
+    const press = async (sel) => rig.eval(await cockpitSid(rig), `(() => { const r = document.querySelector(${JSON.stringify(sel)}); r?.click(); return !!r; })()`);
+    const own = '.list .kids .row[data-id="ABC-101"]';
+    let run = await press(own);
+    if (!run) { // a click on a group that was open folds it
+      await press('.list .row[data-id="group:ABC-101"]');
+      await sleep(1200);
+      run = await press(own);
+    }
+    if (!run) throw new Error('the run of ABC-101 has no row under its ticket');
+    await sleep(1800);
+    return cockpitSid(rig);
+  };
   // Wide: the in-progress ticket at its decision.
-  sid = await selectRowDom(rig, /^ABC-101/);
+  await selectRowDom(rig, /^ABC-101/);
+  sid = await openRun();
   await rig.eval(sid, "document.getElementById('cmd').blur(); true");
   await sleep(1500);
   await shot('wide-inprogress');
@@ -114,6 +129,7 @@ export async function runUi({ rig, w, report, outDir, theme, tag }) {
   await sleep(1200);
   await shot('narrow-queue');
   sid = await selectRowDom(rig, /^ABC-101/).catch(async () => { await rig.eval(await cockpitSid(rig), "[...document.querySelectorAll('.list .row')].find((x) => /^ABC-101/.test(x.textContent))?.click(); true"); return cockpitSid(rig); });
+  sid = await openRun();
   await sleep(1500);
   await shot('narrow-inprogress');
   await rig.eval(sid, "document.querySelector('.tab[data-data=\"progress\"]')?.click(); true");

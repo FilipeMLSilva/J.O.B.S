@@ -74,6 +74,12 @@ export class EarlyMessages {
   }
   attach(sink: (text: string, severity: Severity) => void): void {
     this.sink = sink;
-    for (const m of this.held.splice(0)) sink(m.text, m.severity);
+    for (const m of this.held.splice(0)) {
+      try {
+        sink(m.text, m.severity);
+      } catch (err) {
+        console.log(`[jobs-notify] a message from the start could not be shown: ${err instanceof Error ? err.message : String(err)}`); // a message never stops the start
+      }
+    }
   }
 }

@@ -114,12 +114,51 @@ test('the tab cannot be opened (the open was declined): "failed" with the reason
   assert.match(!r.ok ? (r.detail ?? '') : '', /could not be opened: Canceled/);
 });
 
-test('never types: the only code run is the capture, which closes the tab itself once signed in', async () => {
+test('never types: the only code run is the capture; it no longer closes the tab itself, J.O.B.S closes its tab once the answer is in', async () => {
   const b = new FakeBrowser({ signInAfter: 2 });
-  await waitForSignIn(b, target, clock());
+  assert.deepEqual(await waitForSignIn(b, target, clock()), { ok: true, value: 'captured' });
   assert.deepEqual(b.code, [wrapCapture(target.captureCode)]);
   for (const c of b.code) assert.doesNotMatch(c, /\.fill\(|\.type\(|keyboard|insertText|press\(/);
-  assert.match(b.code[0]!, /jobsAnswer\.signedIn === true\) void page\.waitForTimeout\(\d+\)\.then\(\(\) => page\.close\(\)\)/);
+  // The in-page delayed close made VS Code's run tool answer with an error, so an SSO that signed the person in by itself ended as "closed"
+  assert.doesNotMatch(b.code[0]!, /page\.close\(\)|waitForTimeout/);
+  assert.deepEqual(b.closed, ['page-1']);
+});
+
+test('While the company SSO holds, the new tab signs in during the quiet time and the person is never asked', async () => {
+  const b = new FakeBrowser({ signInAfter: 3 });
+  const revealed: string[] = [];
+  b.reveal = async (id) => void revealed.push(id);
+  let prompted = 0;
+  const r = await waitForSignIn(b, target, { ...clock(), quietMs: 20_000, prompted: () => prompted++ });
+  assert.deepEqual(r, { ok: true, value: 'captured' });
+  assert.deepEqual(revealed, []);
+  assert.equal(prompted, 0);
+});
+
+test('The SSO did not sign in within the quiet time: the tab is brought forward and the person asked, once, with the full time to sign in', async () => {
+  const b = new FakeBrowser({ signInAfter: 20 });
+  const revealed: string[] = [];
+  b.reveal = async (id) => void revealed.push(id);
+  let prompted = 0;
+  const c = clock();
+  const r = await waitForSignIn(b, target, { ...c, quietMs: 10_000, timeoutMs: 60_000, prompted: () => prompted++ });
+  assert.equal(r.ok, true, 'signed in at 40 s: past the quiet 10 s, within the 60 s the person has after being asked');
+  assert.deepEqual(revealed, ['page-1']);
+  assert.equal(prompted, 1);
+});
+
+test('A quiet-only try (another service just signed in) never shows anything; not signed in within the quiet time, it closes its tab and ends as timeout', async () => {
+  const b = new FakeBrowser({ signInAfter: 1_000_000 });
+  const revealed: string[] = [];
+  b.reveal = async (id) => void revealed.push(id);
+  let prompted = 0;
+  const r = await waitForSignIn(b, target, { ...clock(), quietMs: 10_000, quietOnly: true, prompted: () => prompted++ });
+  assert.deepEqual(r, { ok: false, reason: 'timeout' });
+  assert.deepEqual(revealed, []);
+  assert.equal(prompted, 0);
+  assert.deepEqual(b.closed, ['page-1']);
+  const quick = new FakeBrowser({ signInAfter: 1 });
+  assert.deepEqual(await waitForSignIn(quick, target, { ...clock(), quietMs: 10_000, quietOnly: true }), { ok: true, value: 'captured' });
 });
 
 test('VS Code\'s browser tools are found by id, by reference name or by a prefixed id; one missing means none', () => {
@@ -191,7 +230,7 @@ test('Open answers: a page id, a timed-out load that names its page, another err
   assert.equal(await openOrRecover(async (forceNew) => { if (forceNew) throw new Error(ABORT); return `Page ID: ${ID_B}\n`; }, target.url, { sleep: async () => undefined }), ID_B, 'nothing similar was open: the new tab is used');
 });
 
-// ---- 2.5.5 (ITSM sign-in: "it opens multiple views, 1 for every accept, without re-using the opened ones") ----------------------------------
+// ---- A sign-in reuses the tab it already opened ----------------------------------
 
 const ID_C = 'cccccccc-dddd-4eee-8fff-000000000000';
 
@@ -233,6 +272,13 @@ class ListingBrowser extends FakeBrowser {
     return this.rows;
   }
 }
+
+test('The tab is still in the page list but the read tool cannot find it: "unreadable", not "closed"', async () => {
+  const b = new ListingBrowser([{ id: 'page-1', url: SSO }], { signInAfter: Infinity, goneAfter: 0 });
+  assert.deepEqual(await waitForSignIn(b, target, clock()), { ok: false, reason: 'unreadable' });
+  b.rows.length = 0;
+  assert.deepEqual(await waitForSignIn(b, target, clock()), { ok: false, reason: 'closed' }, 'gone from the page list too: closed');
+});
 
 test('A sign-in goes on in the tab it used last time (still open on the company sign-in) or a tab already on the service: nothing is opened, the tab is focused', async () => {
   const kept = new ListingBrowser([{ id: ID_A, url: SSO }]);
@@ -276,4 +322,101 @@ test('Several new tabs and none on this service: no guess at the newest', async 
   const two = [{ id: ID_C, url: 'https://budget.example.test/x' }, { id: ID_B, url: 'https://sso.example.test/y' }];
   let seen: PageRow[] = [];
   await assert.rejects(openOrRecover(async () => { seen = two; throw new Error(ABORT); }, target.url, { sleep: async () => undefined, list: async () => seen }), /could not be found again/);
+});
+
+test('A tab still open whose reads fail for a while (the company sign-in redirecting) is waited for, not given up after three looks', async () => {
+  class SlowRedirect extends ListingBrowser {
+    reads = 0;
+    override async location(): Promise<string | undefined> {
+      this.reads++;
+      return this.reads <= 9 ? undefined : 'https://svc.example.test/home';
+    }
+  }
+  const b = new SlowRedirect([{ id: 'page-1', url: SSO }]);
+  const out = await waitForSignIn(b, target, clock());
+  assert.equal(out.ok, true, JSON.stringify(out));
+  const never = new SlowRedirect([{ id: 'page-1', url: SSO }]);
+  never.reads = -1_000;
+  assert.deepEqual(await waitForSignIn(never, target, { ...clock(), maxUnreadable: 4 }), { ok: false, reason: 'unreadable' }, 'it still ends, later');
+});
+
+test('After the SSO hop the tab has a new page id (the old one "not found" and gone from the list): the sign-in follows it instead of saying it was closed', async () => {
+  class Hop extends ListingBrowser {
+    override async open(url: string): Promise<string> {
+      this.opened.push(url);
+      this.rows.push({ id: 'old-id', url: SSO });
+      return 'old-id';
+    }
+    override async location(pageId?: string): Promise<string | undefined> {
+      this.looks++;
+      if (this.looks === 2) this.rows.splice(0, this.rows.length, { id: 'other', url: 'https://other.example.test/' }, { id: 'new-id', url: 'https://svc.example.test/home' });
+      return pageId === 'new-id' ? 'https://svc.example.test/home' : undefined;
+    }
+  }
+  const b = new Hop([{ id: 'other', url: 'https://other.example.test/' }]);
+  const told: string[] = [];
+  const out = await waitForSignIn(b, target, { ...clock(), onPage: (id) => told.push(id) });
+  assert.deepEqual(out, { ok: true, value: 'captured' });
+  assert.deepEqual(told, ['old-id', 'new-id'], 'the new id is remembered for the next sign-in');
+  const gone = new Hop([{ id: 'other', url: 'https://other.example.test/' }]);
+  gone.location = async () => (gone.rows.splice(0, gone.rows.length, { id: 'other', url: 'https://other.example.test/' }), undefined);
+  assert.deepEqual(await waitForSignIn(gone, target, clock()), { ok: false, reason: 'closed' }, 'no new tab at all: the person closed it');
+});
+
+test('A listed tab whose id the read tools do not know is waited for while it is on the company sign-in, then adopted under the id the open tool shares once it is on the service', async () => {
+  class Unshared extends ListingBrowser {
+    adopted: string[] = [];
+    turn = 0;
+    override async open(url: string): Promise<string> {
+      this.opened.push(url);
+      this.rows.push({ id: 'listed-id', url: SSO });
+      return 'listed-id';
+    }
+    override async location(pageId?: string): Promise<string | undefined> {
+      this.looks++;
+      if (this.looks === 8) this.rows.splice(0, this.rows.length, { id: 'listed-id', url: 'https://svc.example.test/incident_list.do' });
+      return pageId === 'shared-id' ? 'https://svc.example.test/incident_list.do' : undefined;
+    }
+    async adopt(url: string): Promise<string | undefined> {
+      this.adopted.push(url);
+      return 'shared-id';
+    }
+  }
+  const b = new Unshared([]);
+  const told: string[] = [];
+  const out = await waitForSignIn(b, target, { ...clock(), onPage: (id) => told.push(id) });
+  assert.deepEqual(out, { ok: true, value: 'captured' });
+  assert.deepEqual(b.adopted, ['https://svc.example.test/incident_list.do'], 'adopted once, only when on the service: never while on the sign-in page');
+  assert.deepEqual(told, ['listed-id', 'shared-id']);
+  assert.equal(b.opened.length, 1, 'no second tab');
+});
+
+test('The service address is opened again, not forced, and the sign-in goes on in the tab that gives', async () => {
+  class Lost extends ListingBrowser {
+    reopened = 0;
+    override async open(url: string): Promise<string> {
+      this.opened.push(url);
+      return 'lost-id';
+    }
+    override async location(pageId?: string): Promise<string | undefined> {
+      this.looks++;
+      return pageId === 'readable-id' ? 'https://svc.example.test/incident_list.do' : undefined;
+    }
+    async adopt(): Promise<string | undefined> {
+      this.reopened++;
+      return 'readable-id';
+    }
+  }
+  const b = new Lost([]);
+  assert.deepEqual(await waitForSignIn(b, target, clock()), { ok: true, value: 'captured' });
+  assert.equal(b.reopened, 1);
+  class NeverReadable extends Lost {
+    override async adopt(): Promise<string | undefined> {
+      this.reopened++;
+      return `again-${this.reopened}`;
+    }
+  }
+  const n = new NeverReadable([]);
+  assert.deepEqual(await waitForSignIn(n, target, clock()), { ok: false, reason: 'closed' }, 'it still ends');
+  assert.equal(n.reopened, 2, 'at most twice per sign-in');
 });

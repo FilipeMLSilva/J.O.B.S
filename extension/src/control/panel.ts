@@ -7,6 +7,7 @@ import { isAutonomous, setSuspended } from '../autonomy/state.js';
 import { ControlEngine, formatControlLabel, formatControlTooltip } from './engine.js';
 import type { ControlNotifier, ControlSidecar, ControlState, ControlView } from './ports.js';
 import { setStopReason } from './stopReason.js';
+import { haltChecks, resumeChecks } from '../devagent/pipeline/checks.js';
 
 class StatusBarView implements ControlView {
   constructor(private readonly item: vscode.StatusBarItem) {}
@@ -41,7 +42,7 @@ export function startControl(context: vscode.ExtensionContext, sidecar: ControlS
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 99);
   item.command = 'jobs.toggleKillSwitch';
   context.subscriptions.push(item);
-  const engine = new ControlEngine(sidecar, new StatusBarView(item), new VsCodeControlNotifier());
+  const engine = new ControlEngine(sidecar, new StatusBarView(item), new VsCodeControlNotifier(), { onStop: haltChecks, onResume: resumeChecks });
   item.text = formatControlLabel({ kind: 'unavailable' });
   // Hidden until the switch is read and found STOPPED (StatusBarView.render).
 

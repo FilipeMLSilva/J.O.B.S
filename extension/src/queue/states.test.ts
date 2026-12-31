@@ -201,7 +201,7 @@ test('not "Needs refinement" when: already refined, in the sprint, not new, star
   assert.equal(classifyTicket(ticket({ sprint: true }), ctx).label, 'Backlog');
   assert.equal(classifyTicket(ticket({ recent: 'updated', labels: [] }), ctx).label, 'Backlog');
   assert.equal(classifyTicket(ticket({ recent: undefined, labels: [] }), ctx).label, 'Backlog');
-  assert.equal(classifyTicket(ticket({ status: 'In Progress' }), ctx).label, 'In Progress by Other', '2026-10-22: started by someone else is watched');
+  assert.equal(classifyTicket(ticket({ status: 'In Progress' }), ctx).label, 'In Progress by Other', 'Started by someone else is watched');
   assert.equal(classifyTicket(ticket({ status: 'Done' }), ctx).label, 'Backlog');
   assert.equal(classifyTicket(ticket({ reporter: undefined, assignee: 'sam' }), ctx).person, 'sam', 'no reporter: the assignee is named');
 });
@@ -1249,4 +1249,14 @@ test('A "behind main" read that failed is unknown, not up to date: Merge is off 
   assert.equal(unknown.ok, false, 'unknown disables Merge');
   assert.match(unknown.reason, /Could not check whether the branch is behind main \(retry\)/);
   assert.equal(mergeability({ ...clean, behindUnknown: true, behindBy: 0 }).ok, false);
+});
+
+import { authorAnsweredMyChanges } from './states.js';
+
+test('Someone else\'s PR is a re-review when its author answered my standing change request in comments, without a new commit', () => {
+  const t = (h: number): string => new Date(Date.parse('2026-12-10T10:00:00Z') + h * 3_600_000).toISOString();
+  assert.equal(authorAnsweredMyChanges({ changesRequestedAt: t(0), myActivityAt: t(0), authorRepliedAt: t(2) }), true);
+  assert.equal(authorAnsweredMyChanges({ changesRequestedAt: t(0), myActivityAt: t(3), authorRepliedAt: t(2) }), false, 'I already looked after the answer');
+  assert.equal(authorAnsweredMyChanges({ changesRequestedAt: t(5), myActivityAt: t(1), authorRepliedAt: t(6) }), false, 'the standing change request is someone else\'s');
+  assert.equal(authorAnsweredMyChanges({ myActivityAt: t(0), authorRepliedAt: t(2) }), false, 'no change request: a reply is not a reason');
 });

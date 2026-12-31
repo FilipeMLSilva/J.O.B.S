@@ -84,7 +84,7 @@ export async function runM1(ctx) {
     id = await open(/^GitHub$/);
     await ctl(id, 'githubCheck');
     await idle();
-    t = await textOf(id);
+    t = await waitFor(async () => { const x = await textOf(id); return /alice-dev/.test(x) ? x : null; }, 'the GitHub proof row', 30000).catch(() => textOf(id)); // idle can be seen before the check starts
     f.check(/alice-dev/.test(t) && /ghe\.example\.test/.test(t), 'GitHub proof names the host and the account from the stand-in', JSON.stringify(t.replace(/\s+/g, ' ').slice(0, 240)));
     await f.shot(rig, 'm1-04-wizard-github-dark.png', 'wizard, GitHub step');
 

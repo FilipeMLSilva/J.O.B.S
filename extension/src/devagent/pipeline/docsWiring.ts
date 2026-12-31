@@ -21,7 +21,7 @@ const SILENT_UI: ResearchUi = {
   error: () => undefined,
 };
 
-const DEFAULT_LIMITS: BudgetLimits = { maxModelRequestsPerRun: 25, maxModelRequestsPerDay: 300 };
+const DEFAULT_LIMITS: BudgetLimits = { maxModelRequestsPerRun: 25, maxModelRequestsPerDay: 0 };
 
 export function buildDocsClosing(deps: {
   sidecar: ResearchSidecar;

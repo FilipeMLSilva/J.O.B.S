@@ -44,6 +44,15 @@ test('an own storage folder that exists but is empty (VS Code creates it) is fil
   assert.equal(fs.existsSync(path.join(w.own, 'cockpit-work.json')), true);
 });
 
+test('a start record alone is not state: the old data still comes over', () => {
+  const w = world();
+  fs.mkdirSync(w.own);
+  fs.writeFileSync(path.join(w.own, 'startup.jsonl'), '{"mark":"activate-begin"}\n');
+  assert.equal(handOverStorage(w.own).kind, 'copied');
+  assert.equal(fs.existsSync(path.join(w.own, 'cockpit-work.json')), true);
+  assert.deepEqual(handOverStorage(w.own), { kind: 'kept-own' });
+});
+
 test('NEVER over existing state: a non-empty own storage is left byte for byte as it is', () => {
   const w = world();
   fs.mkdirSync(w.own);
@@ -190,13 +199,6 @@ test('The offer names every previous id that is installed, and only those', () =
   const ledger = new WorkLedger(new MemoryLedgerStore(), () => NOW);
   syncOldInstallNotice(['previous-publisher.jobs'], ledger, OLD_INSTALL_GATE);
   assert.match(ledger.list().find((r) => r.id === OLD_INSTALL_NOTICE_ID)?.gateText ?? '', /\(previous-publisher\.jobs\) is still installed/);
-});
-
-test('a start-up mark written into the new storage first blocks the handover (so extension.ts must hand over BEFORE startStartupMarks)', async () => {
-  const { appendMark } = await import('../startup.js');
-  const w = world();
-  appendMark(w.own, { name: 'x', atMs: 1, sinceMs: 1 } as never, 'id');
-  assert.equal(handOverStorage(w.own).kind, 'kept-own');
 });
 
 test('activate() calls handOverStorage before startStartupMarks', () => {

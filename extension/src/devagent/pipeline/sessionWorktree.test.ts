@@ -3,13 +3,13 @@
 // names what it is and writes a breakage report; several repos each get their own worktree; a delivered run gives its worktree back
 // (only when everything is pushed), and a run that was not pushed keeps it. REAL git, bare origins, scripted writer / gh / checks.
 
+import { sharded } from '../../testFixtures/shard.js';
 import '../../testEnv.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
 import type { CommandResult } from '../../wizard/types.js';
 import { NodeCommandRunner } from '../../wizard/nodePorts.js';
 import type { DevAgentInput, DevAgentResult, DevAgentUi } from '../engine.js';
@@ -28,9 +28,12 @@ import type { SuiteConfig } from './checkTools.js';
 import type { TestValidateInput, TestValidatorPort } from './testValidate.js';
 import type { ProofBundle, TestingPort } from '../../testing/proof.js';
 import type { SuiteProbe } from './testRun.js';
+import { NONE_SKIPPED } from '../../autonomy/perGate.js';
 import { MAX_REVISE_ROUNDS } from './session.js';
 import { configureHardlines, resetHardlines } from '../../hardlines/check.js';
 import { CriteriaMarks, MemoryMarksStore, setCriteriaMarks } from '../../acceptance/marks.js';
+
+const test = sharded(4);
 
 const API = 'ghe.example.test/acme/widget-api';
 const WEB = 'ghe.example.test/acme/widget-web';
@@ -144,6 +147,10 @@ interface Opts {
   noTestCommand?: boolean;
   /** The testing agent's port (the recipe's environment, the artifacts, the level, the proof kept). */
   testing?: TestingPort;
+  /** The Checks checker gives no verdicts (as after "Go on, not verified"). */
+  noVerdicts?: boolean;
+  /** `jobs.tests.askWhenTheyCannotRun`: the question before going on without a suite. */
+  askTests?: boolean;
 }
 
 function rig(w: World, opts: Opts = {}) {
@@ -225,6 +232,7 @@ function rig(w: World, opts: Opts = {}) {
     worktrees,
     ...(opts.memory ? { memory: opts.memory } : {}),
     ...(opts.gates ? { gates: opts.gates } : {}),
+    ...(opts.askTests ? { autonomy: { skips: () => NONE_SKIPPED, askWhenTestsCannotRun: () => true } } : {}),
     ...(opts.testValidator ? { testValidator: opts.testValidator } : {}),
     selfReview: { review: async () => ({ ok: true as const, verdict: 'pass' as const, findings: [], criteria: [{ n: 1, met: true }], model: 'test' }) }, // A-05: a host with no reviewer asks before pushing; these tests are about something else
     ...(opts.testing ? { testing: opts.testing } : {}),
@@ -238,7 +246,7 @@ function rig(w: World, opts: Opts = {}) {
         if (method === 'review/scanSecrets') return { found: false, count: 0, labels: [] } as T;
         if (method === 'devagent/validate') {
           validate.push(params as Record<string, unknown>);
-          return { status: 'validated', verdicts: [{ acc: 'ACC-1', met: true, reason: 'read it' }] } as T;
+          return { status: 'validated', verdicts: opts.noVerdicts ? [] : [{ acc: 'ACC-1', met: true, reason: 'read it' }] } as T;
         }
         if (method === 'devagent/stepFailed') return { incidentReport: `<storage>/incident-reports/devagent-${String((params as { step?: string }).step)}.md` } as T;
         if (method === 'devagent/checksFailed') return { incidentReport: '<storage>/incident-reports/devagent-checks.md' } as T;
@@ -363,6 +371,26 @@ test('A new run on a worktree that already holds the change keeps it: Developmen
   }
 });
 
+test('a new run on a change Development never finished runs Development over it; a finished one is kept', async () => {
+  const w = makeWorld();
+  try {
+    const memory = new MemoryRunMemory();
+    const first = rig(w, { testFails: true });
+    (first.session as unknown as { deps: { memory: MemoryRunMemory } }).deps.memory = memory;
+    await first.session.run({ ticketKey: 'ABC-123' });
+    const memo = (await memory.read('ABC-123'))!;
+    assert.equal(memo.developed, true);
+    await memory.write('ABC-123', { ...memo, developed: false });
+    const second = rig(w, { cleanup: false });
+    (second.session as unknown as { deps: { memory: MemoryRunMemory } }).deps.memory = memory;
+    await second.session.run({ ticketKey: 'ABC-123' });
+    assert.ok(second.engineCalls.some((c) => !c.task?.startsWith('The code change is written and approved')), 'the writer develops the half written change');
+    assert.equal((await memory.read('ABC-123'))?.developed ?? true, true);
+  } finally {
+    w.done();
+  }
+});
+
 test('The branch\'s own commit is the change, kept and pushed', async () => {
   const w = makeWorld();
   try {
@@ -411,7 +439,7 @@ test('The Tests step runs every mapped suite in full; one that cannot run here (
     const t = rig(w, {
       cleanup: false,
       // "go on" is the person's explicit "Go on, not verified" (the cockpit card's button), not a plain No.
-      gate: (title) => (/could not run here/.test(title) ? { action: 'decline', byPerson: true } : undefined),
+      askTests: true, gate: (title) => (/could not run here/.test(title) ? { action: 'decline', byPerson: true } : undefined),
       suites: [
         { kind: 'unit', command: 'npm run test:unit', framework: 'Jest', specs: 'beside the source file they test', examples: ['src/widget.test.js'] },
         { kind: 'e2e', command: 'npm run test:e2e', framework: 'Detox', build: 'npm run build:e2e', device: true },
@@ -471,7 +499,7 @@ test('a diverged ticket branch is a Needs-you stop: it names the files, writes a
   }
 });
 
-test('W3: the install runs in the new worktree before the writer; a failure is an install stop with a breakage report and the writer never runs', async () => {
+test('W3: the install runs in the new worktree before the writer; a failure is a warning and the run goes on', async () => {
   const w = makeWorld();
   try {
     const installs: string[] = [];
@@ -483,12 +511,12 @@ test('W3: the install runs in the new worktree before the writer; a failure is a
   }
   const w2 = makeWorld();
   try {
+    // J5-10: a failing install is a warning; the worktree is kept and the writer runs
     const bad = rig(w2, { install: async () => ({ ok: false as const, reason: 'The install command `npm ci` exited with code 1.' }) });
     const r = await bad.session.run({ ticketKey: 'ABC-123' });
-    assert.equal(r.kind, 'refused');
-    assert.match(r.kind === 'refused' ? r.reason : '', /npm ci.*exited with code 1.*breakage report was written to .*devagent-install\.md/s);
-    assert.equal(bad.engineCalls.length, 0);
-    assert.ok(bad.sidecarCalls.some((c) => c.method === 'devagent/stepFailed' && c.params.step === 'install'));
+    assert.equal(r.kind, 'delivered', pipelineResultText(r));
+    assert.ok(bad.engineCalls.length > 0);
+    assert.ok(!bad.sidecarCalls.some((c) => c.method === 'devagent/stepFailed' && c.params.step === 'install'));
   } finally {
     w2.done();
   }
@@ -861,6 +889,10 @@ test('A repo setup did not configure runs the tests the change wrote in the Test
     await r.session.run({ ticketKey: 'ABC-123' });
     assert.ok(r.traces.some((l) => /tests: 1 suite\(s\) failed, writer round 1/.test(l)), r.traces.join('\n'));
     assert.ok(r.traces.some((l) => /tests unit: npm test/.test(l)), 'the Tests step ran the repo\'s own test command');
+    // The fix round's writer sees the failure, and "no change" on a red test is asked once more
+    const fixes = r.engineCalls.filter((c) => c.task?.includes('FAIL src/widget.test.js'));
+    assert.ok(fixes.length >= 2, r.engineCalls.map((c) => c.task?.slice(0, 80)).join('\n'));
+    assert.match(fixes[1]!.task!, /^"No change" is not an answer while this test fails[\s\S]*You answered: no further change/);
   } finally {
     w.done();
   }
@@ -1132,6 +1164,7 @@ test('B2: the question about suites that cannot run FAILS CLOSED: a plain No, a 
       const seen: TestValidateInput[] = [];
       const t = rig(w, {
         cleanup: false,
+        askTests: true,
         ...(c.gate ? { gate: c.gate } : {}),
         suites: E2E_SUITES,
         run: simulatorDown,
@@ -1151,11 +1184,43 @@ test('B2: the question about suites that cannot run FAILS CLOSED: a plain No, a 
   }
 });
 
+test('a suite that cannot run here does not stop the run: nobody is asked, the change goes on marked not verified, and the commit question says so', async () => {
+  const w = makeWorld();
+  try {
+    writeScripts(w);
+    const seen: TestValidateInput[] = [];
+    const t = rig(w, { cleanup: false, suites: E2E_SUITES, run: simulatorDown, testValidator: { validate: async (i) => (seen.push(i), await passAll.validate(i)) } });
+    const r = await t.session.run({ ticketKey: 'ABC-123' });
+    assert.equal(r.kind, 'delivered', pipelineResultText(r));
+    assert.equal(t.ui.asked.filter((q) => /could not run here/.test(q)).length, 0, 'no question on the way');
+    assert.equal(seen.length, 1, 'the rest of the step ran');
+    assert.match((r as { unverified?: string }).unverified ?? '', /no iOS simulator is available/);
+    const commit = t.ui.metas.find((m) => /commit/i.test(m.title));
+    assert.match(commit?.detail ?? '', /no iOS simulator is available/, 'the commit question names what did not run');
+    assert.ok((commit?.meta as { guard?: string }).guard, 'no mode answers it for the person');
+  } finally {
+    w.done();
+  }
+});
+
+test('a suite stopped by the kill switch ends the run: it never goes on as "not verified"', async () => {
+  const w = makeWorld();
+  try {
+    writeScripts(w);
+    const t = rig(w, { cleanup: false, suites: E2E_SUITES, run: (command) => (command === 'npm run test:unit' ? { code: null, output: 'stopped', timedOut: false, ms: 1, stopped: true } : undefined), testValidator: passAll });
+    const r = await t.session.run({ ticketKey: 'ABC-123' });
+    assert.equal(r.kind, 'uncommitted', pipelineResultText(r));
+    assert.equal(t.gh.length, 0);
+  } finally {
+    w.done();
+  }
+});
+
 test('B2: the person\'s own "Go on, not verified" (byPerson) is the only decline that goes on, and the change is marked not verified', async () => {
   const w = makeWorld();
   try {
     writeScripts(w);
-    const t = rig(w, { cleanup: false, gate: (title) => (/could not run here/.test(title) ? { action: 'decline', byPerson: true } : undefined), suites: E2E_SUITES, run: simulatorDown, testValidator: passAll });
+    const t = rig(w, { cleanup: false, askTests: true, gate: (title) => (/could not run here/.test(title) ? { action: 'decline', byPerson: true } : undefined), suites: E2E_SUITES, run: simulatorDown, testValidator: passAll });
     const r = await t.session.run({ ticketKey: 'ABC-123' });
     assert.equal(r.kind, 'delivered', pipelineResultText(r));
     assert.match((r as { unverified?: string }).unverified ?? '', /no iOS simulator is available/);
@@ -1229,7 +1294,7 @@ test('N4: "go on without" holds for the worktree state it was chosen on; a chang
     writeScripts(w);
     const t = rig(w, {
       cleanup: false,
-      gate: (title) => (/could not run here/.test(title) ? { action: 'decline', byPerson: true } : undefined),
+      askTests: true, gate: (title) => (/could not run here/.test(title) ? { action: 'decline', byPerson: true } : undefined),
       suites: E2E_SUITES,
       run: simulatorDown,
       // The validator runs after the decision; a file appears in the worktree meanwhile (a later step's work).
@@ -1284,6 +1349,19 @@ test('Review A-03: a resume that starts at Tests with a held change dates it by 
     assert.ok(second.traces.some((l) => /ACC-1's proof .* is about code from before the last change, so it is not used/.test(l)), second.traces.filter((l) => /proof/.test(l)).join(' | '));
   } finally {
     setCriteriaMarks(undefined);
+    w.done();
+  }
+});
+
+test('What the Tests step proved is ticked on the checklist', async () => {
+  const w = makeWorld();
+  try {
+    writeScripts(w);
+    const t = rig(w, { cleanup: false, suites: [{ kind: 'unit', command: 'npm run test:unit' }], testValidator: passAll, noVerdicts: true });
+    const r = await t.session.run({ ticketKey: 'ABC-123' });
+    assert.equal(r.kind, 'delivered', pipelineResultText(r));
+    assert.ok(t.ui.asked.some((q) => /validate the acceptance criteria of ABC-123 \(1 of 1 proven by the tests\)/.test(q)), t.ui.asked.join('\n'));
+  } finally {
     w.done();
   }
 });

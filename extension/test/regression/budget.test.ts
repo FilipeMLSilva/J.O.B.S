@@ -37,7 +37,7 @@ test('the settings readers: negative, fractional, huge and non-numeric values ne
   assert.deepEqual(read(0), { maxModelRequestsPerRun: 0, maxModelRequestsPerDay: 0 }, 'zero is "no limit", and is kept');
   assert.deepEqual(read(24.9), { maxModelRequestsPerRun: 24, maxModelRequestsPerDay: 24 });
   for (const bad of [-1, -0.5, Number.NaN, Number.POSITIVE_INFINITY, '25', null, undefined, {}, [], true]) {
-    assert.deepEqual(read(bad), { maxModelRequestsPerRun: 25, maxModelRequestsPerDay: 300 }, String(bad));
+    assert.deepEqual(read(bad), { maxModelRequestsPerRun: 25, maxModelRequestsPerDay: 0 }, String(bad));
   }
   assert.deepEqual(budgetParams(undefined), {}, 'no source: the sidecar default applies');
   assert.deepEqual(contextParams(() => -1), {});

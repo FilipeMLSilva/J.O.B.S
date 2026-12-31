@@ -34,15 +34,18 @@ export interface ResolvedSlot {
 
 export type SlotResolution = Record<SlotId, ResolvedSlot>;
 
-/** The model role whose built-in model a slot uses when nobody picked one. The four roles in models/roles.ts: plan (Opus), development (Sonnet), light (Haiku). */
+/**
+ * The model role whose built-in model a slot uses when nobody picked one. The four roles in models/roles.ts: plan (Opus), development (Sonnet), light (Haiku).
+ * Opus costs the most, so only planning, writing and judging tests, and Self-Review (`validation`) are on `plan`.
+ */
 export const SLOT_MODEL_ROLE: Readonly<Record<SlotId, ModelRole>> = {
-  orchestrator: 'plan',
+  orchestrator: 'development', // conducts: the planning and judging it calls pick their own slot
   planning: 'plan',
   research: 'development',
   development: 'development',
   tests: 'plan',
   checker: 'development',
-  review: 'plan',
+  review: 'development',
   refinement: 'development',
   docs: 'development',
   pr: 'light',

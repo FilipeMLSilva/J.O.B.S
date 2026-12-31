@@ -106,7 +106,9 @@ export function startStep(runId: string, step: RunStep['id']): void {
     }
     const entry = b.progress.find((p) => p.step === step);
     if (!entry?.phases.some((x) => x.status === 'failed' || x.status === 'sent-back')) return;
-    entry.phases = entry.phases.map((x) => (x.status === 'failed' || x.status === 'sent-back' ? { ...x, status: 'redone' as const } : x));
+    // A failed or sent-back work item
+    // (a writer's part) is dropped, since the next round writes its own; a failed phase is re-run under its own id and turns green in place when it passes
+    entry.phases = entry.phases.filter((x) => !(x.writer && (x.status === 'failed' || x.status === 'sent-back'))).map((x) => (x.status === 'failed' || x.status === 'sent-back' ? { ...x, status: 'redone' as const } : x));
     b.recorder.progress(b.progress.map((p) => ({ step: p.step, phases: p.phases.map((x) => ({ ...x })) })));
   } catch {
     // never throws

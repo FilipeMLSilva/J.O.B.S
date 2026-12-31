@@ -292,6 +292,17 @@ export function unansweredFeedback(pr: Pick<PrInput, 'feedbackAt' | 'lastCommitA
   return said > Math.max(ms(pr.lastCommitAt) || 0, ms(pr.authorRepliedAt) || 0);
 }
 
+/**
+ * A change request that still stands and is yours (your last activity is at or after it), answered by the pull request's author (a comment, a thread
+ * reply or a review) after your last comment or review.
+ */
+export function authorAnsweredMyChanges(pr: Pick<PrInput, 'myActivityAt' | 'changesRequestedAt' | 'authorRepliedAt'>): boolean {
+  const mine = ms(pr.myActivityAt);
+  const asked = ms(pr.changesRequestedAt);
+  const answered = ms(pr.authorRepliedAt);
+  return Number.isFinite(mine) && Number.isFinite(asked) && Number.isFinite(answered) && mine >= asked && answered > mine;
+}
+
 export function hasNewCommitsSinceMe(pr: Pick<PrInput, 'myActivityAt' | 'lastCommitAt'>): boolean {
   const mine = ms(pr.myActivityAt);
   const commit = ms(pr.lastCommitAt);
@@ -418,6 +429,9 @@ export function classifyPr(pr: PrInput, ctx: { now: number; me: string }): Queue
   if (pr.myActivityAt !== undefined && pr.myActivityAt !== '') {
     const letThrough = pr.reReviewIgnored === true && pr.myApproved === true;
     if (hasNewCommitsSinceMe(pr) && !letThrough) return make('re-review', who, 'new commits after your last comment or review', reviewIsOverdue(pr, now) ? { tone: 'red' } : {});
+    // An answer is
+    // a reason to look again too
+    if (authorAnsweredMyChanges(pr)) return make('re-review', who, 'the author answered your requested changes in comments after your last comment or review', reviewIsOverdue(pr, now) ? { tone: 'red' } : {});
     const m = mergeability(pr);
     if (m.ok) return make('ready-to-merge', who, m.reason);
     const approved = pr.review === 'approved';

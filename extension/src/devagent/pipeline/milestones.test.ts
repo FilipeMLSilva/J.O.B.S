@@ -639,6 +639,7 @@ test('Self-Review passes: it reads the diff against the plan and the criteria, t
 test('Self-Review with blocking findings sends the change back to Development with them as the task, then reviews it again before Validation', async () => {
   const sr = reviewer([BLOCKING, PASS_MINOR]);
   const r = rig({ selfReview: sr });
+  r.git.port.pendingDiff = async () => 'diff --git a/src/a.ts b/src/a.ts\n+export const n = 1;';
   const out = await r.session.run({ ticketKey: 'ABC-123' });
   assert.equal(out.kind, 'delivered', JSON.stringify(out));
   assert.deepEqual(stepLines(r.traces).slice(2, 9), ['development', 'tests', 'self-review', 'development', 'tests', 'self-review', 'checks'], 'every Development round runs the tests again before the review');
@@ -736,6 +737,7 @@ test('M3 stop (c) credit cap: the per-run credit cap refusing the review stops t
 test('M3: minor findings never stop the loop: they are listed on the Validation question', async () => {
   const sr = reviewer([...distinct(1), PASS_MINOR]);
   const r = rig({ selfReview: sr });
+  r.git.port.pendingDiff = async () => 'diff --git a/src/a.ts b/src/a.ts\n+export const n = 1;';
   const out = await r.session.run({ ticketKey: 'ABC-123' });
   assert.equal(out.kind, 'delivered', JSON.stringify(out));
   assert.equal(sr.calls.length, 2);
@@ -855,6 +857,14 @@ test('A step started again in the same run supersedes its failed and sent-back p
   assert.deepEqual(progressOf('run-redo')[0]!.phases.map((p) => p.status), ['failed', 'done']);
   startStep('run-redo', 'development');
   assert.deepEqual(progressOf('run-redo')[0]!.phases.map((p) => p.status), ['redone', 'done']);
+  // A writer's failed part is dropped (the next round writes its own); a failed phase re-run under its id turns green in place
+  emitPhase('run-redo', 'development', { id: 'w3', label: 'Part three', status: 'failed', writer: 'dev' });
+  emitPhase('run-redo', 'development', { id: 'w4', label: 'Part four', status: 'done', writer: 'dev' });
+  emitPhase('run-redo', 'development', { id: 'suite', label: 'Run every suite', status: 'failed' });
+  startStep('run-redo', 'development');
+  assert.deepEqual(progressOf('run-redo')[0]!.phases.map((p) => `${p.id}:${p.status}`), ['item:1:redone', 'item:2:done', 'w4:done', 'suite:redone']);
+  emitPhase('run-redo', 'development', { id: 'suite', label: 'Run every suite', status: 'done' });
+  assert.deepEqual(progressOf('run-redo')[0]!.phases.map((p) => `${p.id}:${p.status}`), ['item:1:redone', 'item:2:done', 'w4:done', 'suite:done'], 'the same row, now passed: no new item');
   unbind();
 });
 
@@ -1171,14 +1181,43 @@ test('B8a M3: notes given with the approval are part of the stored plan; a decli
   assert.equal(await s2.read('ABC-123'), undefined);
 });
 
-test('B8a M2: a plan the checks refused twice stops at Needs you with the refusals: no question, no write, no stored plan, no assembled fallback', async () => {
+test('a plan the checks refused twice is a question: "Plan it again" and the person\'s words both reach the Planner, and the run goes on with the new plan', async () => {
+  for (const answer of [{ action: 'approve' as const }, { action: 'revise' as const, instructions: 'src/ghost.ts is new, create it' }]) {
+    const store = new MemoryPlanStore();
+    const given: (string | undefined)[] = [];
+    const planner = {
+      generate: async (i: { instructions?: string }): Promise<PlanResult> => {
+        given.push(i.instructions);
+        return given.length === 1 ? { ok: false, reason: 'refused', refused: ['these files are not in the repository: src/ghost.ts'] } : { ok: true, text: STRUCTURED.plan.trim(), structured: STRUCTURED };
+      },
+    };
+    const r = rig({ planStore: store, planner });
+    const metas: unknown[] = [];
+    const ui = r.ui as unknown as { confirmGate?: (title: string, detail: string, label: string, meta: unknown) => Promise<unknown> };
+    ui.confirmGate = async (title, detail, label, meta) => {
+      if (!/refused twice/.test(title)) return { action: 'approve' };
+      metas.push(meta);
+      assert.match(detail, /src\/ghost\.ts/);
+      assert.equal(label, 'Plan it again');
+      return answer;
+    };
+    const out = await r.session.run({ ticketKey: 'ABC-123' });
+    assert.equal(out.kind, 'delivered', JSON.stringify(out));
+    assert.equal(given.length, 2);
+    assert.match(given[1]!, /src\/ghost\.ts/);
+    if (answer.action === 'revise') assert.match(given[1]!, /is new, create it/);
+    assert.ok((metas[0] as { guard?: string }).guard, 'no mode answers it');
+  }
+});
+
+test('B8a M2: a plan the checks refused twice, with the question stopped, ends at Needs you with the refusals: no write, no stored plan, no assembled fallback', async () => {
   const store = new MemoryPlanStore();
-  const r = rig({ planStore: store, planner: { generate: async (): Promise<PlanResult> => ({ ok: false, reason: 'the plan checks refused the plan twice', refused: ['13.2: these files are not in the repository and are not marked new: src/ghost.ts'] }) } });
+  const r = rig({ planStore: store, ui: Object.assign(new FakeUi(true), { by: { 'plan-approve': false } }), planner: { generate: async (): Promise<PlanResult> => ({ ok: false, reason: 'the plan checks refused the plan twice', refused: ['13.2: these files are not in the repository and are not marked new: src/ghost.ts'] }) } });
   const out = await r.session.run({ ticketKey: 'ABC-123' });
   assert.equal(out.kind, 'uncommitted');
   assert.match(out.kind === 'uncommitted' ? out.reason : '', /Needs you/);
   assert.match(out.kind === 'uncommitted' ? out.reason : '', /src\/ghost\.ts/);
-  assert.equal(r.ui.asked('plan-approve').length, 0);
+  assert.equal(r.ui.asked('plan-approve').length, 1);
   assert.equal(r.writerCalls.length, 0);
   assert.equal(await store.read('ABC-123'), undefined);
 });
@@ -1203,11 +1242,11 @@ test('B8a M4: a ruling by the Planner drops the finding but is NOT an RLCD label
 
 test('B8a: a need no available tool can do, stated by the Planner, stops at Needs you with the list: never dropped, never planned around', async () => {
   const store = new MemoryPlanStore();
-  const r = rig({ planStore: store, planner: { generate: async (): Promise<PlanResult> => ({ ok: false, reason: 'cannot', notAchievable: [{ need: 'a Kubernetes cluster', missingCapability: 'k8s.write' }] }) } });
+  const r = rig({ planStore: store, ui: Object.assign(new FakeUi(true), { by: { 'plan-approve': false } }), planner: { generate: async (): Promise<PlanResult> => ({ ok: false, reason: 'cannot', notAchievable: [{ need: 'a Kubernetes cluster', missingCapability: 'k8s.write' }] }) } });
   const out = await r.session.run({ ticketKey: 'ABC-123' });
   assert.equal(out.kind, 'uncommitted');
   assert.match(out.kind === 'uncommitted' ? out.reason : '', /Needs you.*a Kubernetes cluster \(missing capability: k8s\.write\)/);
-  assert.equal(r.ui.asked('plan-approve').length, 0);
+  assert.equal(r.ui.asked('plan-approve').length, 1);
   assert.equal(r.writerCalls.length, 0);
   assert.equal(await store.read('ABC-123'), undefined);
 });
@@ -1392,7 +1431,7 @@ test('B8c M4: in Checks, a writer with "no further change" puts the question to 
   const checks = {
     runner: { run: async () => ({ code: failing ? 1 : 0, output: failing ? 'FAIL: 1 failing' : 'ok', timedOut: false, ms: 1 }) },
     root: '/repo',
-    commands: async () => ({ test: 'npm test', source: 'the repo profile' }),
+    commands: async () => ({ configured: true as const, lint: ['eslint .'], suites: [] as SuiteConfig[], source: 'the setup configuration' }),
     checkout: () => ({ cwd: '/repo', addDirs: [] }),
   };
   const noChange = (): { r: Rig; asks: string[] } => {

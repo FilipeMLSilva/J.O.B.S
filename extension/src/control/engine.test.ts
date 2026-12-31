@@ -67,3 +67,15 @@ test('labels distinguish stopped, idle and unavailable', () => {
   assert.match(formatControlLabel({ kind: 'known', stopped: false, runningCount: 0 }), /idle/);
   assert.match(formatControlLabel({ kind: 'unavailable' }), /unavailable/);
 });
+
+test('Stop all also ends the commands J.O.B.S started in this window, and Resume lets them start again', async () => {
+  const calls: string[] = [];
+  const sidecar = new FakeControlSidecar((m) => (m === 'control/stopAll' ? { cancelledCount: 1 } : m === 'control/status' ? { stopped: false, runningCount: 0 } : {}));
+  const notifier = new FakeControlNotifier();
+  const engine = new ControlEngine(sidecar, new FakeControlView(), notifier, { onStop: () => (calls.push('stop'), 2), onResume: () => void calls.push('resume') });
+  await engine.stopAll();
+  assert.deepEqual(calls, ['stop']);
+  assert.match(JSON.stringify(notifier), /ended 2 commands it had started/);
+  await engine.resume();
+  assert.deepEqual(calls, ['stop', 'resume', 'resume'], 'resume, then the status read follows the switch');
+});

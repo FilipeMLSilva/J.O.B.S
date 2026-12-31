@@ -3,7 +3,7 @@
   "assertions": [
     { "name": "PR 13 (behind): the click is refused", "type": "exit", "step": 0, "equals": 2 },
     { "name": "PR 13: the panel had Merge disabled and said why", "type": "output", "step": 0, "stream": "stdout", "matches": "\"stage\":\"panel\",\"canMerge\":false.*\"no:branch\"" },
-    { "name": "PR 13: the fresh re-check says the branch is behind main", "type": "output", "step": 0, "stream": "stdout", "matches": "\"status\":\"refused\".*Branch is behind main" },
+    { "name": "PR 13: the fresh re-check says the branch is behind main", "type": "output", "step": 0, "stream": "stdout", "matches": "\"status\":\"refused\".*Branch is 3 commits behind main" },
     { "name": "PR 13 was never merged", "type": "journal", "where": { "who": "gh", "merge": true, "number": 13 }, "min": 0, "max": 0 },
     { "name": "PR 12: merged and the ticket moved", "type": "exit", "step": 1, "equals": 0 },
     { "name": "PR 12: all five statuses held before the click", "type": "output", "step": 1, "stream": "stdout", "matches": "\"stage\":\"panel\",\"canMerge\":true,\"checks\":\\[\"ok:comments\",\"ok:ci\",\"ok:approval\",\"ok:branch\",\"ok:conflicts\"\\]" },

@@ -113,6 +113,27 @@ export interface BasePorts {
 }
 
 export async function typecheckBase(git: GitFn, root: string, command: string, run: RunInDir, ports: BasePorts = {}): Promise<BaseTypecheck> {
+  const out = await runAtBase(git, root, command, run, ports, 'typecheck');
+  if ('unavailable' in out) return out;
+  if (out.timedOut) return { unavailable: 'the typecheck at the base did not finish in time' };
+  const errors = parseTypeErrors(out.output, out.prefix);
+  if (out.code !== 0 && errors.length === 0) return { unavailable: 'the typecheck at the base failed without a TypeScript error to read' };
+  return { errors };
+}
+
+/** The merge-base of HEAD and the default branch (its SHA), for a result cached per base. */
+export function baseShaOf(git: GitFn, root: string): string | undefined {
+  const at = repoPrefix(git, root);
+  const mb = at ? mergeBase(git, at.top) : undefined;
+  return mb && 'sha' in mb ? mb.sha : undefined;
+}
+
+/**
+ * Runs `command` at the merge-base of HEAD and the default branch in a throwaway worktree (outside the person's checkout, removed afterwards), in the same
+ * sub-folder. `node_modules` is linked in read-only so the base resolves the same packages. Shared by the typecheck and the test-suite baselines.
+ * Never throws.
+ */
+export async function runAtBase(git: GitFn, root: string, command: string, run: RunInDir, ports: BasePorts = {}, what = 'command'): Promise<{ code: number | null; output: string; timedOut: boolean; prefix: string; sha: string } | { unavailable: string }> {
   const rmfs = { unlink: fsp.unlink, rmdir: fsp.rmdir, lstat: fsp.lstat, rm: fsp.rm, ...ports.fs };
   const at = repoPrefix(git, root);
   if (!at) return { unavailable: 'the folder is not in a git repository' };
@@ -137,12 +158,9 @@ export async function typecheckBase(git: GitFn, root: string, command: string, r
       }
     }
     const r = await run(command, join(wt(), at.prefix));
-    if (r.timedOut) return { unavailable: 'the typecheck at the base did not finish in time' };
-    const errors = parseTypeErrors(r.output, at.prefix);
-    if (r.code !== 0 && errors.length === 0) return { unavailable: 'the typecheck at the base failed without a TypeScript error to read' };
-    return { errors };
+    return { code: r.code, output: r.output, timedOut: r.timedOut, prefix: at.prefix, sha: mb.sha };
   } catch (e) {
-    return { unavailable: `the base could not be typechecked (${e instanceof Error ? e.message : String(e)})` };
+    return { unavailable: `the ${what} could not be run at the base (${e instanceof Error ? e.message : String(e)})` };
   } finally {
     // Links first: a recursive delete must never follow one into the person's node_modules.
     let linksGone = true;

@@ -70,3 +70,18 @@ test('commands, questions and tool results reach the journal through the runner 
   assert.equal(journalSection([]), '');
   assert.equal(resultWords({ kind: 'refused', reason: 'a hook refused it' }), 'a hook refused it');
 });
+
+import { recentRunEnd } from './runJournal.js';
+
+test('The run that ended lately is found (so following it never starts a new one); an older end, or none, is not', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'jobs-rj-end-'));
+  const j = new RunJournal(dir);
+  j.begin('ABC-1', 'run-1', {});
+  j.end('ABC-1', { kind: 'failed', text: 'pipeline push rejected' });
+  const at = Date.parse(readJournal(j.list('ABC-1')[0]!).entries.at(-1)!.at);
+  const ended = recentRunEnd(j, 'ABC-1', at + 60_000, 3_600_000);
+  assert.equal(ended?.kind, 'failed');
+  assert.match(ended!.text, /push rejected/);
+  assert.equal(recentRunEnd(j, 'ABC-1', at + 7_200_000, 3_600_000), undefined, 'ended too long ago');
+  assert.equal(recentRunEnd(j, 'ABC-2', at, 3_600_000), undefined, 'no run of that ticket');
+});

@@ -21,6 +21,9 @@ export type HandoverResult =
   | { kind: 'same' } // this IS the oldest id (a build without a publisher): nothing older to copy
   | { kind: 'failed'; error: string };
 
+/** Files a start of J.O.B.S writes before it holds anything of the person's: a storage with only these is still a new one. */
+const START_RECORDS: ReadonlySet<string> = new Set(['startup.jsonl']);
+
 function entries(dir: string): string[] | undefined {
   try {
     return fs.readdirSync(dir);
@@ -52,12 +55,13 @@ export function handOverStorage(ownDir: string, previous: string | readonly stri
   // Anything at the own path that is not an empty folder (a file, a non-empty folder) is existing state: left alone.
   if (fs.existsSync(ownDir) && !fs.statSync(ownDir).isDirectory()) return { kind: 'kept-own' };
   const own = entries(ownDir);
-  if (own && own.length > 0) return { kind: 'kept-own' };
+  if (own?.some((f) => !START_RECORDS.has(f))) return { kind: 'kept-own' };
   const partial = `${ownDir}.handover-partial`;
   try {
     fs.rmSync(partial, { recursive: true, force: true }); // a leftover of an interrupted copy: a folder this function made
     copy(old, partial);
-    if (own) fs.rmdirSync(ownDir); // empty (checked above), so a plain rmdir: it cannot remove anything
+    for (const f of own ?? []) fs.rmSync(path.join(ownDir, f)); // start records only (checked above); the copy has made it whole
+    if (own) fs.rmdirSync(ownDir); // empty now, so a plain rmdir: it cannot remove anything
     fs.renameSync(partial, ownDir);
     return { kind: 'copied', from: old, fromId, files: countFiles(ownDir) };
   } catch (err) {

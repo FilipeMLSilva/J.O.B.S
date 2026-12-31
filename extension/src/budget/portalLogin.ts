@@ -209,11 +209,11 @@ export interface PortalLoginSettings {
 export type PortalLoginExtras = Partial<Pick<PortalLoginOptions, 'watch' | 'afterSignIn' | 'now' | 'sleep' | 'pollMs' | 'waitMs'>>;
 
 /** The sign-in in VS Code's integrated browser only; undefined when its tools are not there (a background renewal opens no window). */
-export async function portalEmbeddedLogin(s: Pick<PortalLoginSettings, 'origin' | 'loginPath' | 'embedded'>, now: () => number = Date.now): Promise<PortalLoginOutcome | undefined> {
+export async function portalEmbeddedLogin(s: Pick<PortalLoginSettings, 'origin' | 'loginPath' | 'embedded'>, now: () => number = Date.now, opts: { quietOnly?: boolean } = {}): Promise<PortalLoginOutcome | undefined> {
   const origin = s.origin().trim();
   if (!origin) return { ok: false, reason: 'not-configured' };
   if (!s.embedded?.available()) return undefined;
-  const r = await s.embedded.signIn(portalSignInTarget(origin, s.loginPath(), now));
+  const r = await s.embedded.signIn(portalSignInTarget(origin, s.loginPath(), now), opts.quietOnly ? { quietOnly: true } : undefined);
   return r.ok ? { ok: true, tokens: r.value } : { ok: false, reason: r.reason, ...(r.detail ? { detail: r.detail } : {}) };
 }
 

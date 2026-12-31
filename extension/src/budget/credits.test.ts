@@ -124,17 +124,47 @@ test('cached input is clamped to the input and negative counts cost nothing', ()
   assert.equal(creditsFor(sonnet, { inputTokens: 1_000, cachedInputTokens: -50, outputTokens: -9 }), creditsFor(sonnet, { inputTokens: 1_000, outputTokens: 0 }));
 });
 
-test('an unknown model is billed at Sonnet rates, so it is never under-counted', () => {
-  const sonnet = resolveRates('claude-sonnet-5.5');
+test('an unknown model is billed at the dearest rates listed, so it is never under-counted', () => {
   for (const m of ['mystery-model-9', 'gpt-9', '', undefined]) {
     const r = resolveRates(m);
     assert.equal(r.source, 'other', `model ${String(m)}`);
-    assert.deepEqual(r.rates, sonnet.rates, `model ${String(m)}`);
+    assert.deepEqual(r.rates, { input: 4, cachedInput: 1, output: 20 }, `model ${String(m)}`);
   }
-  const t = { inputTokens: 40_000, cachedInputTokens: 30_000, outputTokens: 3_000 };
-  assert.equal(creditsFor(resolveRates('mystery'), t), 5.3);
-  // ...and it is never cheaper than any listed model.
-  for (const row of DEFAULT_RATE_TABLE) assert.ok(creditsFor(resolveRates('mystery'), t) >= creditsFor(resolveRates(row.match[0] ?? 'zzz'), t) - 1e-9);
+  // 10K uncached x $4 + 30K cached x $1 + 3K out x $20 = $0.13.
+  assert.equal(creditsFor(resolveRates('mystery'), { inputTokens: 40_000, cachedInputTokens: 30_000, outputTokens: 3_000 }), 13);
+  // Never cheaper than any listed model, in any column, under or over a long-context threshold.
+  const sizes = [40_000, 250_000];
+  for (const row of DEFAULT_RATE_TABLE) {
+    for (const inputTokens of sizes) {
+      for (const t of [{ inputTokens, outputTokens: 0 }, { inputTokens, cachedInputTokens: inputTokens, outputTokens: 0 }, { inputTokens: 0, outputTokens: inputTokens }]) {
+        assert.ok(creditsFor(resolveRates('mystery'), t) >= creditsFor(resolveRates(row.match[0] ?? 'zzz'), t) - 1e-9, `${row.id} ${JSON.stringify(t)}`);
+      }
+    }
+  }
+});
+
+test('each model id or name finds its own row: Opus, Haiku 5.5 and Haiku 4.5', () => {
+  assert.equal(resolveRates('claude-opus-5.5').source, 'opus');
+  assert.equal(resolveRates('Claude Opus 5.5').source, 'opus');
+  for (const m of ['claude-haiku-5.5', 'Claude Haiku 5.5', 'claude-haiku-5-5']) assert.equal(resolveRates(m).source, 'haiku55', m);
+  for (const m of ['claude-haiku-4.5', 'Claude Haiku 4.5']) assert.equal(resolveRates(m).source, 'haiku', m);
+  // Haiku 5.5: 100K in x $0.10 = 1 credit; one token more bills the whole call at $0.50.
+  const h = resolveRates('claude-haiku-5.5');
+  assert.equal(creditsFor(h, { inputTokens: 100_000, outputTokens: 0 }), 1);
+  assert.equal(creditsFor(h, { inputTokens: 200_000, outputTokens: 10_000 }), 12.5);
+  assert.equal(creditsFor(h, { inputTokens: 200_000, cachedInputTokens: 200_000, outputTokens: 0 }), 1);
+});
+
+test('a cap counts an Opus call double a Sonnet call of the same size', () => {
+  const t = { inputTokens: 100_000, outputTokens: 10_000 };
+  const sonnet = rig({ perDay: 50 });
+  sonnet.svc.record('development', 'claude-sonnet-5.5', t);
+  assert.equal(sonnet.ledger.used('day'), 30);
+  assert.equal(sonnet.svc.check(), undefined);
+  const opus = rig({ perDay: 50 });
+  opus.svc.record('development', 'claude-opus-5.5', t);
+  assert.equal(opus.ledger.used('day'), 60);
+  assert.equal(opus.svc.check()?.scope, 'day');
 });
 
 test('rates are read from the tunables at call time, never written into the logic', () => {
@@ -187,7 +217,7 @@ test('record() writes one row per call with the credits, the exact model id and 
   const day = r.ledger.breakdown('day');
   assert.deepEqual(Object.keys(day.byRole).sort(), ['chat', 'summarize']);
   assert.equal(day.byRole.chat?.calls, 1);
-  assert.equal(day.byModel.unknown?.credits, 2);
+  assert.equal(day.byModel.unknown?.credits, 4); // 2K out on the `other` row's $20
 });
 
 test('a ledger that cannot write keeps counting in memory, and record() never throws', () => {
@@ -434,7 +464,7 @@ test('creditsSummary: used today and this month with the caps, and a cap of 0 re
 
 test('creditLines: used and remaining per period, per role and model, and the level near 80% and at the cap', () => {
   const r = rig({ perDay: 100, perMonth: 3000, perRun: 0 });
-  r.svc.record('summarize', 'gemini-x', credits(10)); // unknown: Sonnet rates
+  r.svc.record('summarize', 'gemini-x', credits(5)); // unknown: $20 out, so 5K tokens are 10 credits
   r.svc.record('chat', 'claude-sonnet-5.5', credits(20));
   r.svc.record('chat', 'claude-sonnet-5.5', credits(20));
   let v = creditLines(r.svc);
@@ -539,19 +569,32 @@ test('The per-run cap is automatic unless set: none before a real budget read, t
 
 import { periodCapsFrom } from './creditTable.js';
 
-test('Day and month caps are 140 / 3000 until the portal budget is read, then come from it; a value the person set wins', () => {
-  const now = Date.UTC(2026, 10, 17, 12); // 17 Nov, 12:00 UTC
-  const none = { today: 0, month: 0, sinceRead: 0 };
-  assert.deepEqual(periodCapsFrom({}, undefined, none, now), { perDay: 140, perMonth: 3000 }, 'no real budget yet: the defaults');
-  assert.deepEqual(periodCapsFrom({ perDay: 50 }, undefined, none, now), { perDay: 50, perMonth: 3000 });
-  // $29 left, read at noon, resets 1 Dec: 14 days (today included); J.O.B.S used 20 today and 300 this month, 10 of them since the read.
-  const real = { remainingUsd: 29, fetchedAt: now - 1, resetAt: '2026-12-01T00:00:00Z' };
-  const caps = periodCapsFrom({}, real, { today: 20, month: 300, sinceRead: 10 }, now);
-  assert.equal(caps.perMonth, 300 + 2890, 'used this month + left now (2,900 - 10 since the read)');
-  assert.equal(caps.perDay, Math.floor((2890 + 20) / 14), 'what was left this morning, spread over the days to the reset');
-  assert.deepEqual(periodCapsFrom({ perDay: 0, perMonth: 5000 }, real, { today: 20, month: 300, sinceRead: 10 }, now), { perDay: 0, perMonth: 5000 }, 'set by the person: kept (0 = no cap)');
-  const used = periodCapsFrom({}, { remainingUsd: 0.05, fetchedAt: now - 1 }, { today: 3, month: 40, sinceRead: 5 }, now);
-  assert.equal(used.perMonth, 40, 'nothing left now: the month cap is what is already used, so the next call stops');
+test('No daily limit and no guessed monthly one; the month follows the real budget once it is read, and a value the person set wins', () => {
+  const none = { month: 0, sinceRead: 0 };
+  assert.deepEqual(periodCapsFrom({}, undefined, none), { perDay: 0, perMonth: 0 }, 'nothing set, no budget read: no cap');
+  assert.deepEqual(periodCapsFrom({ perDay: 50 }, undefined, none), { perDay: 50, perMonth: 0 });
+  // $29 left at the read; J.O.B.S used 300 this month, 10 of them since the read.
+  const real = { remainingUsd: 29, fetchedAt: 1 };
+  assert.deepEqual(periodCapsFrom({}, real, { month: 300, sinceRead: 10 }), { perDay: 0, perMonth: 300 + 2890 }, 'used this month + left now, and still no daily limit');
+  assert.deepEqual(periodCapsFrom({ perDay: 70, perMonth: 5000 }, real, { month: 300, sinceRead: 10 }), { perDay: 70, perMonth: 5000 }, 'set by the person: kept');
+  assert.deepEqual(periodCapsFrom({ perMonth: 0 }, real, { month: 300, sinceRead: 10 }), { perDay: 0, perMonth: 0 }, '0 is no cap');
+  assert.equal(periodCapsFrom({}, { remainingUsd: 0.05 }, { month: 40, sinceRead: 5 }).perMonth, 40, 'nothing left now: the month cap is what is already used, so the next call stops');
+});
+
+test('two windows on one ledger file: each sees what the other spent, so a cap is shared and the figures agree', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobs-ledger-'));
+  try {
+    const row = (credits: number): CreditRow => ({ at: Date.now(), role: 'planning', model: 'm', inputTokens: 1, cachedInputTokens: 0, outputTokens: 1, credits, rates: 'other', estimated: true });
+    const a = new CreditLedger(dir);
+    const b = new CreditLedger(dir);
+    a.record(row(1));
+    assert.equal(b.used('day'), 1);
+    b.record(row(2));
+    a.record(row(4));
+    assert.deepEqual([a.used('day'), b.used('day')], [7, 7], 'both count all three rows, none twice');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('Runs side by side: each ticket\'s run cap counts its own calls (and calls made for no ticket), never another run\'s; the day cap still counts them all', async () => {

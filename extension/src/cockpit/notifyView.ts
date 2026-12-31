@@ -81,9 +81,12 @@ export function unreadOfItem(item: QueueItem, counts: Readonly<Record<string, nu
 /** The queue item an entry belongs to, among `items` (already grouped by ticket, so a PR of a collapsed ticket resolves to the collapsed item). */
 export function itemFor(entry: Pick<NotifyEntry, 'item' | 'target'>, items: readonly QueueItem[]): QueueItem | undefined {
   const k = keyOfRef(refOf(entry));
-  if (!k) return undefined;
+  // An entry about a row with no ticket key or pull request (ad-hoc work, an agent row) names the row itself
+  const id = (entry.item ?? '').trim();
+  const byId = id ? items.find((i) => i.id === id) ?? items.find((i) => i.children?.some((c) => c.id === id)) : undefined;
+  if (!k) return byId;
   // A collapsed item first (the ticket is one record), then a row with the same key.
-  return items.find((i) => i.kind === 'prgroup' && keysOfItem(i).includes(k)) ?? items.find((i) => keysOfItem(i).includes(k));
+  return items.find((i) => i.kind === 'prgroup' && keysOfItem(i).includes(k)) ?? items.find((i) => keysOfItem(i).includes(k)) ?? byId;
 }
 
 /** The unread notifications a focused item reads (its row, its collapsed item, a PR inside it). */

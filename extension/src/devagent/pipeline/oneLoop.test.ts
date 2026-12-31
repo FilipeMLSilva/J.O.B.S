@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { AFTER_REVIEW, FLOW_EDGES, flowShortcuts, type FlowEdge } from './session.js';
+import { sessionSource } from '../../testFixtures/sessionSource.js';
 
 test('D2 structural: no path from Development (or any writer re-entry) reaches Validation, Checks, Docs or Commit without Self-Review', () => {
   assert.deepEqual(flowShortcuts(FLOW_EDGES), []);
@@ -43,7 +44,7 @@ test('D2 structural: a round that changed nothing (no-change) is the ONLY edge a
 });
 
 test('D2 structural: every phase the loop in session.ts moves to is an edge target of the table, and the table has no edge the loop never takes', () => {
-  const s = readFileSync(join(__dirname, 'session.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const s = sessionSource();
   const body = s.slice(s.indexOf('private async workflow('), s.indexOf('private async workflow(') + 60_000);
   const targets = new Set([...body.matchAll(/\bphase = '([a-z-]+)'/g)].map((m) => m[1]!));
   const known = new Set(FLOW_EDGES.map((e) => e.to));

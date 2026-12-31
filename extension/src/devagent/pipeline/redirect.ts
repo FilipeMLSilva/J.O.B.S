@@ -13,6 +13,8 @@ import type { PipelineRunInput } from './session.js';
 import { SetupState } from './setup.js';
 import { namesTicket } from './takeover.js';
 import { samePathIn } from './worktree.js';
+import { clearItemStop } from '../../control/itemStops.js';
+import { stopRun } from './runStop.js';
 
 const lines = (t: string): string[] => t.split('\n').map((l) => l.trim()).filter(Boolean);
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
@@ -196,10 +198,19 @@ export interface RedirectDeps {
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-/** Waits for the ticket's run to end (its question was closed); false when it is still working after ~20 s. */
-async function ended(key: string, deps: RedirectDeps): Promise<boolean> {
-  for (let n = 0; n < 80 && deps.running(key); n++) await (deps.wait ?? sleep)(250);
-  return !deps.running(key);
+/**
+ * Waits for the ticket's run to end (its question was closed); false when it is still working after ~60 s. A run still in a step is stopped first (runStop.ts: its commands end now), so the rewind or the sync pre-empts it.
+ */
+async function ended(key: string, deps: RedirectDeps, why: string): Promise<boolean> {
+  if (deps.running(key)) {
+    const r = stopRun(key, `replaced: ${why}`, deps.gates);
+    deps.note?.(key, `[jobs-devagent] the run was stopped to go on with: ${why}${r.killed ? ` (${r.killed} running command(s) ended)` : ''}`);
+  }
+  for (let n = 0; n < 240 && deps.running(key); n++) await (deps.wait ?? sleep)(250);
+  if (deps.running(key)) return false;
+  // the stopped run cleared its own mark when it ended; cleared here too, so the run started next is never born stopped
+  clearItemStop(key, 'dev');
+  return true;
 }
 
 const planFile = (storagePath: string, key: string): string => join(storagePath, `plan-${key.toUpperCase()}.md`);
@@ -259,7 +270,7 @@ export async function rewindRun(req: RewindRequest, deps: RedirectDeps): Promise
 
   const why = `going back to ${label}${moves ? ` in ${named.map((c) => c.name).join(', ')}` : ''}${words ? ' with your instructions' : ''}`;
   const closed = deps.gates.replace(key, why);
-  if (!(await ended(key, deps))) return `${key}'s run is still working on a step, so nothing was changed. Try again in a moment, or stop it with Stop all.`;
+  if (!(await ended(key, deps, why))) return `${key}'s run was told to stop, but it is still finishing a model call, so nothing was changed yet. Call this again in a moment: it goes on as soon as the run has ended.`;
   const said: string[] = [];
   if (closed.length) said.push(`Closed ${plural(closed.length, 'pending question')} (${closed.map((g) => g.step).join(', ')}): replaced`);
   const previous = plan.memo !== 'keep' && words ? await previousPlan(deps, key) : undefined;
@@ -344,7 +355,7 @@ export async function adoptWork(key: string, w: TicketWork, deps: Pick<RedirectD
 /**
  * The bookkeeping of adopting the places of work (the chat's `syncRun`, and the check at run start): the run is pinned to their repositories, each worktree and
  * branch becomes the run's (another J.O.B.S worktree of the same checkout is left as it is, no longer used), and a plan approved for other repositories is no
- * longer taken as approved. 2.5.2 (ACME-1891): every place is adopted, one per repository, and a repository the run was already pinned to whose worktree still
+ * longer taken as approved. Every place is adopted, one per repository, and a repository the run was already pinned to whose worktree still
  * holds a change stays pinned (it was unpinned before). Returns what it did, in words, and how the run resumes: at Self-Review, after Planning when no plan was
  * approved for the change.
  */
@@ -449,7 +460,7 @@ export async function syncRun(req: SyncRequest, deps: RedirectDeps): Promise<str
   }
   const names = take.map((w) => w.repo).join(', ');
   const closed = deps.gates.replace(key, `adopted the work in ${names}`);
-  if (!(await ended(key, deps))) return `Found ${folderLine(take)}, but ${key}'s run is still working on a step, so nothing was changed. Try again in a moment, or stop it with Stop all.`;
+  if (!(await ended(key, deps, `adopted the work in ${names}`))) return `Found ${folderLine(take)}, but ${key}'s run was told to stop and is still finishing a model call, so nothing was changed yet. Call jobsSyncPipeline again in a moment.`;
   const adopted = await adoptAll(key, take, deps);
   const said = [`Adopted: ${folderLine(take)}`, ...(closed.length ? [`Closed ${plural(closed.length, 'pending question')} (${closed.map((g) => g.step).join(', ')}): replaced`] : []), ...adopted.said];
   if (ownFolder.length) said.push(`Also found in your own folder (not adopted: J.O.B.S never switches your folder): ${folderLine(ownFolder)}`);

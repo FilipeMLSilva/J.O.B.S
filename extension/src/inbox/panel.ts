@@ -159,7 +159,20 @@ export function registerInbox(
     storagePath: storageDir,
     repos,
     prs: new GhPrLister(runner, cwd, (r) => ghw.qualify(r)),
-    tickets: new JiraTicketSearch(jira),
+    tickets: new JiraTicketSearch(jira, () => [vscode.workspace.getConfiguration('jobs').get<string>('jira.projectKey') ?? '', ...(projectMap()?.configuredProjectKeys() ?? [])]),
+    filters: () => {
+      const cfg = vscode.workspace.getConfiguration('jobs');
+      const list = (k: string): string[] => {
+        const v = cfg.get<unknown>(k);
+        return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+      };
+      return {
+        prs: liveSettings.prsIgnore(),
+        tickets: liveSettings.ticketsIgnore(),
+        hiddenTypes: [...hiddenTypesFrom((key) => cfg.get<unknown>(key)), ...list('po.hiddenTypes')],
+        hiddenLabels: list('po.hiddenLabels'),
+      };
+    },
     clock: { now: () => Date.now() },
     timers: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) },
     state: {
@@ -210,6 +223,7 @@ export function registerInbox(
     sidecar,
     degraded: getDegraded,
     repos,
+    defaultHost: () => defaultHost.resolve(),
     prFeed: (host) => new GhPrFeed(ghw.api(host), host), // gh is the transport: the same conditional (ETag / Last-Modified) reads, through the wrapper
     board,
     store: new FileFeedStore(storageDir),

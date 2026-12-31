@@ -1,22 +1,124 @@
 //
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFile, spawn, spawnSync } from 'node:child_process';
-import { promises as fsp } from 'node:fs';
+import { existsSync, promises as fsp } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { answersLocally } from '../../net/localHttp.js';
+import { killTree } from '../../resilience/stopTree.js';
+import { tunable } from '../../resilience/tunables.js';
 import { checkCommandRefusal, lookupRepoChecks, type CheckKind, type SuiteConfig } from './checkTools.js';
 import { commandRefusal, fsInspectEnv, readScripts, scriptOf, typecheckFor, type PackageScripts } from './scriptSafety.js';
+import { installMissing, programOfCommand, unavailableReason, type SuiteProbe } from './suiteUnavailable.js';
 import { newErrors, parseTypeErrors, repoPrefix, touchedErrors, typecheckBase, type BaseTypecheck, type GitFn, type TypeSortResult } from './typecheckBase.js';
+import { baselineLine, judgeAgainstBase } from './testBaseline.js';
+import { scopedE2e, scopePorts, type E2eScope } from './e2eScope.js';
+import { itemStopReason } from '../../control/itemStops.js';
 
 /** The git the base typecheck asks (rev-parse, merge-base, a throwaway worktree): this file owns starting processes. */
-const gitSync: GitFn = (cwd, args) => {
+export const gitSync: GitFn = (cwd, args) => {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, timeout: 120_000 });
   return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err: ((r.stderr ?? '') + (r.error?.message ?? '')).trim() };
 };
 
 /** What a command run is given before it is stopped. The profile's `build` is the typecheck step. */
 export const DEFAULT_CHECK_TIMEOUT_MS = 10 * 60_000;
+
+/** The limit in force NOW, from the `timeout.checks.ms` tunable (default 600 s). */
+export function checkTimeoutMs(): number {
+  return tunable('timeout.checks.ms');
+}
+
+// Every process tree a
+// check starts is tracked here, so the kill switch ends them all and no new one starts until Resume.
+const liveTrees = new Set<number>();
+let halted = false;
+// Each tree is tagged with the ticket whose run
+// started it, so one run's commands can be ended without touching another's
+const owners = new AsyncLocalStorage<string>();
+const ownerOf = new Map<number, string>();
+
+/** Runs `fn` as the work of `key`'s run: every command it starts belongs to that run (`haltChecksFor`). */
+export function withCheckOwner<T>(key: string, fn: () => T): T {
+  return owners.run(key.trim().toUpperCase(), fn);
+}
+
+/** Ends every command `key`'s run started (its suites, servers, probes). The run's stop mark (control/itemStops.ts) keeps new ones from starting. */
+export function haltChecksFor(key: string): number {
+  const k = key.trim().toUpperCase();
+  let n = 0;
+  for (const [pid, owner] of [...ownerOf]) {
+    if (owner !== k) continue;
+    stoppedTrees.add(pid);
+    killTree(pid);
+    liveTrees.delete(pid);
+    ownerOf.delete(pid);
+    n++;
+  }
+  return n;
+}
+
+const track = (pid: number | undefined): void => {
+  if (!pid) return;
+  liveTrees.add(pid);
+  const o = owners.getStore();
+  if (o) ownerOf.set(pid, o);
+};
+/** Trees a stop ended. On Windows a killed program ends with an exit code (1), not a signal, so the code alone reads as a failed test. */
+const stoppedTrees = new Set<number>();
+const untrack = (pid: number | undefined): void => {
+  if (!pid) return;
+  liveTrees.delete(pid);
+  ownerOf.delete(pid);
+};
+/** The run this call belongs to has been stopped (Stop on its row, jobsStopPipeline, a rewind). */
+const ownerStopped = (): boolean => {
+  const o = owners.getStore();
+  return !!o && itemStopReason(o, 'dev') !== undefined;
+};
+
+/** Stop all: kill every check and background process tree J.O.B.S started, and refuse new ones until `resumeChecks`. Returns how many were killed. */
+export function haltChecks(): number {
+  halted = true;
+  const n = liveTrees.size;
+  for (const pid of [...liveTrees]) {
+    stoppedTrees.add(pid);
+    killTree(pid);
+  }
+  liveTrees.clear();
+  ownerOf.clear();
+  return n;
+}
+
+/** Resume: commands may start again. */
+export function resumeChecks(): void {
+  halted = false;
+}
+
+export function checksHalted(): boolean {
+  return halted;
+}
+
+/** Process trees still running (tests, the kill-switch wiring). */
+export function liveCheckCount(): number {
+  return liveTrees.size;
+}
+
+const JEST_DONE = /Ran all test suites|Test Suites:\s+.*\d+ total/;
+const JEST_HANGING = /Jest did not exit one second after the test run has completed|Force exiting Jest|A worker process has failed to exit gracefully/;
+
+/**
+ * A Jest run that has printed its summary and says it cannot exit is finished. The exit code it would have had, read from its
+ * summary (1 when a suite or test failed, else 0), or undefined while it is not that.
+ */
+export function jestFinishedButHanging(output: string): number | undefined {
+  if (!JEST_HANGING.test(output) || !JEST_DONE.test(output)) return undefined;
+  return /Test Suites:[^\n]*\d+ failed|Tests:[^\n]*\d+ failed/.test(output) ? 1 : 0;
+}
+
+/** How long a run waits after Jest says it cannot exit before it ends the tree. */
+export const JEST_HANG_GRACE_MS = 10_000;
 /** Output kept per command (the tail, which is where a failure is). Output beyond it is drained and dropped. */
 export const MAX_CHECK_OUTPUT = 12_000;
 
@@ -42,6 +144,10 @@ export interface CheckRun {
   output: string;
   timedOut: boolean;
   ms: number;
+  /** Ended (or never started) by the kill switch: not a failure of the change. */
+  stopped?: boolean;
+  /** The folder it was to run in does not exist (the worktree was deleted). */
+  missingCwd?: boolean;
 }
 
 export interface CheckRunner {
@@ -118,20 +224,44 @@ export class ProcessCheckRunner implements CheckRunner {
 
   run(command: string, cwd: string, timeoutMs: number, keepChars: number = MAX_CHECK_OUTPUT): Promise<CheckRun> {
     const started = Date.now();
+    // A stopped J.O.B.S starts nothing, and a missing worktree is said as such (it was "lint exited 127: spawn /bin/sh ENOENT")
+    if (halted) return Promise.resolve({ code: null, output: 'J.O.B.S is stopped (kill switch): the command was not started.', timedOut: false, ms: 0, stopped: true });
+    if (ownerStopped()) return Promise.resolve({ code: null, output: 'This run was stopped: the command was not started.', timedOut: false, ms: 0, stopped: true });
+    if (!existsSync(cwd)) return Promise.resolve({ code: 127, output: `the worktree folder ${cwd} is missing: it was deleted or moved, so the command could not run.`, timedOut: false, ms: 0, missingCwd: true });
+    const owner = owners.getStore();
     return new Promise((resolve) => {
       let out = '';
       let timedOut = false;
       let settled = false;
+      let hang: ReturnType<typeof setTimeout> | undefined;
+      let hangCode: number | undefined;
       const finish = (code: number | null, extra = '') => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        resolve({ code, output: (out + extra).slice(-keepChars), timedOut, ms: Date.now() - started });
+        if (hang) clearTimeout(hang);
+        const ended = child.pid !== undefined && stoppedTrees.delete(child.pid);
+        const stopped = !timedOut && (ended || ((halted || (owner !== undefined && itemStopReason(owner, 'dev') !== undefined)) && code === null));
+        untrack(child.pid);
+        resolve({ code: hangCode ?? code, output: (out + extra).slice(-keepChars), timedOut, ms: Date.now() - started, ...(stopped ? { stopped: true } : {}) });
       };
       const child = spawn(command, { cwd, shell: true, env: childEnv(this.env), windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+      track(child.pid);
       const keep = (c: string) => {
         out += c;
         if (out.length > keepChars * 4) out = out.slice(-keepChars * 2);
+        if (!hang && hangCode === undefined) {
+          const code = jestFinishedButHanging(out);
+          if (code !== undefined) {
+            hang = setTimeout(() => {
+              hangCode = code;
+              out += `\n[J.O.B.S] Jest printed its result but did not exit (open handles); the run was ended after ${JEST_HANG_GRACE_MS / 1000} s and its own result kept.`;
+              killTree(child.pid);
+              setTimeout(() => finish(code), 2000).unref();
+            }, JEST_HANG_GRACE_MS);
+            hang.unref?.();
+          }
+        }
       };
       child.stdout.setEncoding('utf8');
       child.stderr.setEncoding('utf8');
@@ -155,21 +285,20 @@ export class ProcessCheckRunner implements CheckRunner {
  */
 export function startBackground(command: string, cwd: string, env: NodeJS.ProcessEnv = process.env): { stop: () => void } {
   try {
+    if (halted || ownerStopped()) return { stop: () => undefined };
     const child = spawn(command, { cwd, shell: true, env: servedEnv(env), windowsHide: true, detached: process.platform !== 'win32', stdio: 'ignore' });
     child.on('error', () => undefined);
-    return { stop: () => killTree(child.pid) };
+    const pid = child.pid;
+    track(pid);
+    child.on('exit', () => untrack(pid));
+    return {
+      stop: () => {
+        untrack(pid);
+        killTree(pid);
+      },
+    };
   } catch {
     return { stop: () => undefined };
-  }
-}
-
-function killTree(pid: number | undefined): void {
-  if (!pid) return;
-  try {
-    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-    else process.kill(-pid, 'SIGKILL');
-  } catch {
-    // already gone
   }
 }
 
@@ -244,6 +373,29 @@ export async function resolveRepoCommands(src: CommandSources): Promise<RepoComm
   };
 }
 
+/** The real probes of this machine. Never throws, never shows a window. */
+export const systemProbe: SuiteProbe = {
+  async tool(program) {
+    if (!/^[\w.-]+$/.test(program)) return false;
+    return (await probeRun(process.platform === 'win32' ? 'where' : 'which', [program])).ok;
+  },
+  async devices(kind) {
+    if (kind === 'ios') {
+      const r = await probeRun('xcrun', ['simctl', 'list', 'devices', 'booted']);
+      return r.ok ? r.out.split(/\r?\n/).filter((l) => /\(Booted\)/.test(l)).length : undefined;
+    }
+    const r = await probeRun('adb', ['devices']);
+    return r.ok ? r.out.split(/\r?\n/).slice(1).filter((l) => /\tdevice\b/.test(l)).length : undefined;
+  },
+};
+
+/** Which of these repository-relative paths git ignores (the import check: a generated file is absent from a fresh worktree). Not a checkout, or no git: none. */
+export function gitIgnored(root: string, paths: readonly string[]): Promise<Set<string>> {
+  return new Promise((resolve) => {
+    execFile('git', ['-c', 'core.quotePath=false', 'check-ignore', '--', ...paths], { cwd: root, windowsHide: true, timeout: 30_000 }, (_e, stdout) => resolve(new Set(String(stdout ?? '').split(/\r?\n/).filter(Boolean))));
+  });
+}
+
 export interface ChecksRunResult {
   ok: boolean;
   /** Every command that ran, in order. */
@@ -258,6 +410,8 @@ export interface ChecksRunResult {
   text: string;
   /** Set when a part ran but could not be fully proven (the typecheck could not be compared with the base). Nothing failed; it is "not verified", not "passed". */
   unverified?: string;
+  /** Of `ran`: the ones that failed only on what the base branch already fails. */
+  alreadyFailing?: { command: string; how: string }[];
 }
 
 /** M-7: runs EXACTLY what is configured for one checkout: the profile's typecheck when named, each lint command, each suite, in that
@@ -269,11 +423,11 @@ export async function runConfiguredChecks(
   root: string,
   runner: CheckRunner,
   timeoutMs: number,
-  opts: { at?: string; trace?: (line: string) => void; changed?: readonly string[]; /** The base typecheck of this run, one entry per repo and command, so it is made once. */ baseCache?: Map<string, Promise<BaseTypecheck>>; /** 2.4.5: suites the Tests step settled (by command). */ skipSuites?: ReadonlyMap<string, 'passed' | 'unavailable' | 'not-covered'>; /** 2.5.5 (ABC-2061): suites that failed in the Tests step on this same change after its writer rounds: their failure stands, they are not run again. */ failedSuites?: ReadonlyMap<string, string> } = {},
+  opts: { at?: string; trace?: (line: string) => void; changed?: readonly string[]; /** The base typecheck of this run, one entry per repo and command, so it is made once. */ baseCache?: Map<string, Promise<BaseTypecheck>>; /** Suites the Tests step settled (by command). */ skipSuites?: ReadonlyMap<string, 'passed' | 'unavailable' | 'not-covered'>; /** Suites that failed in the Tests step on this same change after its writer rounds: their failure stands, they are not run again. */ failedSuites?: ReadonlyMap<string, string>; /** Compare a failing unit or integration suite with the base branch, test by test. */ baseline?: boolean; /** The ticket, for an E2E suite's `scope` (with `changed`). */ ticketKey?: string; /** The ticket's words: a failing test they name counts even when the base fails it too. */ ticketText?: string } = {},
 ): Promise<ChecksRunResult> {
   const at = opts.at ? ` in ${opts.at}` : '';
   const configured = cmds.configured === true;
-  const plan: { label: string; command: string; policed: boolean }[] = [];
+  const plan: { label: string; command: string; policed: boolean; timeoutMs?: number; scope?: E2eScope }[] = [];
   const skipped: string[] = [];
   // The checkout's own package.json decides which script may be the typecheck, and refuses any script a check must never run.
   const exists = (rel: string): Promise<boolean> => fsp.access(join(root, rel)).then(() => true, () => false);
@@ -293,12 +447,13 @@ export async function runConfiguredChecks(
   for (const command of lint) plan.push({ label: 'lint', command, policed: true });
   if (lint.length === 0) skipped.push(configured ? 'lint: none configured in setup, skipped' : 'lint: not configured in setup, skipped');
   const suites = configured ? (cmds.suites ?? []) : cmds.test ? [{ kind: 'unit' as CheckKind, command: cmds.test }] : [];
-  for (const s of suites) plan.push({ label: s.kind === 'unit' && !configured ? 'test' : s.kind, command: s.command, policed: configured });
+  for (const s of suites) plan.push({ label: s.kind === 'unit' && !configured ? 'test' : s.kind, command: s.command, policed: configured, ...(suiteTimeoutMs(s) ? { timeoutMs: suiteTimeoutMs(s) } : {}), ...(s.kind === 'e2e' && s.scope ? { scope: s.scope } : {}) });
   if (suites.length === 0 && configured) skipped.push('tests: none configured in setup, skipped');
   const inspectEnv = fsInspectEnv(root);
   const ran: string[] = [];
   const summary: string[] = [];
   const unverified: string[] = [];
+  const alreadyFailing: { command: string; how: string }[] = [];
   for (const step of plan) {
     const settled = step.label !== 'typecheck' && step.label !== 'lint' ? opts.skipSuites?.get(step.command) : undefined;
     if (settled === 'passed') {
@@ -322,6 +477,7 @@ export async function runConfiguredChecks(
     const unsafe = commandRefusal(step.command, inspectEnv);
     if (unsafe) {
       skipped.push(`${step.label} \`${step.command}\`: refused (${unsafe})`);
+      unverified.push(`${step.label} \`${step.command}\`${at} was refused, so it did not run`);
       opts.trace?.(`[jobs-devagent] pipeline ${step.label}: \`${step.command}\` refused: ${unsafe}`);
       continue;
     }
@@ -329,6 +485,7 @@ export async function runConfiguredChecks(
       const why = checkCommandRefusal(step.command);
       if (why) {
         skipped.push(`${step.label} \`${step.command}\`: refused (${why})`);
+        unverified.push(`${step.label} \`${step.command}\`${at} was refused, so it did not run`);
         continue;
       }
     }
@@ -337,14 +494,28 @@ export async function runConfiguredChecks(
     const testing = step.label !== 'typecheck' && step.label !== 'lint';
     // A test run that updates snapshots (`jest -u`) passes whatever the snapshots say: said, so nobody trusts it for that.
     const updating = testing ? updatesSnapshots(step.command, pkg) : undefined;
-    if (updating) {
+    // An E2E suite with a scope runs only the scenarios the change touches (e2eScope.ts)
+    const scoped = step.scope && opts.changed ? await scopedE2e(step.scope, opts.changed, opts.ticketKey, scopePorts(root, gitSync)) : undefined;
+    const narrowed = scoped && !checkCommandRefusal(scoped.command) && !commandRefusal(scoped.command, inspectEnv) ? scoped : undefined;
+    if (narrowed) opts.trace?.(`[jobs-devagent] pipeline e2e${at}: only the scenarios of ${narrowed.why}: \`${narrowed.command}\``);
+    // A run that would update snapshots runs without the update when it can, so a snapshot mismatch fails it and no snapshot file is rewritten
+    const plain = narrowed ? narrowed.command : updating ? withoutSnapshotUpdate(step.command, pkg, pm) : undefined;
+    if (plain) {
+      opts.trace?.(`[jobs-devagent] pipeline ${step.label}: \`${step.command}\` ${updating}; running \`${plain}\` instead, so snapshots are checked, not rewritten`);
+    } else if (updating) {
       opts.trace?.(`[jobs-devagent] pipeline ${step.label}: \`${step.command}\` ${updating}: a snapshot mismatch cannot fail it`);
       summary.push(`${step.label} \`${step.command}\`${at} ${updating}, so a snapshot mismatch cannot fail it (J.O.B.S puts back the snapshot files it rewrites)`);
     }
     // Tests keep more of their output, so the failing suite's own error is still there when the summary scrolls it away.
-    const full = testing ? fullRunOf(step.command, pkg) : undefined;
+    const full = testing ? fullRunOf(plain ?? step.command, pkg) ?? plain : undefined;
     if (full) opts.trace?.(`[jobs-devagent] pipeline ${step.label}: \`${step.command}\` runs only the tests of uncommitted files; running \`${full}\``);
-    const r = await runner.run(full ?? step.command, root, timeoutMs, typecheck ? MAX_TYPECHECK_OUTPUT : testing ? MAX_TEST_OUTPUT : MAX_CHECK_OUTPUT);
+    const limit = step.timeoutMs ?? timeoutMs;
+    const r = await runner.run(full ?? step.command, root, limit, typecheck ? MAX_TYPECHECK_OUTPUT : testing ? MAX_TEST_OUTPUT : MAX_CHECK_OUTPUT);
+    // Said as what it is
+    if (r.stopped || r.missingCwd) {
+      const detail = r.stopped ? `The ${step.label} command \`${step.command}\`${at} was stopped by the kill switch (not a failure of the change).` : `The worktree folder${at} is missing (${root}): the ${step.label} command could not run. Rewind to Development to recreate it.`;
+      return { ok: false, ran, summary, skipped, failure: { label: r.stopped ? 'stopped' : 'worktree', command: step.command, detail }, text: detail };
+    }
     // A typecheck fails the change for the errors it ADDS to the base (merge-base with the default branch), wherever they are.
     // Only when the base cannot be typechecked is the old rule used (errors in the touched files), and then the result is "not verified".
     if (typecheck && r.code !== 0 && !r.timedOut) {
@@ -383,9 +554,41 @@ export async function runConfiguredChecks(
         return { ok: false, ran, summary, skipped, failure: { label: step.label, command: step.command, detail }, text: detail };
       }
     }
+    if (testing && r.code !== 0 && !r.timedOut && onlyObsoleteSnapshots(r.output)) {
+      ran.push(full ?? step.command);
+      summary.push(`${step.label} \`${full ?? step.command}\`${at}: every test passed; it exited ${r.code} only because of obsolete snapshot files (a warning, not a failure of the change)`);
+      continue;
+    }
+    // A failing suite whose every failing test also fails on the base branch adds no failure
+    if (testing && opts.baseline && step.label !== 'e2e' && r.code !== 0 && !r.timedOut) {
+      const v = await judgeAgainstBase(gitSync, root, full ?? step.command, r.output, (c, cwd) => runner.run(c, cwd, limit, MAX_TEST_OUTPUT), opts.ticketText);
+      opts.trace?.(`[jobs-devagent] pipeline ${step.label}: ${baselineLine(v)}`);
+      if (v.kind === 'inherited') {
+        ran.push(full ?? step.command);
+        alreadyFailing.push({ command: full ?? step.command, how: `no new failure (${v.existing.length} test(s) fail, all of them on the base branch too)` });
+        summary.push(`${step.label} \`${full ?? step.command}\`${at}: passed against the base branch (${baselineLine(v)})`);
+        continue;
+      }
+      if (v.kind === 'new') {
+        const detail = `The ${step.label} command \`${step.command}\`${at} exited with code ${r.code}: ${baselineLine(v, 30)}.\n${failureOf(r.output)}`;
+        return { ok: false, ran, summary, skipped, failure: { label: step.label, command: step.command, detail }, text: detail };
+      }
+    }
+    // a check that could not run here (a missing tool or install, the time limit) says nothing about the change: not verified, never its failure
     if (r.code !== 0 || r.timedOut) {
-      const how = r.timedOut ? `did not finish within ${Math.round(timeoutMs / 1000)} s and was stopped` : `exited with code ${r.code}`;
-      const detail = `The ${step.label} command \`${step.command}\`${at} ${how}.
+      const why = r.timedOut
+        ? `did not finish within ${Math.round(limit / 1000)} s (the limit is the \`timeout.checks.ms\` tunable${testing ? ", or the suite's `timeoutSeconds` in jobs.checks.repos" : ''})`
+        : (installMissing(root, r.output) ?? (await unavailableReason(r.output, r.code, programOfCommand(step.command), systemProbe)));
+      if (why) {
+        const said = `${step.label} \`${step.command}\`${at} could not run: ${why}`;
+        opts.trace?.(`[jobs-devagent] pipeline ${said}; going on, not verified`);
+        skipped.push(said);
+        unverified.push(said);
+        continue;
+      }
+    }
+    if (r.code !== 0) {
+      const detail = `The ${step.label} command \`${step.command}\`${at} exited with code ${r.code}.
 ${testing ? failureOf(r.output) : tailOf(r.output)}`;
       return { ok: false, ran, summary, skipped, failure: { label: step.label, command: step.command, detail }, text: detail };
     }
@@ -399,7 +602,7 @@ ${testing ? failureOf(r.output) : tailOf(r.output)}`;
     summary.push(`${step.label} \`${full ?? step.command}\`${at}: passed`);
   }
   const text = [...summary, ...skipped].join('; ') || 'no checks configured';
-  return { ok: true, ran, summary, skipped, text, ...(unverified.length ? { unverified: unverified.join('; ') } : {}) };
+  return { ok: true, ran, summary, skipped, text, ...(unverified.length ? { unverified: unverified.join('; ') } : {}), ...(alreadyFailing.length ? { alreadyFailing } : {}) };
 }
 
 /** A TypeScript compiler's errors split by whether their file is one the change touched (the fallback rule, used only when the base cannot be typechecked).
@@ -443,7 +646,57 @@ export function ranNoTests(output: string): boolean {
   return /No tests found(?:, exiting with code| related to files changed)|Test Suites:\s+0 (?:of|total)|Tests:\s+0 total|No test files found|\b0 passing\b|collected 0 items|no tests to run|running 0 tests|Ran 0 tests/i.test(output);
 }
 
+/**
+ * A Jest run whose tests and suites all passed and whose only complaint is obsolete snapshot files (`--ci` turns those into exit 1).
+ * Any failed test, failed suite or written/updated snapshot mismatch keeps it a failure.
+ */
+export function onlyObsoleteSnapshots(output: string): boolean {
+  if (!/snapshot files? obsolete|obsolete snapshot/i.test(output)) return false;
+  const tests = /Tests:\s+([^\n]*)\d+ total/.exec(output)?.[0];
+  const suites = /Test Suites:\s+([^\n]*)\d+ total/.exec(output)?.[0];
+  if (!tests || !suites) return false;
+  return !/failed/.test(tests) && !/failed/.test(suites) && !/snapshots?\s+failed/i.test(output);
+}
+
+/** A suite's own limit (`timeoutSeconds` in jobs.checks.repos), in ms, or undefined for the global one. */
+export function suiteTimeoutMs(s: Pick<SuiteConfig, 'timeoutSeconds'>): number | undefined {
+  const t = s.timeoutSeconds;
+  return typeof t === 'number' && Number.isFinite(t) && t >= 10 ? Math.min(Math.round(t), 24 * 3600) * 1000 : undefined;
+}
+
 const SNAPSHOT_UPDATE = /(^|\s)(-u|--updateSnapshot|--update-snapshots?|--updateSnapshots?)(\s|=|$)/;
+
+const SNAPSHOT_FLAG_TOKEN = /^(-u|--updateSnapshot|--update-snapshots?|--updateSnapshots?|--updateSnapshot=true|-u=true)$/;
+const SHELL_OPS = /&&|\|\||[|;<>`$]/;
+
+/**
+ * The same test run WITHOUT the snapshot update. A command that passes the flag itself drops it; a package script whose body is one plain Jest or Vitest
+ * call is run through the package manager's exec with the flag dropped and the rest kept (plus any argument the command added). Undefined: the command
+ * updates no snapshot, or its script is not that simple (it runs as configured, and the snapshot files it rewrites are put back afterwards).
+ */
+export function withoutSnapshotUpdate(command: string, pkg: PackageScripts | undefined, pm = 'npm'): string | undefined {
+  const words = command.trim().split(/\s+/);
+  if (words.some((w) => SNAPSHOT_FLAG_TOKEN.test(w))) return words.filter((w) => !SNAPSHOT_FLAG_TOKEN.test(w)).join(' ');
+  const name = pkg ? scriptOf(command, pkg) : undefined;
+  const body = name ? pkg!.scripts[name]?.trim() : undefined;
+  if (!name || !body || SHELL_OPS.test(body)) return undefined;
+  const bodyWords = body.split(/\s+/);
+  if (!bodyWords.some((w) => SNAPSHOT_FLAG_TOKEN.test(w))) return undefined;
+  const env: string[] = [];
+  while (bodyWords.length && /^[A-Za-z_]\w*=\S*$/.test(bodyWords[0]!)) env.push(bodyWords.shift()!);
+  if (!/^(jest|vitest)$/.test(bodyWords[0] ?? '')) return undefined;
+  // what the command passes after the script name (`yarn test:ci --maxWorkers=2`, `npm run test:ci -- --maxWorkers=2`)
+  const at = words.indexOf(name);
+  const extra = (at >= 0 ? words.slice(at + 1) : []).filter((w) => w !== '--');
+  const exec = pm === 'yarn' ? 'yarn' : pm === 'pnpm' ? 'pnpm exec' : pm === 'bun' ? 'bunx' : 'npx --no-install';
+  return [...env, exec, ...bodyWords.filter((w) => !SNAPSHOT_FLAG_TOKEN.test(w)), ...extra].join(' ');
+}
+
+/** The package manager a checkout uses, from its lockfile. */
+export async function packageManagerOf(root: string): Promise<string> {
+  const has = (f: string): Promise<boolean> => fsp.access(join(root, f)).then(() => true, () => false);
+  return (await has('pnpm-lock.yaml')) ? 'pnpm' : (await has('yarn.lock')) ? 'yarn' : (await has('bun.lockb')) ? 'bun' : 'npm';
+}
 
 /** Why the test command updates snapshots (`its script 'test:ci' passes -u`), or undefined. */
 export function updatesSnapshots(command: string, pkg?: PackageScripts): string | undefined {

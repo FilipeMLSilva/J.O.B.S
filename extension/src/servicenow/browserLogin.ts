@@ -307,15 +307,33 @@ export class BrowserLogin {
   }
 
   /** The sign-in in VS Code's integrated browser: the session, or why not in a sentence. Calls that arrive together share one tab. */
-  embeddedLogin(): Promise<{ ok: true; session: SnowSession } | { ok: false; reason: string }> {
+  embeddedLogin(opts: { quietOnly?: boolean } = {}): Promise<{ ok: true; session: SnowSession } | { ok: false; reason: string }> {
     const e = this.s.embedded;
     if (!e) throw new Error("This host offers no sign-in in VS Code's browser.");
     if (!e.available()) return Promise.resolve({ ok: false, reason: e.unavailableReason() });
     const origin = this.s.origin();
     if (!origin) throw new Error('The ServiceNow address is not set: jobs.servicenow.url (or JOBS_SERVICENOW_URL).');
+    // A quiet-only try (another service just signed in with the same SSO) runs on its own and never opens J.O.B.S's window
+    if (opts.quietOnly) {
+      return e.signIn(snowSignInTarget(origin, this.s.now ?? Date.now), { quietOnly: true }).then((r) => {
+        if (!r.ok) return { ok: false, reason: signInFailureText('ServiceNow', r) };
+        this.paused = false;
+        this.cooldownUntil = 0;
+        return { ok: true, session: r.value };
+      });
+    }
     this.embeddedRun ??= e
       .signIn(snowSignInTarget(origin, this.s.now ?? Date.now))
-      .then((r): { ok: true; session: SnowSession } | { ok: false; reason: string } => {
+      .then(async (r): Promise<{ ok: true; session: SnowSession } | { ok: false; reason: string }> => {
+        if (!r.ok && r.reason === 'unreadable' && this.available()) {
+          // The tab is there but VS Code's tools cannot read it: J.O.B.S's own window takes the session instead
+          this.s.trace?.("[jobs-servicenow] VS Code's browser tools could not read the sign-in tab; signing in in J.O.B.S's own browser window instead");
+          const s = await this.login({ silentFirst: true });
+          if (!s) return { ok: false, reason: `${signInFailureText('ServiceNow', r)} J.O.B.S's own browser window was tried instead, but no signed-in ServiceNow page appeared in time.` };
+          this.paused = false;
+          this.cooldownUntil = 0;
+          return { ok: true, session: s };
+        }
         if (!r.ok) return { ok: false, reason: signInFailureText('ServiceNow', r) };
         this.paused = false;
         this.cooldownUntil = 0;

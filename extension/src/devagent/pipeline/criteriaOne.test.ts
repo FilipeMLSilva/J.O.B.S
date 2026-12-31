@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { acceptanceFor } from './session.js';
+import { sessionSource } from '../../testFixtures/sessionSource.js';
 
 const SRC = join(__dirname, '..', '..');
 const code = (rel: string): string => readFileSync(join(SRC, rel), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
@@ -26,7 +27,7 @@ test('acceptanceFor: the service list first; else the ticket text; else one titl
 });
 
 test('the pipeline and the in-depth review reach the same acceptanceFor', () => {
-  const session = code('devagent/pipeline/session.ts');
+  const session = sessionSource();
   assert.match(session, /export async function acceptanceFor\(/, 'the one function is exported at module level');
   assert.match(session, /return acceptanceFor\(\{ criteria: this\.deps\.criteria/, 'the pipeline session delegates to it');
   const panel = code('viewers/panel.ts');

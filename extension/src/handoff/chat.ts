@@ -21,6 +21,8 @@ import type { HandoffEntry, HandoffRole } from '../context/types.js';
 import { HandoffBoard, type TranscriptPort } from './board.js';
 import { DEFAULT_TEMPLATES, fence, renderBrief, type Templates } from './brief.js';
 import { DEV_AGENT, PO_AGENT } from '../chats/agents.js';
+import { poTools } from '../chats/poTools.js';
+import { recordPersonDecision } from '../devagent/pipeline/personDecisions.js';
 
 /** The History title word of each role. The three the person asked for come first; checker and docs get a word of their own. */
 export const CHAT_LABEL: Readonly<Record<HandoffRole, string>> = {
@@ -230,6 +232,8 @@ export class HandoffThreads {
       this.deps.trace(`[jobs-handoff] agent note not written to the transcript: ${err instanceof Error ? err.message : String(err)}`);
     }
     this.board().concludeInChat(id, text);
+    // The person's decision also joins the ticket's intent-shift record (the pipeline's Self-Review, the pull request description)
+    recordPersonDecision(h.ticket, text, 'note');
     this.deps.trace(`[jobs-handoff] agent note recorded for ${h.role} ${h.ticket} (${id})`);
     return `Recorded in the log of this handoff for ${h.role} ${h.ticket}.`;
   }
@@ -327,6 +331,7 @@ export async function openNamedChat(ports: OpenPorts, chat: { title: string; que
         }
       }
     }
+    poTools.opens(chat);
     await ports.exec('workbench.action.chat.open', { ...(chat.agent ? { mode: chat.agent } : {}), query: chat.query, ...model });
     ports.trace(`[${tag}] opened "${chat.title}" in its own chat (naming: ${naming}${chat.agent ? `, agent ${chat.agent}` : ''})`);
     return { ok: true, naming };

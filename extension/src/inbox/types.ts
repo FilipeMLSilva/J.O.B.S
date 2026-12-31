@@ -18,6 +18,8 @@ export interface TicketRow {
   status?: string;
   /** M6: Jira's own priority name, when the search returned it. */
   priority?: string;
+  issuetype?: string;
+  labels?: string[];
   kind: 'assigned' | 'new';
 }
 

@@ -2,10 +2,12 @@
 // the J.O.B.S tools it serves (its own manifest, run through `vscode.lm.invokeTool`, so every tool keeps its own checks and confirmations), the
 // synced agents' plugin when no chat shows it, and the bell when a background session waits for the person.
 
+import { offered } from './agents.js';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { noteTurn, readTurns } from '../budget/turnLog.js';
 import { workLedger } from '../cockpit/ledgerHub.js';
 import { notifyService } from '../notify/register.js';
 import { noteReplacedChat } from './archivedChat.js';
@@ -48,7 +50,10 @@ export function backgroundChats(context: vscode.ExtensionContext): BackgroundCha
       }
       throw new Error('no agent host is running for this VS Code');
     },
-    tools: () => decls,
+    tools: () => {
+      const cfg = vscode.workspace.getConfiguration('jobs');
+      return offered(decls, { aws: cfg.get<boolean>('aws.enabled', false), itsm: cfg.get<boolean>('itsm.enabled', true) && !!cfg.get<string>('servicenow.url', '').trim() });
+    },
     replaced: (title, oldUri) => noteReplacedChat(title, oldUri),
     // The chats J.O.B.S opens start on Allow all unless `jobs.dispatch.chatApprovals` says otherwise
     approvals: () => approvalsOf(vscode.workspace.getConfiguration('jobs.dispatch').get<string>('chatApprovals', 'allowAll')),
@@ -93,6 +98,7 @@ export function backgroundChats(context: vscode.ExtensionContext): BackgroundCha
     needsInput: (title) =>
       void notifyService()?.raise({ type: 'followup', tone: 'needs_you', item: title, title, text: `${title} is waiting for you in its chat (a question or a confirmation).`, target: { command: 'jobs.openItemChat', args: { title }, kind: 'pipeline', item: title } }),
     trace: (line) => console.log(line),
+    turnLog: { note: (line) => noteTurn(context.globalStorageUri.fsPath, line), read: () => readTurns(context.globalStorageUri.fsPath) },
   });
   context.subscriptions.push({ dispose: () => (chats?.dispose(), (chats = undefined)) });
   // After a reload, the chats the earlier window served get J.O.B.S back as their client (once the work list is loaded)

@@ -1,4 +1,17 @@
 [
-  { "match": "open a pull request on", "answer": "n", "note": "the PR is DECLINED: no PR and no Jira move (listed first: the commit-and-push body also mentions the pull request)" },
-  { "match": "commit and push", "answer": "y", "note": "the ONE commit-and-push gate is approved: the commit and the push stay" }
+  {
+    "match": "validate the acceptance criteria",
+    "answer": "y",
+    "note": "the person agrees with what the checker found"
+  },
+  {
+    "match": "open a pull request on",
+    "answer": "n",
+    "note": "the PR is DECLINED: no PR and no Jira move (listed first: the commit-and-push body also mentions the pull request)"
+  },
+  {
+    "match": "commit and push",
+    "answer": "y",
+    "note": "the ONE commit-and-push gate is approved: the commit and the push stay"
+  }
 ]

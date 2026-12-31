@@ -11,6 +11,13 @@ import type { PrDto, PrListPort, TicketRow, TicketSearchPort } from './types.js'
 export const ASSIGNED_JQL = 'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC';
 export const NEW_JQL = 'created >= -7d AND statusCategory != Done ORDER BY created DESC';
 const SEARCH_LIMIT = 50;
+const PROJECT_KEY_RE = /^[A-Z][A-Z0-9_]{1,19}$/;
+
+/** `jql` limited to `projects` (the usual project and those of `jobs.projects`); none configured leaves it as it is. Pure. */
+export function scopedJql(jql: string, projects: readonly string[]): string {
+  const keys = [...new Set(projects.map((p) => p.trim().toUpperCase()).filter((p) => PROJECT_KEY_RE.test(p)))];
+  return keys.length ? `project in (${keys.join(', ')}) AND ${jql}` : jql;
+}
 const PR_LIMIT = 100;
 
 export class GhPrLister implements PrListPort {
@@ -63,13 +70,22 @@ export function issuesFromSearch(raw: unknown, kind: TicketRow['kind']): TicketR
     if (key.length === 0 || summary.length === 0) continue;
     const p = (issue?.fields as { priority?: { name?: unknown } | string } | undefined)?.priority ?? (issue as { priority?: unknown }).priority;
     const priority = typeof p === 'string' ? p : text((p as { name?: unknown } | undefined)?.name);
-    rows.push({ key, summary, status: status || undefined, ...(priority ? { priority } : {}), kind });
+    const fields = issue?.fields as { issuetype?: { name?: unknown } | string; labels?: unknown } | undefined;
+    const t = fields?.issuetype ?? (issue as { issuetype?: unknown }).issuetype;
+    const issuetype = typeof t === 'string' ? t : text((t as { name?: unknown } | undefined)?.name);
+    const l = fields?.labels ?? (issue as { labels?: unknown }).labels;
+    const labels = Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string' && x !== '') : [];
+    rows.push({ key, summary, status: status || undefined, ...(priority ? { priority } : {}), ...(issuetype ? { issuetype } : {}), ...(labels.length ? { labels } : {}), kind });
   }
   return rows;
 }
 
 export class JiraTicketSearch implements TicketSearchPort {
-  constructor(private readonly jira: JiraReadPort) {}
+  constructor(
+    private readonly jira: JiraReadPort,
+    /** The project keys the searches are limited to; empty: the whole site. */
+    private readonly projects: () => readonly string[] = () => [],
+  ) {}
 
   ready(): boolean {
     return this.jira.baseUrl() !== '';
@@ -84,6 +100,6 @@ export class JiraTicketSearch implements TicketSearchPort {
   }
 
   private async search(jql: string, kind: TicketRow['kind']): Promise<TicketRow[]> {
-    return issuesFromSearch(await this.jira.searchAll({ jql, fields: ['summary', 'status', 'priority'] }, SEARCH_LIMIT), kind);
+    return issuesFromSearch(await this.jira.searchAll({ jql: scopedJql(jql, this.projects()), fields: ['summary', 'status', 'priority', 'issuetype', 'labels'] }, SEARCH_LIMIT), kind);
   }
 }

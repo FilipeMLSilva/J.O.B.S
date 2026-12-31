@@ -108,7 +108,7 @@ export function choiceOfQuestion(q: Question): ChoiceView {
 /** A pending gate as the cockpit holds it (the card's input may lack what the registry has). */
 export function questionOfShown(g: Pick<PendingGate, 'step' | 'repos' | 'title'> & Partial<PendingGate>): Question | undefined {
   if (!g.gateId || !g.runId) return undefined;
-  return questionOf({ gateId: g.gateId, runId: g.runId, key: g.key ?? '', step: g.step, repos: g.repos, title: g.title, message: g.message ?? '', openedAt: g.openedAt ?? 0, ...(g.dispute ? { dispute: g.dispute } : {}), ...(g.ask ? { ask: g.ask } : {}), ...(g.checklist?.length ? { checklist: g.checklist } : {}) });
+  return questionOf({ gateId: g.gateId, runId: g.runId, key: g.key ?? '', step: g.step, repos: g.repos, title: g.title, message: g.message ?? '', openedAt: g.openedAt ?? 0, ...(g.dispute ? { dispute: g.dispute } : {}), ...(g.ask ? { ask: g.ask } : {}), ...(g.checklist?.length ? { checklist: g.checklist } : {}), ...(g.suggested ? { suggested: g.suggested } : {}) });
 }
 
 interface ButtonLike {

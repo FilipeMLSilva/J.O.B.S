@@ -112,6 +112,9 @@ export function groupByTicket(items: readonly QueueItem[], prKeys: Readonly<Reco
   // The ticket itself, when its PRs or branches are listed: the work still on branches without a PR is part of the same record.
   const ticketOf = new Map<string, QueueItem>();
   for (const i of items) if (i.kind === 'ticket' && i.ref.key && byKey.has(i.ref.key.toUpperCase())) ticketOf.set(i.ref.key.toUpperCase(), i);
+  // The ticket's run rows join its group as children too
+  const runsOf = new Map<string, QueueItem[]>();
+  for (const i of items) if (i.kind === 'run' && i.ref.key && byKey.has(i.ref.key.toUpperCase())) runsOf.set(i.ref.key.toUpperCase(), [...(runsOf.get(i.ref.key.toUpperCase()) ?? []), i]);
   const reviewAgent = (key: string): QueueItem | undefined =>
     items.find((i) => i.kind === 'agent' && i.ref.number === undefined && i.ref.key?.toUpperCase() === key.toUpperCase() && i.agent === 'review');
   const groups = new Map<string, QueueItem>();
@@ -124,7 +127,8 @@ export function groupByTicket(items: readonly QueueItem[], prKeys: Readonly<Reco
   for (const [key, prsOnly] of byKey) {
     const ticket = ticketOf.get(key.toUpperCase());
     const brs = branchesOf.get(key.toUpperCase()) ?? [];
-    const prs = [...(ticket ? [ticket] : []), ...prsOnly, ...brs];
+    const runs = runsOf.get(key.toUpperCase()) ?? [];
+    const prs = [...(ticket ? [ticket] : []), ...prsOnly, ...runs, ...brs];
     const agent = reviewAgent(key);
     if (prs.length === 1 && prsOnly.length === 1 && agent) {
       const shown = asReviewed(prsOnly[0]!, agent);
@@ -182,7 +186,7 @@ export function groupByTicket(items: readonly QueueItem[], prKeys: Readonly<Reco
   const placed = new Set<string>();
   for (const i of items) {
     if (absorbed.has(i.id) && i.kind === 'agent' && i.ref.number === undefined) continue;
-    const k = isPrLike(i) ? prKeys[i.id] : (i.kind === 'ticket' || i.kind === 'branch') && i.ref.key && groups.has(i.ref.key.toUpperCase()) ? i.ref.key.toUpperCase() : undefined;
+    const k = isPrLike(i) ? prKeys[i.id] : (i.kind === 'ticket' || i.kind === 'branch' || i.kind === 'run') && i.ref.key && groups.has(i.ref.key.toUpperCase()) ? i.ref.key.toUpperCase() : undefined;
     const g = k ? groups.get(k) : undefined;
     if (!g) {
       out.push(lone.get(i.id) ?? i);

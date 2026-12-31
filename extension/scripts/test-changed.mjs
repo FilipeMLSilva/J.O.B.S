@@ -2,6 +2,10 @@
 // INNER LOOP ONLY, NEVER A GATE: run the tests a change can affect, not all 4600.
 //   npm run test:changed            run the selection
 //   npm run test:changed -- --dry   print what it would run and why, run nothing
+//   npm run test:changed -- --record  run every test once and record which functions each one runs (needed once, then after big changes)
+//   npm run test:changed -- --graph   ignore the recording and choose by imports (below)
+// With a recording, a test is chosen when it ran a function whose code changed, uses a changed constant or class, or read, listed or started a changed file
+// (impact-map.mjs). A comment, a type or a new function nobody calls yet chooses nothing. Without a recording, the import graph decides:
 // "Changed" = files whose content differs from the last green `npm test` (the stamp's per-file hashes; there is no git here).
 // Selection, every step printed:
 //   1. tests that import a changed file, directly or through any chain (the TypeScript import graph, extension + headless)
@@ -16,10 +20,12 @@
 // path built at run time, behaviour only a real window shows.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { fileHashes, jobsRoot, readStamp, stampPath } from '../../scripts/test-stamp.mjs';
+import { buildMap, impacted, MAP_VERSION, recordedCode, mergeMap, sourceName } from './impact-map.mjs';
 
 export const HUB_MIN = 100;
 /** Files every test leans on: a change here is "run everything" however few tests import it. */
@@ -129,9 +135,130 @@ export function select({ root, graph, changed, removed = [], always, hasBaseline
   return { all: false, selected: [...reasons.keys()].sort(), reasons, notes, total: allTests.length };
 }
 
+/** Where the recording lives: beside the green stamp. */
+export const impactDir = (root) => path.join(path.dirname(stampPath(root)), 'impact');
+
+/** Test files side by side: three quarters of the processors, so the PC stays usable and timing tests are not starved. */
+const WIDTH = Math.max(2, Math.floor((os.availableParallelism?.() ?? os.cpus().length) * 0.75));
+
+/** Runs test files the way `npm test` does. `record`: with the function recorder, into that folder. Returns the exit code. */
+function runTests(root, files, record) {
+  const tmp = path.join(root, 'scripts', 'with-data-tmp.mjs');
+  const run = (cwd, imports, list) => {
+    if (!list.length) return 0;
+    const all = record ? [...imports, pathToFileURL(path.join(root, 'extension', 'scripts', 'impact-cover.mjs')).href] : imports;
+    const args = [tmp, 'node', '--import', 'tsx', ...all.flatMap((i) => ['--import', i]), '--test', `--test-concurrency=${WIDTH}`, ...list];
+    return spawnSync(process.execPath, args, { cwd: path.join(root, cwd), stdio: 'inherit', windowsHide: true, env: record ? { ...process.env, JOBS_IMPACT_DIR: record } : process.env }).status ?? 1;
+  };
+  const of = (p) => files.filter((t) => t.startsWith(`${p}/`)).map((t) => t.slice(p.length + 1));
+  const ext = run('extension', ['./src/testEnv.ts', '../scripts/test-tmp-sweep.mjs'], of('extension'));
+  const head = run('headless', ['../extension/src/testEnv.ts', '../scripts/test-tmp-sweep.mjs'], of('headless'));
+  return ext || head;
+}
+
+/**
+ * `--record`: runs every test with the recorder and keeps, next to the green stamp, what each one ran and read. The file hashes are taken before the run,
+ * so an edit made during it counts as a change afterwards. A failing run keeps its recording too: the tests that ran say what they ran, pass or fail.
+ */
+export function record(root) {
+  const dir = impactDir(root);
+  const next = `${dir}.next`;
+  fs.rmSync(next, { recursive: true, force: true });
+  fs.mkdirSync(next, { recursive: true });
+  const files = fileHashes(root);
+  const started = Date.now();
+  const code = runTests(root, listGraphFiles(root).filter(isTest), next);
+  const map = buildMap(next);
+  fs.writeFileSync(path.join(next, 'map.json'), JSON.stringify({ ...map, at: new Date().toISOString(), green: code === 0, files }));
+  fs.rmSync(path.join(next, 'parts'), { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.renameSync(next, dir);
+  const red = Object.keys(map.tests).filter((t) => map.tests[t].failed);
+  for (const t of red) console.log(`  FAILED ${t}`);
+  console.log(`test:changed --record: ${Object.keys(map.tests).length} test files recorded in ${Math.round((Date.now() - started) / 1000)}s (${code === 0 ? 'all passed' : 'some FAILED'})`);
+  return code;
+}
+
+/**
+ * After a partial run: the recording moves on to the tree that was just tested, so the next change is compared with this one and the whole suite never has to
+ * run again just to have a baseline. A test that failed stays picked until it passes. Left as it was when a changed file's code could not be read.
+ */
+function moveOn(root, sel, next) {
+  const dir = impactDir(root);
+  if (sel.changed.some((f) => isTs(f) && !isTest(f) && f in sel.map.files && sel.now[f] === undefined)) return;
+  const merged = mergeMap(sel.map, buildMap(next), (t) => t in sel.cur);
+  for (const f of fs.readdirSync(path.join(next, 'sources'))) if (!fs.existsSync(path.join(dir, 'sources', f))) fs.copyFileSync(path.join(next, 'sources', f), path.join(dir, 'sources', f));
+  for (const [f, js] of Object.entries(sel.now)) if (js !== undefined) fs.writeFileSync(path.join(dir, 'sources', sourceName(f)), js);
+  for (const f of sel.removed) fs.rmSync(path.join(dir, 'sources', sourceName(f)), { force: true });
+  const tmp = path.join(dir, 'map.json.tmp');
+  fs.writeFileSync(tmp, JSON.stringify({ ...merged, at: new Date().toISOString(), green: Object.values(merged.tests).every((t) => !t.failed), files: sel.cur }));
+  fs.renameSync(tmp, path.join(dir, 'map.json'));
+}
+
+/** The JavaScript the changed files run as now, through the tests' own loader (a child process: this one has no loader). */
+function codeNow(root, files) {
+  if (!files.length) return {};
+  const out = path.join(os.tmpdir(), `jobs-impact-${process.pid}.json`);
+  try {
+    const r = spawnSync(process.execPath, ['--import', 'tsx', path.join('scripts', 'impact-code.cjs'), out, ...files.map((f) => path.join(root, f))], { cwd: path.join(root, 'extension'), encoding: 'utf8', windowsHide: true });
+    if (r.status !== 0) return {};
+    const got = JSON.parse(fs.readFileSync(out, 'utf8'));
+    return Object.fromEntries(files.map((f) => [f, got[path.join(root, f)] ?? undefined]));
+  } finally {
+    fs.rmSync(out, { force: true });
+  }
+}
+
+/** The tests the change can break, by what each test really ran; undefined with no usable recording (then the import graph decides). */
+export function selectByImpact(root) {
+  const dir = impactDir(root);
+  let map;
+  try {
+    map = JSON.parse(fs.readFileSync(path.join(dir, 'map.json'), 'utf8'));
+  } catch {
+    return undefined;
+  }
+  if (map.version !== MAP_VERSION || !map.files) return undefined;
+  const cur = fileHashes(root);
+  const changed = Object.keys(cur).filter((f) => f in map.files && map.files[f] !== cur[f]);
+  const added = Object.keys(cur).filter((f) => !(f in map.files));
+  const removed = Object.keys(map.files).filter((f) => !(f in cur));
+  const now = codeNow(root, changed.filter((f) => isTs(f) && !isTest(f)));
+  const why = impacted({ map, changed, added, removed, recorded: recordedCode(dir), codeOf: (f) => now[f] ?? fail(f), exists: (t) => t in cur });
+  // A test the recording never saw has no record to go by: it runs.
+  const total = listGraphFiles(root).filter(isTest);
+  for (const t of total) if (!(t in map.tests) && !why.has(t)) why.set(t, 'never recorded');
+  return { why, changed: [...changed, ...added], removed, total: total.length, at: map.at, map, cur, now };
+}
+const fail = (f) => {
+  throw new Error(`no code for ${f}`);
+};
+
 function main() {
   const root = jobsRoot();
   const dry = process.argv.includes('--dry');
+  if (process.argv.includes('--record')) return record(root);
+  const byRun = process.argv.includes('--graph') ? undefined : selectByImpact(root);
+  if (byRun) {
+    const list = [...byRun.why.keys()].sort();
+    console.log(`test:changed: what each test ran, recorded ${byRun.at}. ${byRun.changed.length} file(s) changed since, ${byRun.removed.length} removed.`);
+    console.log(`selected ${list.length} of ${byRun.total} test files${list.length ? ':' : ', nothing to run.'}`);
+    for (const f of list) console.log(`  ${f}  (${byRun.why.get(f)})`);
+    if (dry || !list.length) return 0;
+    const started = Date.now();
+    const next = `${impactDir(root)}.next`;
+    fs.rmSync(next, { recursive: true, force: true });
+    for (const d of ['parts', 'sources']) fs.mkdirSync(path.join(next, d), { recursive: true });
+    const code = runTests(root, list, next);
+    moveOn(root, byRun, next);
+    fs.rmSync(next, { recursive: true, force: true });
+    console.log(`test:changed: ${list.length} of ${byRun.total} test files in ${Math.round((Date.now() - started) / 1000)}s, ${code === 0 ? 'all passed' : 'FAILED'} (the full npm test runs once, at the end)`);
+    return code;
+  }
+  if (!process.argv.includes('--graph')) {
+    console.log('test:changed: nothing recorded yet, so everything runs once with the recorder; after this only what a change can break.');
+    return dry ? 0 : record(root);
+  }
   const stamp = readStamp(stampPath(root));
   const baseline = stamp.stamp && stamp.stamp.files ? stamp.stamp.files : undefined;
   const cur = fileHashes(root);

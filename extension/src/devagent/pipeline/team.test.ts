@@ -184,6 +184,8 @@ test('a small ticket, a revise task and a fix round use ONE writer with no Opus 
   assert.equal(teamApplies({ step: 'development', extra: { task: 'revise it' } }), false);
   assert.equal(teamApplies({ step: 'development', extra: {} }), true);
   assert.equal(teamApplies({ step: 'tests', extra: { task: 'tests for ACC' } }), true);
+  // A Tests fix round carries the failure output: one writer, which sees it
+  assert.equal(teamApplies({ step: 'tests', extra: { task: 'the suite failed: expected 1, received 2', fix: true } }), false);
   const res = await w(r.request({ task: 'the checker failed' }));
   r.unbind();
   assert.equal(res.kind === 'applied' && res.summary, 'single');

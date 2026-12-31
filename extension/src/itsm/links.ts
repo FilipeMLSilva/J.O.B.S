@@ -2,8 +2,8 @@
 // where the lifecycle stands). B4 (the lifecycle) WRITES it when a defect becomes a Jira ticket; the queue READS it, and so does the text scan
 // below (a Jira ticket whose summary or description names the ITSM number is its counterpart even when nobody wrote a link). Free of `vscode`.
 
-import fs from 'node:fs';
 import path from 'node:path';
+import { readJsonStore, writeJsonStore } from './jsonStore.js';
 import { RECORD_NUMBER } from '../servicenow/types.js';
 import type { ItsmLink } from './types.js';
 
@@ -18,20 +18,11 @@ export interface ItsmLinkStore {
 export class FileItsmLinkStore implements ItsmLinkStore {
   constructor(private readonly dir: string) {}
   load(): Record<string, ItsmLink> {
-    try {
-      const raw = JSON.parse(fs.readFileSync(path.join(this.dir, ITSM_LINKS_FILE), 'utf8')) as unknown;
-      return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, ItsmLink>) : {};
-    } catch {
-      return {}; // nothing recorded yet
-    }
+    return readJsonStore<ItsmLink>('ITSM links', path.join(this.dir, ITSM_LINKS_FILE));
   }
   save(all: Record<string, ItsmLink>): void {
-    try {
-      fs.mkdirSync(this.dir, { recursive: true });
-      fs.writeFileSync(path.join(this.dir, ITSM_LINKS_FILE), JSON.stringify(all));
-    } catch {
-      // a convenience store: losing it only brings the text scan back as the way a counterpart is found
-    }
+    // A convenience store: a write that fails only brings the text scan back as the way a counterpart is found.
+    writeJsonStore('ITSM links', path.join(this.dir, ITSM_LINKS_FILE), all);
   }
 }
 

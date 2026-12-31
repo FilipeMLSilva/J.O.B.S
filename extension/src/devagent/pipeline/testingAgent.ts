@@ -109,6 +109,20 @@ const up = (s: string): string => s.trim().toUpperCase();
 
 const STATUS = new Set<TestingStatus>(['proven', 'not-proven', 'cannot']);
 
+/** A criterion about behaviour under load (parallel requests, throughput, stress), which only a load test against a running service shows. */
+export const LOAD_CRITERION = /\b(?:under (?:heavy |high |real )?load|load[- ]test|stress[- ]?test|throughput|requests? per (?:second|minute)|rps\b|soak test|(?:many|parallel|concurrent|simultaneous) (?:requests|calls|clients|users|connections)|parallel load)\b/i;
+/** The load-test runners J.O.B.S looks for in the probe policy, cheapest first. */
+const LOAD_RUNNERS = ['npx --no-install autocannon --version', 'k6 version', 'hey -h', 'ab -V'];
+
+/**
+ * A load criterion is "cannot be tested here" up front when the probe policy allows no load-test runner. Undefined: try it.
+ */
+export function loadCriterionRefusal(text: string, policy: TestingPorts['policy'], repo?: string): string | undefined {
+  if (!LOAD_CRITERION.test(text)) return undefined;
+  if (LOAD_RUNNERS.some((c) => policy(c, repo) === undefined)) return undefined;
+  return 'a load criterion: it needs many parallel requests against the running service, and no load-test runner (autocannon, k6, hey, ab) is allowed on this machine. Unit tests can show the limits in code; the load itself is checked in a load-test environment or by hand';
+}
+
 interface PlanStep {
   acc: string;
   status: 'proven' | 'probe' | 'cannot';
@@ -294,11 +308,21 @@ export async function runTestingAgent(p: TestingPorts, i: TestingInput): Promise
   let consulted: TestingOutcome['consulted'];
   let model: string | undefined;
   let open = [...known.keys()].filter((k) => !provenBefore.has(k));
+  for (const c of i.criteria) {
+    const k = up(idOf(c));
+    const why = open.includes(k) ? loadCriterionRefusal(c, p.policy, i.repos?.[0]) : undefined;
+    if (!why) continue;
+    verdicts.set(k, { acc: known.get(k)!, status: 'cannot', how: why, manual: 'Run a load test against a deployed environment (for example autocannon or k6 with the expected parallel requests) and watch errors, latency and the service staying up.' });
+    done.add(k);
+  }
+  open = open.filter((k) => !done.has(k));
+  // the agent plans and judges only what is left to try
+  const asked: TestingInput = done.size ? { ...i, criteria: i.criteria.filter((c) => !done.has(up(idOf(c)))) } : i;
 
   for (let round = 1; round <= maxRounds && open.length; round++) {
     const pushBack = round > 1 ? open.filter((k) => pushedBack.has(k) && !(tried.get(k)?.length)).map((k) => known.get(k)!) : [];
     const history = round > 1 ? { round, open: open.map((k) => known.get(k)!), tried: [...tried].flatMap(([k, a]) => a.map((x) => `- ${known.get(k)}: ${x}`)), pushBack } : undefined;
-    let answer = await send(planPrompt(instructions, i, consulted, history));
+    let answer = await send(planPrompt(instructions, asked, consulted, history));
     if ('error' in answer) {
       if (round === 1) return answer;
       break;
@@ -312,7 +336,7 @@ export async function runTestingAgent(p: TestingPorts, i: TestingInput): Promise
       const reply = await p.consult(plan.askPlanner).catch(() => undefined);
       if (reply) {
         consulted = { question: plan.askPlanner, answer: reply };
-        const again = await send(planPrompt(instructions, i, consulted, history));
+        const again = await send(planPrompt(instructions, asked, consulted, history));
         const replanned = 'error' in again ? undefined : parsePlan(again.text);
         if (replanned && !('error' in again)) {
           plan = replanned;
@@ -384,7 +408,7 @@ export async function runTestingAgent(p: TestingPorts, i: TestingInput): Promise
     let judged: TestingVerdict[] | undefined;
     let judgeError: string | undefined;
     if (roundRan.length) {
-      const j = await send(judgePrompt(instructions, i, roundRan, roundRefused, served));
+      const j = await send(judgePrompt(instructions, asked, roundRan, roundRefused, served));
       if ('error' in j) judgeError = j.error;
       else judged = parseVerdicts(j.text);
     }

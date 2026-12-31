@@ -12,7 +12,7 @@ export interface Weakening {
 /** Test files: `*.test.*`, `*.spec.*`, `__tests__/`, `test/` and `tests/` folders, `test_*.py`, `*_test.(py|go|rs)`, `*Test(s).java|kt|cs`. */
 export function isTestPath(path: string): boolean {
   const p = path.replace(/\\/g, '/');
-  return /(^|\/)(__tests__|tests?|spec|specs|e2e)\//i.test(p) || /\.(test|spec|cy)\.[a-z0-9]+$/i.test(p) || /(^|\/)test_[^/]+\.py$/.test(p) || /_test\.(py|go|rs)$/.test(p) || /Tests?\.(java|kt|cs|swift)$/.test(p);
+  return /(^|\/)(__tests__|__snapshots__|tests?|spec|specs|e2e)\//i.test(p) || /\.snap$/.test(p) || /\.(test|spec|cy)\.[a-z0-9]+$/i.test(p) || /(^|\/)test_[^/]+\.py$/.test(p) || /_test\.(py|go|rs)$/.test(p) || /Tests?\.(java|kt|cs|swift)$/.test(p);
 }
 
 /** A test case declaration, in the shapes of the common frameworks (JS/TS, Python, Go, Rust, JUnit). */
@@ -23,6 +23,11 @@ const ASSERT = /(?:\bexpect\s*\(|\bassert(?:_eq|_ne|_matches)?!?\s*[(.]|\bassert
 const LOOSE = /(?:\.toBeTruthy\(\)|\.toBeDefined\(\)|expect\.anything\(\)|\.toBeGreaterThanOrEqual\(\s*0\s*\)|\.toMatchObject\(\s*\{\s*\}\s*\)|\bassert(?:\.ok)?\(\s*true\s*\)|\bassert!\(\s*true\s*\)|\bassert\s+True\b|\.not\.toThrow\(\)|\bassertTrue\(\s*true\s*\))/;
 /** A marker that switches tests off or isolates one. */
 const SKIP = /(?:\b(?:it|test|describe|context|suite)\.(?:skip|only)\b|\b(?:xit|xtest|xdescribe|fit|fdescribe)\s*\(|#\[ignore\b|@pytest\.mark\.(?:skip|skipif|xfail)\b|\bt\.Skip(?:f|Now)?\s*\(|\bpytest\.skip\s*\(|@Disabled\b|@Ignore\b|\bunittest\.skip)/;
+
+/** A mock or spy reset between tests. */
+const RESET = /\.(?:mockClear|mockReset|mockRestore)\s*\(|\b(?:jest|vi)\.(?:clearAllMocks|resetAllMocks|restoreAllMocks|resetModules)\s*\(|\bsinon\.restore\s*\(/;
+/** Lines removed from one existing test file past which (and more than twice what was added) it counts as rewritten. */
+const REWRITE_MIN = 150;
 
 /** An expectation that accepts several values: a regex alternation (literal or `new RegExp`), `oneOf`, `toBeOneOf`, `satisfy` with `||`. */
 const WIDENED = /new RegExp\([^)]*\||\/(?:[^/\n\\]|\\.)*\|(?:[^/\n\\]|\\.)*\/[dgimsuy]*|\b(?:oneOf|toBeOneOf|isOneOf)\s*\(|\.satisfy\([^)]*\|\|/;
@@ -46,9 +51,11 @@ export function testWeakenings(diff: string): Weakening[] {
     const file = (head?.[2] ?? head?.[1] ?? '').trim();
     if (!file || !isTestPath(file)) continue;
     if (/^deleted file mode/m.test(sec) || /^\+\+\+ \/dev\/null$/m.test(sec)) {
-      out.push({ file, what: 'deletes the test file' });
+      out.push({ file, what: /\.snap$/.test(file) ? 'deletes the snapshot file' : 'deletes the test file' });
       continue;
     }
+    // a snapshot's own churn (a header line, a rewritten value) is the snapshot run's business, not a weakening
+    if (/\.snap$/.test(file)) continue;
     const removed: string[] = [];
     const added: string[] = [];
     for (const l of sec.split(/\r?\n/)) {
@@ -67,6 +74,11 @@ export function testWeakenings(diff: string): Weakening[] {
     // assertion widened to accept another value for the same thing
     const widened = added.filter((l) => WIDENED.test(l) && (ASSERT.test(l) || /\bcy\.contains\(/.test(l)) && removed.some((r) => !WIDENED.test(r) && (ASSERT.test(r) || /\bcy\.contains\(/.test(r)) && sharesToken(r, l))).length;
     if (widened > 0) out.push({ file, what: `widens an assertion to accept other values (${widened}: an alternation or one-of where one value was expected)` });
+    // A mock reset removed
+    const resets = count(removed, RESET) - count(added, RESET);
+    if (resets > 0) out.push({ file, what: `removes a mock reset (${resets}: mockClear, mockReset, clearAllMocks...), so state leaks between tests` });
+    // Most of an existing test file rewritten
+    if (!/^new file mode/m.test(sec) && removed.length >= REWRITE_MIN && removed.length > 2 * added.length) out.push({ file, what: `removes most of the existing test file (${removed.length} lines removed, ${added.length} added)` });
     const skips = added.filter((l) => SKIP.test(l) && !removed.some((r) => r.trim() === l.trim())).length;
     if (skips > 0) out.push({ file, what: `skips or isolates a test (${skips} marker${skips === 1 ? '' : 's'}: skip, only, xit, ignore...)` });
   }

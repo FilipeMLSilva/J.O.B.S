@@ -12,6 +12,7 @@ import type { ActionPorts } from './pipeline/devActions.js';
 import { effectiveSubPlan, planForTest } from './pipeline/devTestKit.js';
 import type { FormatterPort, FormatReport } from './pipeline/formatter.js';
 import type { PlanCreate } from './pipeline/planContract.js';
+import { sessionSource } from '../testFixtures/sessionSource.js';
 
 const FILES = { 'src/a.ts': 'export const x = 1;\n', 'src/a.test.ts': "test('x', () => {});\n", 'src/old.ts': 'export const old = 1;\n' };
 
@@ -139,7 +140,7 @@ test('An edit to a file the plan keeps as it is (review only) is held for the pe
 });
 
 test('Every writer path of the session hands the plan\'s protected files to the engine (the plain writer, the Tests writer and each conducted sub-plan)', () => {
-  const session = readFileSync(join(__dirname, 'pipeline', 'session.ts'), 'utf8');
+  const session = sessionSource();
   assert.match(session, /const withPlan = \(e: WriteExtra\): WriteExtra => \(\{ \.\.\.e, [^\n]*protectedFiles: kept/);
   assert.match(session, /this\.runWriter\(ctx, st\.key, st\.ticket\.title, st\.settings, \{ \.\.\.filesFor\(sub\), [^\n]*protectedFiles: kept/);
   assert.match(session, /\.\.\.\(extra\.protectedFiles\?\.length \? \{ protectedFiles: extra\.protectedFiles \} : \{\}\),/);

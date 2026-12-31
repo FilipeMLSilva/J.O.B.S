@@ -343,6 +343,10 @@ if (a === 'api' && b !== 'graphql') {
   else if ((m = new RegExp(`^repos/${slug}/commits/([0-9a-f]+)/check-runs$`).exec(route))) {
     const pr = Object.values(frame.prs ?? {}).find((p) => p.head === m[1]);
     pr ? serve({ total_count: (pr.checks ?? []).length, check_runs: pr.checks ?? [] }) : notFound();
+  } else if ((m = new RegExp(`^repos/${slug}/actions/runs\\?head_sha=([0-9a-f]+)(?:&.*)?$`).exec(apiPath))) {
+    // the workflow runs of a head commit: which check suites belong to the pull request (a world that lists none has none started by hand)
+    const runs = Object.values(frame.prs ?? {}).find((p) => p.head === m[1])?.runs ?? [];
+    serve({ total_count: runs.length, workflow_runs: runs });
   } else if ((m = new RegExp(`^repos/${slug}/compare/([0-9a-f]+)\\.\\.\\.([0-9a-f]+)$`).exec(route))) {
     const c = world.compares?.[`${m[1]}...${m[2]}`];
     c ? serve(c) : notFound();

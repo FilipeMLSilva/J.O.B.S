@@ -115,6 +115,56 @@ export const readUsageRows: UsageRowsReader = (dbPath) => {
   }
 };
 
+/** One turn of a session database, whole: the token report reads the tokens and models from `usage`. */
+export interface TurnUsageRow {
+  turnId: string;
+  /** The `turn_usage.usage` JSON, as stored. */
+  usage: string;
+  /** The earliest `reasoning_timing.started_at` of the turn; absent when the database has none (the other tables carry no time). */
+  startedAt?: number;
+}
+
+/** Reads a session's turns in the order they were made. Undefined when it cannot. */
+export type TurnRowsReader = (dbPath: string) => TurnUsageRow[] | undefined;
+
+export const readTurnRows: TurnRowsReader = (dbPath) => {
+  try {
+    const get = (process as unknown as { getBuiltinModule?: (id: string) => unknown }).getBuiltinModule;
+    const mod = get?.('node:sqlite') as { DatabaseSync: new (p: string, o: { readOnly: boolean }) => { prepare(sql: string): { all(): unknown[] }; close(): void } } | undefined;
+    if (!mod) return undefined;
+    const db = new mod.DatabaseSync(dbPath, { readOnly: true });
+    try {
+      const all = (sql: string): Record<string, unknown>[] | undefined => {
+        try {
+          return db.prepare(sql).all() as Record<string, unknown>[];
+        } catch {
+          return undefined; // an older layout without the table
+        }
+      };
+      const rows = all('select u.turn_id as turn_id, u.usage as usage from turn_usage u left join turns t on t.id = u.turn_id order by t.rowid, u.rowid') ?? all('select turn_id, usage from turn_usage order by rowid');
+      if (!rows) return undefined;
+      const started = new Map<string, number>();
+      for (const r of all('select turn_id, started_at from reasoning_timing') ?? []) {
+        const raw = String(r.started_at ?? '');
+        const at = /^\d+$/.test(raw) ? Number(raw) : Date.parse(raw);
+        const id = String(r.turn_id);
+        if (Number.isFinite(at) && at > 0 && at < (started.get(id) ?? Infinity)) started.set(id, at);
+      }
+      return rows.flatMap((r) => {
+        const v = r.usage;
+        const usage = typeof v === 'string' ? v : v instanceof Uint8Array ? Buffer.from(v).toString('utf8') : undefined;
+        if (usage === undefined) return [];
+        const at = started.get(String(r.turn_id));
+        return [{ turnId: String(r.turn_id), usage, ...(at !== undefined ? { startedAt: at } : {}) }];
+      });
+    } finally {
+      db.close();
+    }
+  } catch {
+    return undefined;
+  }
+};
+
 /** `<userData>/agentSessionData` from the extension's global storage (`<userData>/User/globalStorage/<extension id>`). */
 export function sessionDataDirOf(globalStoragePath: string): string {
   return path.resolve(globalStoragePath, '..', '..', '..', 'agentSessionData');

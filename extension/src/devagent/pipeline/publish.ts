@@ -2,25 +2,26 @@
 
 import { promises as fsp } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { createApprovalPort, AUTONOMOUS_SETTING, type ApprovalPort, type AutonomousRecord } from '../../autonomy/approvals.js';
+import { createApprovalPort, saidNo, AUTONOMOUS_SETTING, type ApprovalPort, type AutonomousRecord } from '../../autonomy/approvals.js';
 import type { PublishLifecycle } from '../../jira/lifecycleFeed.js';
 import type { CommandRunner } from '../../live/ports.js';
 import { hasProvenanceMarker, markWrite } from '../../provenance/index.js';
 import { parseRepoRef } from '../../repoRef.js';
 import type { DevAgentUi } from '../engine.js';
 import { protectedBy } from './branchGuard.js';
-import { pushArgs, type PipelineGitPort } from './gitOps.js';
+import { pushArgs, type GitStep, type PipelineGitPort } from './gitOps.js';
 import type { PipelineSidecar, Verdict } from './session.js';
 import type { GateAnswer, GateRepo } from './gates.js';
 import { skippedLine } from '../../autonomy/perGate.js';
 import { emitPhase } from './progress.js';
 import { provisionedLines } from '../../provision/handover.js';
 import { proofSections, type ProofBundle } from '../../testing/proof.js';
+import { withUpdates } from './prUpdates.js';
 
 export const DEFAULT_PR_TITLE = '[{TICKET}] - {title}';
 export const AUTO_ALLOW_SETTING = 'jobs.dev.allowPushAndPrWithoutAsking';
 export const SUBMISSION_FILE = 'submission.md';
-/** Runs go side by side, so each ticket also keeps its OWN transcript; `submission.md` is the most recent one written. */
+/** Stage W: runs go side by side, so each ticket also keeps its OWN transcript; `submission.md` is the most recent one written. */
 export const submissionFileFor = (storagePath: string, key: string): string => join(storagePath, `submission-${key.toUpperCase()}.md`);
 const MAX_PROMPT_BODY = 2000;
 
@@ -45,7 +46,7 @@ export interface PublishDeps {
   /** Writes a file (the submission transcript); defaults to the file system. */
   writeFile?: (file: string, text: string) => Promise<void>;
   now?: () => Date;
-  /** The ticket moves to In Review when J.O.B.S opens the pull request. The sentence is part of the PR approval; the move needs no second question. */
+  /** Stage J: the ticket moves to In Review when J.O.B.S opens the pull request. The sentence is part of the PR approval; the move needs no second question. */
   lifecycle?: PublishLifecycle;
 }
 
@@ -58,6 +59,8 @@ export interface VerifiedFacts {
   message: string;
   filesChanged: string[];
   commands: string[];
+  /** Of `commands`: the ones that failed only on what the base branch already fails, and how to say it (never "passed"). */
+  alreadyFailing?: { command: string; how: string }[];
   verdicts: Verdict[];
   /** Lines the pull request body carries under "Notes" (R9: the docs step failed, so the pull request has no docs). */
   notes?: string[];
@@ -85,7 +88,7 @@ export type DeliveryResult =
   | { kind: 'delivered'; prUrl: string; reused: boolean }
   /** A person declined an approval: nothing further was published. */
   | { kind: 'not_delivered'; reason: string; pushed: boolean }
-  /** The person answered the push or pull request question by sending the work back to the writer. The session runs the fix round and asks again. */
+  /** Stage Q: the person answered the push or pull request question by sending the work back to the writer. The session runs the fix round and asks again. */
   | { kind: 'revise'; step: 'push' | 'pr'; instructions: string }
   | { kind: 'failed'; step: 'setup' | 'push' | 'pr'; detail: string; pushed: boolean; incidentReport?: string };
 
@@ -110,7 +113,8 @@ export function capPrTitle(title: string): string {
 export function renderPrBody(f: VerifiedFacts, diffStat: string): string {
   const stat = diffStat.replace(/^\n+/, '').trimEnd();
   const files = stat ? ['```', stat, '```'] : f.filesChanged.map((p) => `- ${p}`);
-  const tests = f.commands.length > 0 ? f.commands.map((c) => `- \`${c}\`: passed`) : [f.unverified ? `- not verified: ${f.unverified}` : '- no test command was run'];
+  const already = new Map((f.alreadyFailing ?? []).map((x) => [x.command, x.how]));
+  const tests = [...f.commands.map((c) => `- \`${c}\`: ${already.get(c) ?? 'passed'}`), ...(f.unverified ? [`- not verified: ${f.unverified}`] : f.commands.length ? [] : ['- no test command was run'])];
   const lines = [
     '## Summary',
     '',
@@ -122,7 +126,7 @@ export function renderPrBody(f: VerifiedFacts, diffStat: string): string {
     '',
     // A table, with who proved each criterion (the tests the checker read, a person's tick, an outside proof)
     ...(f.verdicts.length
-      ? ['| Criterion | Result | Proved by | How |', '|---|---|---|---|', ...f.verdicts.map((v) => `| ${v.acc} | ${v.met ? 'Met' : 'Not met'} | ${v.proof ? v.proof.who : v.met ? 'J.O.B.S (the tests and the code)' : '-'} | ${(v.proof ? `${v.proof.what}${v.proof.ref ? ` (${v.proof.ref})` : ''}` : v.reason).replace(/\s+/g, ' ').replace(/\|/g, '\\|').slice(0, 300) || '-'} |`)]
+      ? ['| Criterion | Result | Proved by | How |', '|---|---|---|---|', ...f.verdicts.map((v) => `| ${v.acc} | ${v.met ? 'Met' : 'Not met'} | ${v.proof ? v.proof.who : v.met ? (f.commands.length ? 'J.O.B.S (the tests and the code)' : 'J.O.B.S (the code; no check ran)') : '-'} | ${(v.proof ? `${v.proof.what}${v.proof.ref ? ` (${v.proof.ref})` : ''}` : v.reason).replace(/\s+/g, ' ').replace(/\|/g, '\\|').slice(0, 300) || '-'} |`)]
       : [f.unverified ? `- not judged: ${f.unverified}` : '- none written on the ticket']),
     '',
     // Beyond the criteria, technically, for the reviewer: where it is and what covers it
@@ -138,7 +142,7 @@ export function renderPrBody(f: VerifiedFacts, diffStat: string): string {
     ...proofSections(f.evidence, f.key.toUpperCase()),
     ...(f.notes && f.notes.length > 0 ? ['## Notes', '', ...f.notes.map((n) => `- ${n}`), ''] : []),
     ...(f.accountable?.length ? ['## Accountability', '', ...f.accountable.map((n) => `- ${n}`), ''] : []),
-    `Generated by J.O.B.S from the verified commit ${f.sha} on ${f.branch}. A person reviews and merges this; J.O.B.S never merges.`,
+    `Generated by J.O.B.S from ${f.unverified ? '' : 'the verified '}commit ${f.sha} on ${f.branch}. A person reviews and merges this; J.O.B.S never merges.`,
   ];
   return markWrite(lines.join('\n'), `${f.key.toUpperCase()}-${f.sha}`);
 }
@@ -150,7 +154,7 @@ export function shellLine(argv: string[]): string {
 
 type Approval = 'pending' | 'approved' | 'auto-allowed by setting' | 'autonomous' | 'declined' | 'not asked';
 
-/** The push is answered by the Commit & Push question that came before it; this is how that question was answered. */
+/** Stage M: the push is answered by the Commit & Push question that came before it; this is how that question was answered. */
 export type PushApproval = 'approved' | 'auto-allowed by setting' | 'autonomous';
 
 interface Plan {
@@ -281,9 +285,9 @@ export interface Publisher {
   trace: (line: string) => void;
   protectedBranches?: string[];
   publish: PublishDeps;
-  /** The run's id, so the push and pull request questions are gates the chat can answer. Absent: plain questions. */
+  /** Stage Q: the run's id, so the push and pull request questions are gates the chat can answer. Absent: plain questions. */
   runId?: string;
-  /** The one Commit & Push question was already answered (Yes), so the push is not asked again. Absent: the push asks, as before. */
+  /** Stage M: the one Commit & Push question was already answered (Yes), so the push is not asked again. Absent: the push asks, as before. */
   pushApproval?: PushApproval;
 }
 
@@ -420,11 +424,12 @@ async function executeDelivery(p: Publisher, prepared: { sub: Submission; plan: 
     sub.pr.approval = 'not asked';
     sub.pr.result = 'not reached: the push was declined';
     await sub.save();
-    return { kind: 'not_delivered', reason: `You declined the push. The verified work stays committed on ${facts.branch}; nothing was published and no pull request was opened.`, pushed: false };
+    return { kind: 'not_delivered', reason: `${saidNo(pushQ.answer, 'push')} The verified work stays committed on ${facts.branch}; nothing was published and no pull request was opened.`, pushed: false };
   }
   emitPhase(p.runId ?? '', 'commit-push', { id: 'push', label: 'Push', status: 'running' });
-  const pushed = await git.push(facts.branch);
-  emitPhase(p.runId ?? '', 'commit-push', { id: 'push', label: 'Push', status: pushed.ok ? 'done' : 'failed', detail: facts.branch });
+  const sent = await pushAsking(p, p, plan, { id: 'push' });
+  if ('revise' in sent) return { kind: 'revise', step: 'push', instructions: sent.revise };
+  const { pushed } = sent;
   if (!pushed.ok) {
     trace('[jobs-devagent] pipeline push rejected');
     sub.push.result = `failed: ${pushed.message}`;
@@ -439,19 +444,15 @@ async function executeDelivery(p: Publisher, prepared: { sub: Submission; plan: 
   await fixReady(p, facts.key, facts.branch);
 
   // 2. An existing pull request for the branch is reused, never duplicated.
-  const listed = await p.publish.gh.run('gh', ['pr', 'list', '--repo', repo, '--head', facts.branch, '--state', 'open', '--json', 'number,url,title,body', '--limit', '1'], { cwd: p.publish.cwd });
-  if (listed.code !== 0) {
+  const found = await ghAsking(p, plan, `looking for the pull request of ${facts.branch}`, () => openPrOf(p, plan));
+  if ('revise' in found) return { kind: 'revise', step: 'pr', instructions: found.revise };
+  if (!found.ok) {
     sub.pr.approval = 'not asked';
-    sub.pr.result = `failed: could not look for an existing pull request: ${listed.stderr.trim().slice(0, 300)}`;
+    sub.pr.result = `failed: could not look for an existing pull request: ${found.why}`;
     await sub.save();
-    return { kind: 'failed', step: 'pr', detail: `gh pr list failed: ${listed.stderr.trim().slice(0, 300)}`, pushed: true, ...optionalReport(await deliveryReport(p, 'pr')) };
+    return { kind: 'failed', step: 'pr', detail: `gh pr list failed: ${found.why}`, pushed: true, ...optionalReport(await deliveryReport(p, 'pr')) };
   }
-  let existing: { url?: string; number?: number; body?: string } | undefined;
-  try {
-    existing = (JSON.parse(listed.stdout || '[]') as { url?: string; number?: number; body?: string }[])[0];
-  } catch {
-    existing = undefined;
-  }
+  const existing = found.value;
   if (existing && typeof existing.url === 'string') {
     trace(`[jobs-devagent] pipeline reused pull request ${existing.url}`);
     // A description J.O.B.S wrote says
@@ -472,6 +473,7 @@ async function executeDelivery(p: Publisher, prepared: { sub: Submission; plan: 
     title: `J.O.B.S: open a pull request on ${plan.host}?`,
     repos: [{ repo: plan.repo, files: [`${facts.branch} into ${base}`, title] }],
     label: 'Open pull request',
+    ...unverifiedGuard(facts.unverified),
     detail: `Repository: ${repo}\nFrom ${facts.branch} into ${base}\nTitle: ${title}\n\nBody:\n${clip(body, MAX_PROMPT_BODY)}\n\nJ.O.B.S never merges it. The exact command is in ${SUBMISSION_FILE}.${reviewLine ? `\n\n${reviewLine}` : ''}`,
   });
   sub.pr.approval = prQ.approval;
@@ -481,17 +483,17 @@ async function executeDelivery(p: Publisher, prepared: { sub: Submission; plan: 
     trace('[jobs-devagent] pipeline pull request declined');
     sub.pr.result = 'declined: no pull request was opened (the branch is already pushed)';
     await sub.save();
-    return { kind: 'not_delivered', reason: `You declined the pull request. ${facts.branch} is pushed; no pull request was opened.`, pushed: true };
+    return { kind: 'not_delivered', reason: `${saidNo(prQ.answer, 'pull request')} ${facts.branch} is pushed; no pull request was opened.`, pushed: true };
   }
-  const created = await p.publish.gh.run('gh', plan.prArgv, { cwd: p.publish.cwd });
-  const url = created.code === 0 ? /https?:\/\/\S+/.exec(created.stdout)?.[0] : undefined;
-  if (!url) {
-    const why = created.code === 0 ? 'gh pr create did not print a pull request URL' : `gh pr create failed: ${created.stderr.trim().slice(0, 300)}`;
+  const made = await createPrAsking(p, p, plan);
+  if ('revise' in made) return { kind: 'revise', step: 'pr', instructions: made.revise };
+  if (!made.ok) {
     trace('[jobs-devagent] pipeline pull request failed');
-    sub.pr.result = `failed: ${why}`;
+    sub.pr.result = `failed: ${made.why}`;
     await sub.save();
-    return { kind: 'failed', step: 'pr', detail: why, pushed: true, ...optionalReport(await deliveryReport(p, 'pr')) };
+    return { kind: 'failed', step: 'pr', detail: made.why, pushed: true, ...optionalReport(await deliveryReport(p, 'pr')) };
   }
+  const url = made.value;
   trace(`[jobs-devagent] pipeline opened pull request ${url}`);
   emitPhase(p.runId ?? '', 'pr', { id: 'open-pr', label: 'Open the pull request', status: 'done', detail: url });
   const moved = await ticketMove(p, facts.key, { repo, url, title });
@@ -501,7 +503,82 @@ async function executeDelivery(p: Publisher, prepared: { sub: Submission; plan: 
   return { kind: 'delivered', prUrl: url, reused: false };
 }
 
-/** B4: the fix is committed and pushed: an ITSM ticket's progress note is offered. It never fails a delivery. */
+/** One push, and after a rejection the person's question with git's words: push again, send it back, or stop. One repo or one of several. */
+async function pushAsking(p: Omit<Publisher, 'git'>, pub: Publisher, plan: Plan, step: { id: string; repo?: string }): Promise<{ pushed: GitStep } | { revise: string }> {
+  const { branch, sha, key } = plan.facts;
+  const phase = (status: 'running' | 'done' | 'failed', detail?: string): void => emitPhase(p.runId ?? '', 'commit-push', { id: step.id, label: 'Push', ...(step.repo ? { repo: step.repo } : {}), status, ...(detail ? { detail } : {}) });
+  const of = step.repo ? ` in ${step.repo}` : '';
+  phase('running');
+  let pushed = await pub.git.push(branch);
+  // A rejected push is put to
+  // the person with git's own words, and the run waits at Commit & Push.
+  for (let retry = 0; !pushed.ok && retry < MAX_PUSH_RETRIES; retry++) {
+    phase('failed', `${branch}: rejected`);
+    p.trace(`[jobs-devagent] pipeline push rejected${of}: ${pushed.message.slice(0, 300)}; asking the person`);
+    const again = await askGate(p, 'push', key, {
+      title: `J.O.B.S: the push of ${branch}${of} was rejected. Push again?`,
+      repos: [{ repo: plan.repo, files: [`branch ${branch} (commit ${sha})`] }],
+      label: 'Push again',
+      detail: `git said:\n${pushed.message.slice(0, 1500)}\n\nThe commit is kept on ${branch}. Fix the cause (a pre-push hook, the sign-in, a branch that moved on the remote), then push again; send it back with instructions; or stop here (nothing more is pushed).`,
+    });
+    if (again.answer.action === 'revise') return { revise: again.answer.instructions };
+    if (again.approval === 'declined') break;
+    phase('running');
+    pushed = await pub.git.push(branch);
+  }
+  phase(pushed.ok ? 'done' : 'failed', branch);
+  return { pushed };
+}
+
+type GhStep<T> = { ok: true; value: T } | { ok: false; why: string };
+
+/** A `gh` step that failed after the push (an expired sign-in, the network) is put to the person with its words, so a whole new run is not the only way on. */
+async function ghAsking<T>(p: Omit<Publisher, 'git'>, plan: Plan, what: string, attempt: (again: boolean) => Promise<GhStep<T>>): Promise<GhStep<T> | { revise: string }> {
+  let done = await attempt(false);
+  for (let retry = 0; !done.ok && retry < MAX_PUSH_RETRIES; retry++) {
+    p.trace(`[jobs-devagent] pipeline: ${what} failed: ${done.why}; asking the person`);
+    const again = await askGate(p, 'pr', plan.facts.key, {
+      title: `J.O.B.S: ${what} failed. Try again?`,
+      repos: [{ repo: plan.repo, files: [`${plan.facts.branch} into ${plan.base}`] }],
+      label: 'Try again',
+      ...unverifiedGuard(plan.facts.unverified),
+      detail: `${done.why}\n\n${plan.facts.branch} is pushed. Fix the cause (the \`gh\` sign-in, the network), then try again; or stop here.`,
+    });
+    if (again.answer.action === 'revise') return { revise: again.answer.instructions };
+    if (again.approval === 'declined') break;
+    done = await attempt(true);
+  }
+  return done;
+}
+
+type OpenPr = { url?: string; number?: number; body?: string } | undefined;
+
+/** The open pull request of the branch, if there is one. */
+async function openPrOf(pub: Publisher, plan: Plan): Promise<GhStep<OpenPr>> {
+  const listed = await pub.publish.gh.run('gh', ['pr', 'list', '--repo', plan.repo, '--head', plan.facts.branch, '--state', 'open', '--json', 'number,url,title,body', '--limit', '1'], { cwd: pub.publish.cwd });
+  if (listed.code !== 0) return { ok: false, why: listed.stderr.trim().slice(0, 300) };
+  try {
+    return { ok: true, value: (JSON.parse(listed.stdout || '[]') as NonNullable<OpenPr>[])[0] };
+  } catch {
+    return { ok: true, value: undefined };
+  }
+}
+
+/** `gh pr create`; a retry looks first, because a connection that dropped on the answer may have left the pull request made. */
+function createPrAsking(p: Omit<Publisher, 'git'>, pub: Publisher, plan: Plan): Promise<GhStep<string> | { revise: string }> {
+  return ghAsking(p, plan, `opening the pull request of ${plan.facts.branch}`, async (again) => {
+    if (again) {
+      const found = await openPrOf(pub, plan);
+      if (found.ok && found.value?.url) return { ok: true, value: found.value.url };
+    }
+    const created = await pub.publish.gh.run('gh', plan.prArgv, { cwd: pub.publish.cwd });
+    const url = created.code === 0 ? /https?:\/\/\S+/.exec(created.stdout)?.[0] : undefined;
+    if (url) return { ok: true, value: url };
+    return { ok: false, why: created.code === 0 ? 'gh pr create did not print a pull request URL' : `gh pr create failed: ${created.stderr.trim().slice(0, 300)}` };
+  });
+}
+
+/** The fix is committed and pushed: an ITSM ticket's progress note is offered. It never fails a delivery. */
 async function fixReady(p: Publisher, key: string, branch: string): Promise<void> {
   try {
     await p.publish.lifecycle?.pushed?.(key, branch);
@@ -573,7 +650,7 @@ export async function deliverMany(p: Omit<Publisher, 'git'>, repos: RepoDelivery
   return executeBatch(p, subs, saveAll);
 }
 
-/** Several repos: ONE push question and ONE pull request question for all of them. The guards, hooks and the
+/** Several repos: ONE push question and ONE pull request question for all of them (Stage Q). The guards, hooks and the
  * push itself still run per repo, in dependency order. After the pushes, an open pull request for a branch is reused; the rest are opened after the one question. */
 async function executeBatch(
   p: Omit<Publisher, 'git'>,
@@ -609,7 +686,7 @@ async function executeBatch(
       x.sub.pr = { approval: 'not asked', result: 'not reached: the push was declined' };
     }
     await saveAll();
-    return { kind: 'not_delivered', reason: `You declined the push. The verified work stays committed on its branches (${names(subs)}); nothing was published and no pull request was opened.`, pushed: false };
+    return { kind: 'not_delivered', reason: `${saidNo(pushQ.answer, 'push')} The verified work stays committed on its branches (${names(subs)}); nothing was published and no pull request was opened.`, pushed: false };
   }
   const only = pushQ.answer.action === 'approve-subset' ? pushQ.answer.repos : undefined;
   const chosen = only ? subs.filter((x) => only.includes(x.d.repo)) : subs;
@@ -623,9 +700,9 @@ async function executeBatch(
   const pushed: typeof subs = [];
   for (let i = 0; i < chosen.length; i++) {
     const x = chosen[i]!;
-    emitPhase(p.runId ?? '', 'commit-push', { id: `push:${x.d.repo}`, label: 'Push', repo: x.d.repo, status: 'running' });
-    const r = await x.pub.git.push(x.plan.facts.branch);
-    emitPhase(p.runId ?? '', 'commit-push', { id: `push:${x.d.repo}`, label: 'Push', repo: x.d.repo, status: r.ok ? 'done' : 'failed', detail: x.plan.facts.branch });
+    const sent = await pushAsking(p, x.pub, x.plan, { id: `push:${x.d.repo}`, repo: x.d.repo });
+    if ('revise' in sent) return { kind: 'revise', step: 'push', instructions: sent.revise };
+    const r = sent.pushed;
     const earlier = pushed.length > 0 ? ` Already pushed: ${names(pushed)} (no pull request was opened).` : '';
     if (!r.ok) {
       p.trace('[jobs-devagent] pipeline push rejected');
@@ -646,18 +723,14 @@ async function executeBatch(
   const results: { repo: string; prUrl: string; reused: boolean }[] = [];
   for (const x of pushed) {
     const { plan, pub } = x;
-    const listed = await pub.publish.gh.run('gh', ['pr', 'list', '--repo', plan.repo, '--head', plan.facts.branch, '--state', 'open', '--json', 'number,url,title', '--limit', '1'], { cwd: pub.publish.cwd });
-    if (listed.code !== 0) {
-      x.sub.pr = { approval: 'not asked', result: `failed: could not look for an existing pull request: ${listed.stderr.trim().slice(0, 300)}` };
+    const found = await ghAsking(p, plan, `looking for the pull request of ${plan.facts.branch} in ${x.d.repo}`, () => openPrOf(pub, plan));
+    if ('revise' in found) return { kind: 'revise', step: 'pr', instructions: found.revise };
+    if (!found.ok) {
+      x.sub.pr = { approval: 'not asked', result: `failed: could not look for an existing pull request: ${found.why}` };
       await saveAll();
-      return { kind: 'failed', step: 'pr', detail: `${x.d.repo}: gh pr list failed: ${listed.stderr.trim().slice(0, 300)}`, pushed: true, ...optionalReport(await deliveryReport(pub, 'pr')) };
+      return { kind: 'failed', step: 'pr', detail: `${x.d.repo}: gh pr list failed: ${found.why}`, pushed: true, ...optionalReport(await deliveryReport(pub, 'pr')) };
     }
-    let existing: { url?: string } | undefined;
-    try {
-      existing = (JSON.parse(listed.stdout || '[]') as { url?: string }[])[0];
-    } catch {
-      existing = undefined;
-    }
+    const existing = found.value;
     if (existing && typeof existing.url === 'string') {
       p.trace(`[jobs-devagent] pipeline reused pull request ${existing.url}`);
       const moved = await ticketMove(pub, plan.facts.key, { repo: plan.repo, url: existing.url, title: plan.title });
@@ -678,6 +751,7 @@ async function executeBatch(
         .map((x) => `${x.d.repo}\nRepository: ${x.plan.repo}\nFrom ${x.plan.facts.branch} into ${x.plan.base}\nTitle: ${x.plan.title}\n\nBody:\n${clip(x.plan.body, Math.max(400, Math.floor(MAX_PROMPT_BODY / need.length)))}`)
         .join('\n\n')}\n\nJ.O.B.S never merges them. The exact commands are in ${SUBMISSION_FILE}.${reviewLine ? `\n\n${reviewLine}` : ''}`,
       label: need.length === 1 ? 'Open pull request' : 'Open pull requests',
+      ...unverifiedGuard(need.map((x) => x.d.facts.unverified).find((u) => u?.trim())),
       repos: need.map((x) => ({ repo: x.d.repo, files: [`${x.plan.facts.branch} into ${x.plan.base}`, x.plan.title] })),
     });
     for (const x of need) x.sub.pr.approval = prQ.approval;
@@ -687,7 +761,7 @@ async function executeBatch(
       p.trace('[jobs-devagent] pipeline pull request declined');
       for (const x of need) x.sub.pr.result = 'declined: no pull request was opened (the branch is already pushed)';
       await saveAll();
-      return { kind: 'not_delivered', reason: `You declined the pull request${need.length === 1 ? '' : 's'}. ${names(pushed)} ${pushed.length === 1 ? 'is' : 'are'} pushed; no pull request was opened.${results.length > 0 ? ` Reused: ${results.map((r) => `${r.repo} ${r.prUrl}`).join('; ')}.` : ''}`, pushed: true };
+      return { kind: 'not_delivered', reason: `${saidNo(prQ.answer, need.length === 1 ? 'pull request' : 'pull requests')} ${names(pushed)} ${pushed.length === 1 ? 'is' : 'are'} pushed; no pull request was opened.${results.length > 0 ? ` Reused: ${results.map((r) => `${r.repo} ${r.prUrl}`).join('; ')}.` : ''}`, pushed: true };
     }
     if (prQ.answer.action === 'approve-subset') {
       const named = prQ.answer.repos;
@@ -700,16 +774,16 @@ async function executeBatch(
 
   // 5. Open them, in order.
   for (const x of toOpen) {
-    const created = await x.pub.publish.gh.run('gh', x.plan.prArgv, { cwd: x.pub.publish.cwd });
-    const url = created.code === 0 ? /https?:\/\/\S+/.exec(created.stdout)?.[0] : undefined;
-    if (!url) {
-      const why = created.code === 0 ? 'gh pr create did not print a pull request URL' : `gh pr create failed: ${created.stderr.trim().slice(0, 300)}`;
+    const made = await createPrAsking(p, x.pub, x.plan);
+    if ('revise' in made) return { kind: 'revise', step: 'pr', instructions: made.revise };
+    if (!made.ok) {
       p.trace('[jobs-devagent] pipeline pull request failed');
-      x.sub.pr.result = `failed: ${why}`;
+      x.sub.pr.result = `failed: ${made.why}`;
       await saveAll();
       const earlier = results.length > 0 ? ` Already published: ${results.map((r) => `${r.repo} ${r.prUrl}`).join('; ')}.` : '';
-      return { kind: 'failed', step: 'pr', detail: `${x.d.repo}: ${why}${earlier}`, pushed: true, ...optionalReport(await deliveryReport(x.pub, 'pr')) };
+      return { kind: 'failed', step: 'pr', detail: `${x.d.repo}: ${made.why}${earlier}`, pushed: true, ...optionalReport(await deliveryReport(x.pub, 'pr')) };
     }
+    const url = made.value;
     p.trace(`[jobs-devagent] pipeline opened pull request ${url}`);
     emitPhase(p.runId ?? '', 'pr', { id: `open-pr:${x.d.repo}`, label: 'Open the pull request', repo: x.d.repo, status: 'done', detail: url });
     const moved = await ticketMove(x.pub, x.plan.facts.key, { repo: x.plan.repo, url, title: x.plan.title });
@@ -723,6 +797,19 @@ async function executeBatch(
   return { kind: 'delivered', results, ...(notPushed.length > 0 ? { notPushed: notPushed.map((x) => x.d.repo) } : {}), ...(noPr.length > 0 ? { noPr: noPr.map((x) => x.d.repo) } : {}) };
 }
 
+/** Said when this host has no reviewer model at all: named in the questions and the pull request, not a doubt about the change. */
+export const NO_REVIEWER_NOTE = 'Self-Review not run (no reviewer in this host)';
+
+/**
+ * A pull request for a change that is not verified is the person's to open; nobody answers it for them.
+ */
+function unverifiedGuard(unverified: string | undefined): { guard?: string } {
+  return unverified?.trim() && unverified !== NO_REVIEWER_NOTE ? { guard: `the change is not verified (${unverified.trim().slice(0, 200)})` } : {};
+}
+
+/** How many times a rejected push (or a failed `gh` step) is put to the person before the run ends on it. */
+const MAX_PUSH_RETRIES = 2;
+
 /** The push question: already answered by the Commit & Push question when the session says so (Stage M), else asked as before. */
 async function askPush(p: Omit<Publisher, 'git'>, key: string, q: { title: string; detail: string; label: string; repos: GateRepo[] }): Promise<{ approval: Approval; answer: GateAnswer }> {
   if (p.pushApproval) return { approval: p.pushApproval, answer: { action: 'approve' } };
@@ -734,10 +821,10 @@ async function askGate(
   p: Omit<Publisher, 'git'>,
   step: 'push' | 'pr',
   key: string,
-  q: { title: string; detail: string; label: string; repos: GateRepo[] },
+  q: { title: string; detail: string; label: string; repos: GateRepo[]; guard?: string },
 ): Promise<{ approval: Approval; answer: GateAnswer }> {
   const port = approvalPortOf(p as Publisher);
-  const decision = await port.request({ action: step, title: q.title, detail: q.detail, label: q.label, subject: key, ...(p.runId ? { gate: { runId: p.runId, step, repos: q.repos } } : {}) });
+  const decision = await port.request({ action: step, title: q.title, detail: q.detail, label: q.label, subject: key, ...(q.guard ? { guard: q.guard } : {}), ...(p.runId ? { gate: { runId: p.runId, step, repos: q.repos } } : {}) });
   const answer: GateAnswer = decision.answer ?? (decision.approved ? { action: 'approve' } : { action: 'decline' });
   if (decision.how === 'autonomous' || decision.how === 'auto-allowed by setting') return { approval: decision.how, answer };
   return { approval: decision.approved ? 'approved' : 'declined', answer };
@@ -754,3 +841,34 @@ export const AUTO_ALLOW_WARNING =
   'You are accountable for everything it publishes under your name: the branch, the commits, the pull request title and body. ' +
   'The secret scan and every other guard still run, and J.O.B.S never merges, force-pushes, or pushes the default or a protected branch. ' +
   `Each push and pull request is written to ${SUBMISSION_FILE} so you can read exactly what was sent.`;
+
+/** The ports of `refreshPrDescription` (prUpdates.ts builds the section; this file is the one pull request writer). */
+export interface PrUpdatePorts {
+  /** `gh` in the worktree. */
+  gh(args: string[]): Promise<{ code: number; stdout: string; stderr: string }>;
+  /** `git` in the worktree. */
+  git(args: string[]): Promise<{ code: number; stdout: string }>;
+  now(): Date;
+}
+
+/** After a push of `branch`: the open pull request's description J.O.B.S wrote gets its updates section. Returns what was done, in words. Never throws. */
+export async function refreshPrDescription(p: PrUpdatePorts, branch: string, key: string | undefined): Promise<string> {
+  try {
+    const view = await p.gh(['pr', 'view', branch, '--json', 'number,url,body,baseRefName,state']);
+    if (view.code !== 0) return 'no open pull request for the branch: its description was not changed';
+    const pr = JSON.parse(view.stdout) as { number?: number; url?: string; body?: string; baseRefName?: string; state?: string };
+    if (typeof pr.number !== 'number' || pr.state !== 'OPEN' || typeof pr.body !== 'string') return 'no open pull request for the branch: its description was not changed';
+    if (!hasProvenanceMarker(pr.body)) return 'the description was written by a person, so J.O.B.S left it as it is';
+    const base = pr.baseRefName && /^[A-Za-z0-9._/-]+$/.test(pr.baseRefName) ? `origin/${pr.baseRefName}` : 'origin/HEAD';
+    const log = await p.git(['log', '--no-merges', '--format=%h %s', `${base}..HEAD`]);
+    const commits = log.code === 0 ? log.stdout.split(/\r?\n/).filter(Boolean) : [];
+    if (!commits.length) return 'nothing on the branch to describe';
+    const body = withUpdates(pr.body, commits, p.now().toISOString().slice(0, 16).replace('T', ' ') + ' UTC');
+    if (body.trim() === pr.body.trim()) return 'the description already says it';
+    // the description keeps J.O.B.S's provenance marker (markWrite is idempotent on a marked text)
+    const edited = await p.gh(['pr', 'edit', String(pr.number), '--body', markWrite(body, `${key ?? 'pr'}-${pr.number}-update`)]);
+    return edited.code === 0 ? `the description of ${pr.url ?? `#${pr.number}`} now lists the ${commits.length} commit(s) on the branch` : `the description could not be updated (${edited.stderr.trim().slice(0, 200)})`;
+  } catch (err) {
+    return `the description could not be updated (${err instanceof Error ? err.message : String(err)})`;
+  }
+}

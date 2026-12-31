@@ -115,8 +115,8 @@ export async function runJ(ctx) {
     }, 'the /budget reply', 60000, 500);
     const bt = flat(budget);
     console.log('[j01] /budget reply', JSON.stringify(bt.slice(0, 1400)));
-    f.check(/Credits today: [\d.]+ of 140, [\d.]+ remaining/.test(bt), 'it shows credits used today against the day cap (default 140) and what remains', (/Credits today:[^-]*/.exec(bt) ?? [''])[0]);
-    f.check(/Credits this month: [\d.]+ of 3000, [\d.]+ remaining/.test(bt), 'and this month against the month cap (default 3000)', (/Credits this month:[^-]*/.exec(bt) ?? [''])[0]);
+    f.check(/Credits today: [\d.]+ \(no cap\)/.test(bt), 'It shows credits used today, with no daily limit unless one is set', (/Credits today:[^-]*/.exec(bt) ?? [''])[0]);
+    f.check(/Credits this month: [\d.]+ \(no cap\)/.test(bt), 'and this month', (/Credits this month:[^-]*/.exec(bt) ?? [''])[0]);
     f.check(/Credits this run: [\d.]+ \(no cap\)/.test(bt) && /Credits by role today/.test(bt) && /Credits by model today/.test(bt), 'and this run (no per-run credit cap by default), and per role and per model', '');
     f.check(/stops running work and sends nothing more/.test(bt), 'and says what happens at a cap');
     await f.shot(rig, 'j01-01-budget-chat-dark.png', '@jobs /budget');
@@ -128,7 +128,7 @@ export async function runJ(ctx) {
     await waitFor(async () => /J\.O\.B\.S budget:/.test(await statusBar(rig)), 'the budget status bar item after turning it on', 20000, 500).catch(() => undefined);
     const bar = await statusBar(rig);
     console.log('[j01] status bar', JSON.stringify(bar.slice(0, 600)));
-    f.check(/J\.O\.B\.S budget: \d+\/\d+ requests today/.test(bar), 'the budget status bar item shows requests against the daily limit', (/J\.O\.B\.S budget:[^\n]*/.exec(bar) ?? [''])[0]);
+    f.check(/J\.O\.B\.S budget: \d+ requests? today \(no limit\)/.test(bar), '2.5.9: the budget status bar item counts requests and says there is no limit', (/J\.O\.B\.S budget:[^\n]*/.exec(bar) ?? [''])[0]);
     // VS Code shows no second notification with the same text as one it already showed (found on CI, where the command matrix F04 runs Show budget earlier with the same numbers;
     // reproduced here by running it twice: the second call raised no toast, not even after Clear All). So the daily limit is changed by one, and the message is a new one.
     const limit = 301 + (Date.now() % 600); // a number no earlier toast of the window can have shown
@@ -139,7 +139,7 @@ export async function runJ(ctx) {
     const t0 = Date.now();
     await rig.runPalette('J.O.B.S: Show budget'); // exact: a near match would run some other command (the palette's recently used list) and wait 30 s for a toast that cannot come
     const toast = await waitFor(async () => (await rig.seen('toasts', t0)).map((t) => t.msg).find((m) => /Credits today/.test(m)) ?? null, 'the Show budget message', 30000, 400).catch(async (e) => { console.log('[j01] no Show budget toast; now:', JSON.stringify(await rig.toastsNow().catch(() => [])).slice(0, 600), 'seen:', JSON.stringify((await rig.seen('toasts', t0)).map((t) => t.msg.slice(0, 80)))); await f.shot(rig, 'j01-xx-no-budget-toast-dark.png', 'no Show budget toast'); throw e; });
-    f.check(/Credits today: [\d.]+ of 140/.test(toast) && /Credits this month/.test(toast) && /Credits by role today/.test(toast), 'Show budget lists the credit lines with the request counts', flat(toast).slice(0, 220));
+    f.check(/Credits today: [\d.]+ \(no cap\)/.test(toast) && /Credits this month/.test(toast) && /Credits by role today/.test(toast), 'Show budget lists the credit lines with the request counts', flat(toast).slice(0, 220));
     report.cmd('jobs.showBudget', 'PASS', 'the palette (the status bar item runs the same command)', 'the credit lines are in the message');
     await rig.dismissToasts();
 
@@ -151,7 +151,7 @@ export async function runJ(ctx) {
     }, 'the /context reply', 45000, 500).catch(async (e) => { console.log('[j01] chat text', JSON.stringify(flat(await chatText(rig)).slice(0, 1500))); throw e; });
     const c = flat(ctxText);
     f.check(/Context: \d+ of 100000 tokens \(\d+% of the cap: the smaller of the model's input limit and `?jobs\.context\.maxTokens`?\)/.test(c), 'the cap is the SMALLER of the model\'s input limit (200,000 here) and jobs.context.maxTokens (100,000)', (/Context:[^.]*\)/.exec(c) ?? [''])[0]);
-    f.check(/Handoffs in flight: 0/.test(c) && /Credits: [\d.]+ used today \(of 140\)/.test(c), 'it reports handoffs in flight and credits', (/Handoffs in flight[^.]*\.[^.]*\./.exec(c) ?? [''])[0]);
+    f.check(/Handoffs in flight: 0/.test(c) && /Credits: [\d.]+ used today/.test(c), 'it reports handoffs in flight and credits', (/Handoffs in flight[^.]*\.[^.]*\./.exec(c) ?? [''])[0]);
     f.check(/No rolling summary yet: nothing has been compacted/.test(c) && /State that survives a compaction/.test(c), 'no summary yet, and the state that survives is listed');
     f.check(/What compaction has learned/.test(c), 'and what compaction has learned');
     const buttons = (await chatButtons(rig)).map((b) => b.label);
@@ -208,7 +208,7 @@ export async function runJ(ctx) {
       }
     })();
     f.check(creditRows.some((r) => r.role === 'chat' && r.rates === 'sonnet' && r.credits > 0), 'the chat turns were counted in credits.jsonl at Sonnet\'s rates', JSON.stringify(creditRows.filter((r) => r.role === 'chat').slice(0, 1)));
-    f.check(creditRows.some((r) => r.role === 'summarize' && r.rates === 'haiku' && /claude-haiku-5.5/.test(r.model)), 'and the summary call at Haiku\'s rates, per role and model', JSON.stringify(creditRows.filter((r) => r.role === 'summarize').slice(0, 1)));
+    f.check(creditRows.some((r) => r.role === 'summarize' && /^haiku/.test(r.rates) && /claude-haiku-5.5/.test(r.model)), 'and the summary call at Haiku\'s rates, per role and model', JSON.stringify(creditRows.filter((r) => r.role === 'summarize').slice(0, 1)));
     f.check(creditRows.every((r) => r.estimated === true), 'every row is marked an estimate (Copilot reports no usage)');
 
     f.step('the next message gets the summary and the state back in front of it');

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FixedRepoResolver } from '../live/fakePorts.js';
-import { DAY_MS, InboxEngine, type InboxDegradedGate } from './engine.js';
+import { DAY_MS, InboxEngine, type InboxDegradedGate, type InboxFilters } from './engine.js';
 import { FakeClock, FakePrs, FakeTickets, FakeTimers, MemoryState, ScriptedSidecar } from './fakePorts.js';
 import type { InboxResult, InboxSnapshot, PrDto, TicketRow } from './types.js';
 
@@ -34,6 +34,7 @@ function build(opts: {
   tickets?: FakeTickets;
   degraded?: InboxDegradedGate;
   onChange?: (s: InboxSnapshot) => void;
+  filters?: () => InboxFilters;
 }) {
   const clock = new FakeClock();
   const timers = new FakeTimers();
@@ -52,11 +53,28 @@ function build(opts: {
     timers,
     state,
     onChange: opts.onChange,
+    filters: opts.filters,
   });
   return { engine, clock, timers, state, sc, prs, tickets };
 }
 
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+test('the cockpit filters apply before the sidecar groups: ignored PRs and tickets, hidden types and labels are left out', async () => {
+  const bot: PrDto = { ...PR, number: 2, author: 'dependabot[bot]' };
+  const epic: TicketRow = { key: 'ABC-2', summary: 'e', issuetype: 'Epic', kind: 'new' };
+  const draft: TicketRow = { key: 'ABC-3', summary: 'd', labels: ['PO-Draft'], kind: 'new' };
+  const chore: TicketRow = { key: 'ABC-4', summary: 'chore: bump', kind: 'new' };
+  const { engine, sc } = build({
+    prs: new FakePrs([PR, bot]),
+    tickets: new FakeTickets(true, { assigned: [TICKET], created: [epic, draft, chore] }),
+    filters: () => ({ prs: ['author:dependabot[bot]'], tickets: ['title:/^chore/'], hiddenTypes: ['epic'], hiddenLabels: ['po-draft'] }),
+  });
+  await engine.refresh({ interactive: true });
+  const group = sc.calls.find((c) => c.method === 'inbox/group')?.params as { prs: PrDto[]; tickets: TicketRow[] };
+  assert.deepEqual(group.prs, [PR]);
+  assert.deepEqual(group.tickets, [TICKET]);
+});
 
 test('opening fetches PRs, unfinished ad-hoc runs and tickets, then groups them in the sidecar', async () => {
   const { engine, sc, prs, tickets, state, clock } = build({});

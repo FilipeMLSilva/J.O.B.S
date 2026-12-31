@@ -28,7 +28,8 @@ test('config: env beats file beats defaults, keys mirror jobs.*', () => {
   fs.writeFileSync(file, JSON.stringify({ 'jobs.budget.maxModelRequestsPerRun': 7, jobs: { repo: 'o/from-file', context: { maxChars: 1000 } } }));
   const c = loadConfig({ file, env: { JOBS_BUDGET_MAXMODELREQUESTSPERRUN: '3', JOBS_HEADLESS_MODE: 'po' }, cwd: dir });
   assert.equal(c.budget.maxModelRequestsPerRun, 3);
-  assert.equal(c.budget.maxModelRequestsPerDay, 300);
+  assert.equal(c.budget.maxModelRequestsPerDay, 0); // No daily limit nobody set
+  assert.equal(loadConfig({ env: { JOBS_BUDGET_MAXMODELREQUESTSPERDAY: '40' }, cwd: dir }).budget.maxModelRequestsPerDay, 40);
   assert.equal(c.repo, 'o/from-file');
   assert.equal(c.contextMaxChars, 1000);
   assert.equal(c.mode, 'po');
@@ -36,6 +37,18 @@ test('config: env beats file beats defaults, keys mirror jobs.*', () => {
   assert.equal(loadConfig({ env: {}, cwd: dir }).contextMaxChars, 48000);
   assert.throws(() => loadConfig({ env: { JOBS_HEADLESS_MODE: 'root' }, cwd: dir }), /dev' or 'po/);
   assert.deepEqual(loadConfig({ env: { JOBS_ROUTING_REPOS: '[{"name":"a/b"}]' }, cwd: dir }).routingRepos, [{ name: 'a/b' }]);
+});
+
+test('config: object settings written as documented in the JSON file arrive whole, nested or flat', () => {
+  const dir = tmp();
+  const file = path.join(dir, 'jobs.json');
+  const repos = { 'acme/widget.api': { tests: [{ kind: 'unit', command: 'npm run unit' }] } };
+  fs.writeFileSync(file, JSON.stringify({ 'jobs.jira.transitions': { start: ['Begin'] }, jobs: { tunables: { 'timeout.gh.ms': 5000 }, checks: { repos } } }));
+  const c = loadConfig({ file, env: {}, cwd: dir });
+  assert.deepEqual(c.jiraTransitions, { start: ['Begin'] });
+  assert.deepEqual(c.tunables, { 'timeout.gh.ms': 5000 });
+  assert.deepEqual(c.checksRepos, repos);
+  assert.deepEqual(loadConfig({ env: { JOBS_CHECKS_REPOS: JSON.stringify(repos) }, cwd: dir }).checksRepos, repos);
 });
 
 test('behaviours: the E1 set plus run-ticket', () => {

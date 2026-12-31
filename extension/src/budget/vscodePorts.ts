@@ -27,8 +27,7 @@ export function vsCodeCreditCaps(): CreditCaps {
   const periods = periodCapsFrom(
     { perDay: setByPerson(config.inspect<number | null>('creditsPerDay')), perMonth: setByPerson(config.inspect<number | null>('creditsPerMonth')) },
     real,
-    { today: ledger?.used('day') ?? 0, month: ledger?.used('month') ?? 0, sinceRead: real?.fetchedAt !== undefined ? (ledger?.usedSince(real.fetchedAt) ?? 0) : 0 },
-    Date.now(),
+    { month: ledger?.used('month') ?? 0, sinceRead: real?.fetchedAt !== undefined ? (ledger?.usedSince(real.fetchedAt) ?? 0) : 0 },
   );
   return { ...periods, perRun: runCapFrom(setByPerson(config.inspect<number | null>('creditsPerRun')), real) };
 }
@@ -42,7 +41,7 @@ function setByPerson(i: { globalValue?: number | null; workspaceValue?: number |
 /** The real budget (the developer portal, now or the last read kept); J.O.B.S's own estimate is not real data. */
 function realBudget(): RealBudget | undefined {
   const s = getBudgetHub()?.source.get();
-  return s?.kind === 'portal' ? { remainingUsd: s.remaining, ...(s.fetchedAt !== undefined ? { fetchedAt: s.fetchedAt } : {}), ...(s.resetAt ? { resetAt: s.resetAt } : {}) } : undefined;
+  return s?.kind === 'portal' ? { remainingUsd: s.remaining, ...(s.fetchedAt !== undefined ? { fetchedAt: s.fetchedAt } : {}) } : undefined;
 }
 
 /** `jobs.budget.enforce` (default true), read per call. False: credits are counted and shown but no credit cap warns, refuses or stops. */

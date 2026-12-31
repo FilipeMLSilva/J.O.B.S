@@ -15,7 +15,7 @@ import { ticketInScope } from '../projects/projects.js';
 import { tunable, type TunableKey } from '../resilience/tunables.js';
 import { DEFAULT_RATE_TABLE, DEFAULT_RUN_IDLE_MS, rateTunableKey, type CallTokens, type LongContextTier, type Rates, type RateRow } from './creditTable.js';
 
-export { DEFAULT_RATE_TABLE, DEFAULT_CREDITS_PER_DAY, DEFAULT_CREDITS_PER_MONTH, DEFAULT_CREDITS_PER_RUN, DEFAULT_RUN_IDLE_MS, DEFAULT_STOP_PCT, DEFAULT_WARN_PCT, estimateTokens, type CallTokens, type Rates, type RateRow } from './creditTable.js';
+export { DEFAULT_RATE_TABLE, DEFAULT_CREDITS_PER_RUN, DEFAULT_RUN_IDLE_MS, DEFAULT_STOP_PCT, DEFAULT_WARN_PCT, estimateTokens, type CallTokens, type Rates, type RateRow } from './creditTable.js';
 
 export const CREDITS_FILE = 'credits.jsonl';
 
@@ -146,10 +146,13 @@ export interface Usage {
   calls: number;
 }
 
-/** Appends one row per call to `credits.jsonl`; keeps the current month in memory. A full disk never stops a model call. */
+/** Appends one row per call to `credits.jsonl`, shared by every window; keeps the current month in memory and reads it again when the file changed. A full disk never stops a model call. */
 export class CreditLedger {
   private rows: CreditRow[] = [];
-  private loaded = false;
+  /** Rows this window could not write: kept beside what is read from the file. */
+  private unsaved: CreditRow[] = [];
+  /** Size and time of the file as last read, so another window's rows are picked up. */
+  private stamp = '';
 
   constructor(
     private readonly storagePath: string | undefined,
@@ -161,13 +164,19 @@ export class CreditLedger {
   }
 
   private load(): void {
-    if (this.loaded) return;
-    this.loaded = true;
     const f = this.file();
     if (!f) return;
+    let stamp: string;
+    try {
+      const s = fs.statSync(f);
+      stamp = `${s.size}:${s.mtimeMs}`;
+    } catch {
+      return; // no file yet, or not reachable for a moment: keep what is in memory
+    }
+    if (stamp === this.stamp) return;
     const month = utcMonth(this.now());
     try {
-      this.rows = fs
+      const read = fs
         .readFileSync(f, 'utf8')
         .split(/\r?\n/)
         .filter(Boolean)
@@ -179,8 +188,10 @@ export class CreditLedger {
           }
         })
         .filter((r) => typeof r.at === 'number' && typeof r.credits === 'number' && utcMonth(r.at) === month);
+      this.rows = [...read, ...this.unsaved].sort((a, b) => a.at - b.at);
+      this.stamp = stamp;
     } catch {
-      this.rows = [];
+      // keep what is in memory and try again next time
     }
   }
 
@@ -193,7 +204,7 @@ export class CreditLedger {
       fs.mkdirSync(path.dirname(f), { recursive: true });
       retryFsSync('credit ledger', () => fs.appendFileSync(f, `${JSON.stringify(row)}\n`, 'utf8'));
     } catch {
-      // kept in memory
+      this.unsaved.push(row);
     }
   }
 

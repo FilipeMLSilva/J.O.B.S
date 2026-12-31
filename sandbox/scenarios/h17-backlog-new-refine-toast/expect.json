@@ -9,11 +9,11 @@
       "matches": "\"toasts\":\\[\\],\"poll\":1"
     },
     {
-      "name": "the new backlog ticket raises exactly ONE toast, 'New in backlog: KEY title', with Refine in PO mode (and Open)",
+      "name": "the new backlog ticket raises exactly ONE toast, 'New in backlog: KEY title', with Refine (and Open)",
       "type": "output",
       "step": 0,
       "stream": "stdout",
-      "matches": "\"toasts\":\\[\\{\"text\":\"New in backlog: ABC-205 Berth search should be fast\",\"buttons\":\\[\"Refine in PO mode\",\"Open\"\\]\\}\\],\"poll\":2"
+      "matches": "\"toasts\":\\[\\{\"text\":\"New in backlog: ABC-205 Berth search should be fast\",\"buttons\":\\[\"Refine\",\"Open\"\\]\\}\\],\"poll\":2"
     },
     {
       "name": "the review draft leaves a decision pending (the work the refine must not interrupt)",

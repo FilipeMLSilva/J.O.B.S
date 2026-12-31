@@ -1,5 +1,10 @@
 [
   {
+    "match": "validate the acceptance criteria",
+    "answer": "y",
+    "note": "the person agrees with what the checker found"
+  },
+  {
     "match": "apply developer agent edits",
     "answer": "y"
   },

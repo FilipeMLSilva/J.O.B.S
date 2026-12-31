@@ -18,7 +18,7 @@ use jobs_pipeline::CancelToken;
 use crate::spend::{day_usage, SpendLog, SpendRow};
 
 pub const DEFAULT_MAX_REQUESTS_PER_RUN: u64 = 25;
-pub const DEFAULT_MAX_REQUESTS_PER_DAY: u64 = 300;
+pub const DEFAULT_MAX_REQUESTS_PER_DAY: u64 = 0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BudgetLimits {

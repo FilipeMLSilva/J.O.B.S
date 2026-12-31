@@ -238,7 +238,7 @@ const learnTally = async (w: World, trigger: string): Promise<string> => {
 /** J01: the credit budget stops at the cap. */
 async function modeBudget(a: Args): Promise<World> {
   const w = await boot(a, { perDay: a.day || 100 });
-  w.lm.inputTokens = 300_000; // Haiku 5.5: 300K input at $1 / 1M = 30 credits a call
+  w.lm.inputTokens = 600_000; // Haiku 5.5 past 100K tokens: 600K input at $0.50 / 1M = 30 credits a call
   const ask = sidecarRoleAsk(w.sidecar, { storagePath: w.storage });
   const call = () => ask.ask('context-summary', { SUMMARY_CAP: '2400', PREVIOUS_SUMMARY_BLOCK: '(none)', STATE_BLOCK: 'state', TRANSCRIPT_BLOCK: 'user: hello' }, { maxValueChars: 24_000 });
   w.out('cap.day', w.credits.caps().perDay);

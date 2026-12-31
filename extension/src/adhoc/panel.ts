@@ -33,7 +33,7 @@ import { sidecarBreakage } from '../viewers/services.js';
 import { JiraTicketFinder } from '../viewers/ticketFinder.js';
 import { join } from 'node:path';
 import { closeOut } from './closeout.js';
-import { DEFAULT_CHECK_TIMEOUT_MS, ProcessCheckRunner, resolveRepoCommands, runConfiguredChecks } from '../devagent/pipeline/checks.js';
+import { checkTimeoutMs, ProcessCheckRunner, resolveRepoCommands, runConfiguredChecks } from '../devagent/pipeline/checks.js';
 import { docsApprovalTitle, docsForRepo, type DocsCost } from '../devagent/pipeline/docsStep.js';
 import { buildDocsClosing } from '../devagent/pipeline/docsWiring.js';
 import { docsTicketHooks } from '../devagent/pipeline/docsTicketVscode.js';
@@ -116,6 +116,10 @@ class VsCodeAdHocUi implements AdHocUi {
  * sidecar->extension handlers an ad-hoc run calls back into. */
 /** What `jobs_adhocCreateTicket` writes (lmtools/core.ts `AdhocTicketInput`). */
 export interface AdhocTicket {
+  /** Assign it to the person (default yes). */
+  assignToMe?: boolean;
+  /** Active sprint and In Progress (default yes). */
+  startNow?: boolean;
   project?: string;
   title: string;
   story: string;
@@ -125,7 +129,7 @@ export interface AdhocTicket {
   edgeCases: string[];
 }
 
-let ticketMaker: ((adhocId: string, t: AdhocTicket) => Promise<{ key: string; project: string; criteria?: string } | { error: string }>) | undefined;
+let ticketMaker: ((adhocId: string, t: AdhocTicket) => Promise<{ key: string; project: string; criteria?: string; jira?: string } | { error: string }>) | undefined;
 
 /**
  * Creates ONE ticket for a Dev chat's ad-hoc work and makes the work that ticket (the cockpit's Promote > "Create new one", from the chat).
@@ -248,7 +252,23 @@ export function registerAdHoc(
     masterSession()?.noteAdhocLinked(made.key);
     trace(`[jobs-adhoc] created ${made.key} in ${project} from the chat of ${adhocId}`);
     const criteria = 'criteria' in made && made.criteria ? (made.criteria.in === 'field' ? `in the field ${made.criteria.field}` : `in the description (${made.criteria.why})`) : undefined;
-    return { key: made.key, project, ...(criteria ? { criteria } : {}) };
+    // The ticket follows the work: assigned to the person, in the active sprint, In Progress (each step said in Activity; a failure never undoes the create)
+    const said: string[] = [];
+    if (t.assignToMe !== false) {
+      try {
+        const me = (await shared.jira.myself()).name;
+        await jiraWrites(shared.jira).assign!(made.key, me, { runId: `adhoc-assign-${Date.now().toString(36)}` });
+        said.push(`assigned to ${me}`);
+        ledger?.logRun(made.key, `[jobs-jira] ${made.key} assigned to ${me}`);
+      } catch (err) {
+        said.push(`not assigned (${err instanceof Error ? err.message : String(err)})`);
+      }
+    }
+    if (t.startNow !== false) {
+      await startInJira(made.key);
+      said.push('put in the active sprint and moved to In Progress where the board allows (see its Activity)');
+    }
+    return { key: made.key, project, ...(criteria ? { criteria } : {}), ...(said.length ? { jira: said.join('; ') } : {}) };
   };
 
   const docsTickets = docsTicketHooks(sidecar, context.globalStorageUri.fsPath, trace);
@@ -266,7 +286,7 @@ export function registerAdHoc(
           checksConfig: vscode.workspace.getConfiguration('jobs.checks').get('repos'),
           probe: async () => (await sidecar.request<{ probe?: { buildCommand?: string | null; testCommand?: string | null } }>('route/probe', { repo: input.repo, path: dir })).probe,
         });
-        const res = await runConfiguredChecks(cmds, dir, new ProcessCheckRunner(), DEFAULT_CHECK_TIMEOUT_MS, { trace });
+        const res = await runConfiguredChecks(cmds, dir, new ProcessCheckRunner(), checkTimeoutMs(), { trace });
         return res.ok ? { ok: true as const, text: res.text } : { ok: false as const, detail: res.failure?.detail ?? res.text };
       },
       changed: () => inspector.diffFiles(input.repo, input.branch),

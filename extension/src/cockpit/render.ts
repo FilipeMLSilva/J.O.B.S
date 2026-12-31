@@ -861,6 +861,15 @@ export const SCRIPT = `
   // A click outside the tray (and not on the bell, which toggles it) closes it.
   document.addEventListener('mousedown', (e) => {
     if (!document.querySelector('#trayhost .tray')) return;
+    // A tray line opens its item on the press (a menu's way), so a redraw before the release can never swallow it; its own action button keeps its click
+    const line = e.button === 0 && e.target.closest ? e.target.closest('#trayhost [data-act="n-open"]') : null;
+    if (line && !(e.target.closest && e.target.closest('button'))) {
+      e.preventDefault();
+      window.__trayOpened = Date.now();
+      dropFloat(); showFocusColumn(true);
+      post({ type: 'notify', op: 'open', entry: line.getAttribute('data-entry') || undefined, item: line.getAttribute('data-item') || undefined });
+      return;
+    }
     if (e.target.closest && (e.target.closest('.tray') || e.target.closest('[data-act="bell"]'))) return;
     post({ type: 'notify', op: 'tray-close' });
   });
@@ -1073,6 +1082,8 @@ export const SCRIPT = `
     }
     // The notifications (the bell, the tray, the whole view). A row or a line also brings the focus column in on a narrow window.
     if (act === 'bell') { post({ type: 'notify', op: 'tray-toggle' }); return; }
+    // The press already opened it (mousedown above); the click that follows is not sent twice
+    if (act === 'n-open' && window.__trayOpened && Date.now() - window.__trayOpened < 1500) { window.__trayOpened = 0; return; }
     if (act && act.indexOf('n-') === 0) {
       if (act === 'n-select' || act === 'n-open' || (act === 'n-action' && data === 'focus')) { dropFloat(); showFocusColumn(true); }
       if (act === 'n-back') showFocusColumn(false);
@@ -1143,6 +1154,19 @@ export const SCRIPT = `
     rc.title = empty ? 'Request Changes needs a comment: write what should change' : rc.getAttribute('data-title');
   };
   document.addEventListener('input', (e) => { if (e.target && e.target.id === 'verdict-text') syncVerdict(); });
+  // A decision card the person has touched is kept across redraws; writing in an option's own box picks that option
+  const dcTouch = (e) => {
+    const t = e.target, f = t && t.closest ? t.closest('fieldset.dchoice') : null;
+    if (!f) return;
+    f.setAttribute('data-touched', '1');
+    if (t.matches && t.matches('textarea.owords')) {
+      const p = t.closest('.dopt') ? t.closest('.dopt').querySelector('input.dpick') : null;
+      if (p && !p.checked && !p.disabled) { if (p.type === 'radio') p.checked = true; else { f.querySelectorAll('input.dpick:checked').forEach((x) => { x.checked = false; }); p.checked = true; } }
+    }
+  };
+  document.addEventListener('input', dcTouch);
+  document.addEventListener('change', dcTouch);
+  document.addEventListener('focusin', (e) => { if (e.target && e.target.matches && e.target.matches('textarea.owords')) dcTouch(e); });
   // An open board. The filter narrows the cards on the page (the host keeps the text for the next draw); a card is dragged onto a column
   // of the same board and the host does what Jira does with it. A redraw that comes during a drag waits for the drop (it would take the card away).
   // An open board is filtered by the host, with Dev's search (the query goes as for the queue)
@@ -1621,11 +1645,15 @@ export const SCRIPT = `
       const cpKeep = cpo ? { k: cpo.getAttribute('data-cpick'), q: cpS ? cpS.value : '', ticks: cpo.querySelector('.mi[data-data="tick"]') ? [...cpo.querySelectorAll('.mi[data-data="tick"][aria-selected="true"]')].map((x) => x.getAttribute('data-id')) : null, at: cpA && cpA.matches('.mi') ? cpA.getAttribute('data-id') : null, inside: !!cpA } : null;
       // A question asked in the page keeps its ticks, its search and its typed answer across a redraw of the focus column
       const akKeep = [...document.querySelectorAll('[data-ask]')].map((c) => { const q = c.querySelector('[data-po-search]'), inp = c.querySelector('[data-ask-input]'), ae = document.activeElement; return { id: c.getAttribute('data-ask'), ticks: c.querySelector('.mi[data-data="tick"]') ? [...c.querySelectorAll('.mi[aria-selected="true"]')].map((x) => x.getAttribute('data-value')) : null, q: q ? q.value : '', v: inp ? inp.value : null, at: ae && c.contains(ae) ? (ae === q ? 'q' : ae === inp ? 'v' : null) : null }; });
+      // A card's pick, its ticks and its words
+      // survive a redraw of the focus column, while it is the same question
+      const dcKeep = [...document.querySelectorAll('fieldset.dchoice')].map((f) => { const ae = document.activeElement; return { q: f.getAttribute('data-q'), item: f.getAttribute('data-item'), picked: [...f.querySelectorAll('input.dpick:checked')].map((x) => x.value), ticks: [...f.querySelectorAll('input.ditem-pick')].map((x) => x.checked), words: [...f.querySelectorAll('.dopt')].map((o) => { const w = o.querySelector('textarea.owords'), p = o.querySelector('input.dpick'); return w ? { id: p ? p.value : '', v: w.value, at: ae === w ? { a: w.selectionStart, b: w.selectionEnd } : null } : null; }).filter(Boolean), touched: f.hasAttribute('data-touched') }; }).filter((k) => k.touched);
       if (m.topLeft !== undefined) { $('#tb-l').innerHTML = m.topLeft; document.body.classList.remove('mode-switching'); }
       if (m.topRight !== undefined) $('#tb-r').innerHTML = m.topRight;
       if (m.banner !== undefined) $('#bannerhost').innerHTML = m.banner;
       if (m.queue !== undefined) $('#queue').innerHTML = m.queue;
-      if (m.tray !== undefined) $('#trayhost').innerHTML = m.tray;
+      // The open tray is not redrawn when nothing in it changed: a redraw between the press and the release of a click swallowed the click
+      if (m.tray !== undefined && m.tray !== window.__trayHtml) { window.__trayHtml = m.tray; $('#trayhost').innerHTML = m.tray; }
       if (m.budget !== undefined) { $('#budgethost').innerHTML = m.budget; placeBudgetTip(); }
       if (nsKeep) { const n2 = document.getElementById('nsearch'); if (n2) { n2.focus(); try { n2.setSelectionRange(nsKeep.a, nsKeep.b); } catch (e2) {} } }
       if (m.nview !== undefined) document.body.classList.toggle('nview', m.nview);
@@ -1647,6 +1675,7 @@ export const SCRIPT = `
         const to = same || (head && head.querySelector('summary'));
         if (to) to.focus({ preventScroll: true });
       }
+      if (m.focus !== undefined) dcKeep.forEach((k) => { const f = [...document.querySelectorAll('fieldset.dchoice')].find((x) => x.getAttribute('data-q') === k.q && x.getAttribute('data-item') === k.item); if (!f) return; const picks = [...f.querySelectorAll('input.dpick')]; if (k.picked.every((v) => picks.some((x) => x.value === v))) picks.forEach((x) => { x.checked = k.picked.indexOf(x.value) >= 0; }); const ticks = [...f.querySelectorAll('input.ditem-pick')]; if (ticks.length === k.ticks.length) ticks.forEach((x, n) => { x.checked = k.ticks[n]; }); k.words.forEach((w) => { const p = picks.find((x) => x.value === w.id), box = p && p.closest('.dopt') ? p.closest('.dopt').querySelector('textarea.owords') : null; if (!box) return; box.value = w.v; if (w.at) { box.focus({ preventScroll: true }); try { box.setSelectionRange(w.at.a, w.at.b); } catch (e5) {} } }); f.setAttribute('data-touched', '1'); });
       const cl2 = document.querySelector('.cleft .list'); if (cl2) cl2.scrollTop = keepCl;
       if (rnKeep) { const b2 = document.querySelector('.ft-rename'); if (b2 && b2.textContent === rnKeep.old) { const i2 = startRename(b2); if (i2) { i2.value = rnKeep.value; try { i2.setSelectionRange(rnKeep.a, rnKeep.b); } catch (e3) {} } } }
       const l2 = $('.list'); if (l2) l2.scrollTop = keep;

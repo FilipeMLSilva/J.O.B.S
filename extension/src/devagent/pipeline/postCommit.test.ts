@@ -2,13 +2,13 @@
 // reads the checkout, the writer's retry loop and the breakage report. REAL git in temp repositories; the commands'
 // runner, the writer and the sidecar are scripted stand-ins.
 
+import { sharded } from '../../testFixtures/shard.js';
 import '../../testEnv.js'; // J19: no tracker token from the shell
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
 import type { DevAgentInput, DevAgentResult } from '../engine.js';
 import { FakeUi } from '../fakePorts.js';
 import { NodeCommandRunner } from '../../wizard/nodePorts.js';
@@ -17,6 +17,8 @@ import { PipelineGit } from './gitOps.js';
 import { MAX_FIX_RETRIES, PipelineSession, pipelineResultText, type PipelineSessionDeps, type PostCommitChecks } from './session.js';
 import { cloneWorld } from '../../testFixtures/gitTemplate.js';
 import { CriteriaMarks, MemoryMarksStore, setCriteriaMarks } from '../../acceptance/marks.js';
+
+const test = sharded(2);
 
 function git(cwd: string, ...args: string[]): string {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -248,7 +250,9 @@ test('after MAX_FIX_RETRIES retries it stops with checks_failed, a breakage repo
   try {
     const runs: CheckRun[] = [];
     for (let i = 0; i <= MAX_FIX_RETRIES; i++) runs.push(OK, FAIL(`still red ${i}`));
-    const t = setup(dir, { runs });
+    const ui = new FakeUi(true);
+    ui.by['tests-env'] = false; // the person does not go on past the failing test
+    const t = setup(dir, { runs, deps: { ui } });
     const r = await t.session.run({ ticketKey: 'ABC-123' });
     assert.equal(r.kind, 'checks_failed');
     if (r.kind !== 'checks_failed') return;
@@ -267,7 +271,7 @@ test('after MAX_FIX_RETRIES retries it stops with checks_failed, a breakage repo
   }
 });
 
-test('an unmet ACC goes back to the writer, and a timed-out command is a failure that says so', async () => {
+test('an unmet ACC goes back to the writer; a timed-out command does not: the work is not verified and says why', async () => {
   const { dir, done } = makeRepo();
   try {
     const unmet: Verdicts = [{ acc: 'ACC-1', met: true, reason: 'ok' }, { acc: 'ACC-2', met: false, reason: 'src/health.ts has no test' }];
@@ -275,7 +279,8 @@ test('an unmet ACC goes back to the writer, and a timed-out command is a failure
     const r = await t.session.run({ ticketKey: 'ABC-123' });
     assert.equal(r.kind, 'verified');
     assert.match(dev(t)[1]!.task ?? '', /ACC-2 is not met: src\/health\.ts has no test/);
-    assert.match(dev(t)[2]!.task ?? '', /did not finish within 1 s and was stopped/);
+    assert.equal(dev(t).length, 2, 'no writer round for a command that ran out of time');
+    assert.match(r.kind === 'verified' ? (r.unverified ?? '') : '', /did not finish within 1 s/);
   } finally {
     done();
   }
@@ -286,9 +291,9 @@ test('no test command means committed, not verified, and the result says why', a
   try {
     const t = setup(dir, { runs: [], commands: {} });
     const r = await t.session.run({ ticketKey: 'ABC-123' });
-    assert.equal(r.kind, 'committed');
-    assert.match(r.kind === 'committed' ? (r.unverified ?? '') : '', /no test command/);
-    assert.match(pipelineResultText(r), /Not verified: no test command/);
+    assert.equal(r.kind, 'verified', 'the person said yes, so it may be pushed');
+    assert.match(r.kind === 'verified' ? (r.unverified ?? '') : '', /no test command/);
+    assert.match(pipelineResultText(r), /not verified \(no test command/);
   } finally {
     done();
   }
@@ -311,8 +316,8 @@ test('a checker that cannot run does not fail the work, it leaves it unverified'
       },
     });
     const r = await s2.run({ ticketKey: 'ABC-123' });
-    assert.equal(r.kind, 'committed');
-    assert.match(r.kind === 'committed' ? (r.unverified ?? '') : '', /checker could not run \(model_unavailable: down\)/);
+    assert.equal(r.kind, 'verified', 'the person said yes, so it may be pushed');
+    assert.match(r.kind === 'verified' ? (r.unverified ?? '') : '', /checker could not run \(model_unavailable: down\)/);
   } finally {
     done();
   }

@@ -1,13 +1,18 @@
 // Background chats over the agent host (agentHost.ts), against a fake agent host that answers and echoes actions the way the real one does.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { TurnLine } from '../budget/turnLog.js';
+import { SLOT_IDS, type SlotId } from '../contract/types.js';
+import { dispatchInChat, JobClaims, type JobKind } from '../handoff/dispatch.js';
+import { chainFor, DEFAULT_MODELS, matchModel } from '../models/roles.js';
+import { resolveSlots, SLOT_MODEL_ROLE } from '../roster/slots.js';
 import { approvalsOf, BackgroundChats, FUSION_MODEL, parseEndpoints, parseEntry, readFrames, sessionIdOf, turnModel, type AhpConnection, type AhpMessage, type BackgroundPorts } from './agentHost.js';
 
 interface Fake {
   conn: AhpConnection;
   actions: { channel: string; action: Record<string, unknown> }[];
   sessions: Map<string, { title?: string; defaultChat: string; activeClients: { clientId: string }[]; customizations: unknown[]; lifecycle: string }>;
-  chats: Map<string, { activeTurn?: unknown }>;
+  chats: Map<string, { activeTurn?: unknown; draft?: { text?: string; model?: { id: string }; agent?: { uri?: string } } }>;
   emit(m: AhpMessage): void;
   requests: string[];
 }
@@ -45,6 +50,8 @@ function fakeHost(opts: { refuse?: string; protocol?: string; models?: { id: str
       const channel = String(params.channel);
       const action = params.action as Record<string, unknown>;
       actions.push({ channel, action });
+      const chatState = chats.get(channel);
+      if (chatState && action.type === 'chat/draftChanged') chatState.draft = action.draft as NonNullable<typeof chatState.draft>;
       const s = sessions.get(channel);
       if (s && action.type === 'session/titleChanged') s.title = String(action.title);
       if (s && action.type === 'session/isArchivedChanged' && !opts.refuse?.includes('isArchived')) (s as unknown as { status: number }).status = action.isArchived ? 64 : 0;
@@ -64,7 +71,8 @@ function fakeHost(opts: { refuse?: string; protocol?: string; models?: { id: str
   return { conn, actions, sessions, chats, emit, requests };
 }
 
-function ports(f: Fake, over: Partial<BackgroundPorts> = {}): { p: BackgroundPorts; invoked: { name: string; input: Record<string, unknown> }[]; traces: string[]; needs: string[] } {
+function ports(f: Fake, over: Partial<BackgroundPorts> = {}): { p: BackgroundPorts; invoked: { name: string; input: Record<string, unknown> }[]; traces: string[]; needs: string[]; turns: TurnLine[] } {
+  const turns: TurnLine[] = [];
   const invoked: { name: string; input: Record<string, unknown> }[] = [];
   const traces: string[] = [];
   const needs: string[] = [];
@@ -72,7 +80,9 @@ function ports(f: Fake, over: Partial<BackgroundPorts> = {}): { p: BackgroundPor
     invoked,
     traces,
     needs,
+    turns,
     p: {
+      turnLog: { note: (l) => void turns.push(l), read: () => turns },
       connect: async () => f.conn,
       tools: () => [{ name: 'jobsHandoffContext', description: 'loads the handoff', inputSchema: { type: 'object' } }],
       invoke: async (name, input) => (invoked.push({ name, input }), { ok: true, text: `context of ${String(input.handoff)}` }),
@@ -191,21 +201,122 @@ test('The endpoint registry and the WebSocket frames are read', () => {
   assert.equal(r.rest.length, 4, 'a frame cut short waits for the rest');
 });
 
-test('A dispatched turn names its model: the newest Claude Opus when Opus, Sonnet and Haiku are all enabled, else Copilot Fusion (never Fusion by default)', async () => {
-  const roster = [{ id: 'auto' }, { id: 'claude-sonnet-5.5' }, { id: 'claude-sonnet-5' }, { id: 'claude-opus-5' }, { id: 'claude-opus-5.5' }, { id: 'claude-haiku-4.5' }, { id: 'gpt-6-sol' }, { id: 'hydrafusion' }];
-  assert.equal(turnModel(roster), 'claude-opus-5.5');
-  assert.equal(turnModel(roster.filter((m) => !m.id.startsWith('claude-haiku'))), FUSION_MODEL, 'no Haiku: the roster is not all there');
-  assert.equal(turnModel(roster.filter((m) => !m.id.startsWith('claude-opus'))), FUSION_MODEL);
-  assert.equal(turnModel([...roster.filter((m) => m.id !== 'claude-opus-5.5' && m.id !== 'claude-opus-5'), { id: 'claude-opus-5.5', policyState: 'disabled' }]), FUSION_MODEL, 'a disabled Opus does not count');
-  assert.equal(turnModel([]), FUSION_MODEL);
-  const f = fakeHost({ models: roster });
-  const { p } = ports(f);
-  await new BackgroundChats(p, 'jobs-test').start({ title: 'Dev - ABC-1', agent: 'J.O.B.S Dev', query: 'q' });
-  const turn = f.actions.find((a) => a.action.type === 'chat/turnStarted')!;
-  assert.deepEqual((turn.action.message as { model: { id: string } }).model, { id: 'claude-opus-5.5' });
-  const g = fakeHost();
-  await new BackgroundChats(ports(g).p, 'jobs-test').start({ title: 'Dev - ABC-2', agent: 'J.O.B.S Dev', query: 'q' });
-  assert.deepEqual((g.actions.find((a) => a.action.type === 'chat/turnStarted')!.action.message as { model: { id: string } }).model, { id: FUSION_MODEL }, 'a host that lists no models: Fusion');
+const ROSTER = ['auto', 'claude-opus-5', 'claude-opus-5.5', 'claude-sonnet-5', 'claude-sonnet-5.5', 'claude-haiku-5.5', 'gpt-6-sol'].map((id) => ({ id }));
+const without = (family: string) => ROSTER.map((m) => (m.id.includes(family) ? { ...m, policyState: 'disabled' } : m));
+const turnsOf = (f: Fake) => f.actions.filter((a) => a.action.type === 'chat/turnStarted').map((a) => (a.action.message as { model: { id: string } }).model.id);
+
+test('every slot and every background job kind runs on the expected model: full roster, no Opus, no Sonnet, nothing enabled', async () => {
+  const OPUS = 'claude-opus-5.5';
+  const SONNET = 'claude-sonnet-5.5';
+  const HAIKU = 'claude-haiku-5.5';
+  type Row = readonly [full: string | undefined, noOpus: string | undefined, noSonnet: string | undefined, nothing: string | undefined];
+  const PLAN: Row = [OPUS, SONNET, OPUS, undefined];
+  const DEV: Row = [SONNET, SONNET, undefined, undefined]; // never Opus: the call asks the person instead
+  const slots: Record<SlotId, Row> = {
+    orchestrator: DEV, planning: PLAN, research: DEV, development: DEV, tests: PLAN, checker: DEV, review: DEV, refinement: DEV, docs: DEV,
+    pr: [HAIKU, HAIKU, HAIKU, undefined], address: DEV, 'fix-checks': DEV, touchup: DEV, 'po-research': DEV, 'po-propose': PLAN, editor: DEV, validation: PLAN, testing: PLAN,
+  };
+  const rosters = [ROSTER, without('opus'), without('sonnet'), []];
+  const resolved = resolveSlots({ all: {}, map: { version: 1, repos: {} }, agents: [] });
+  for (const slot of SLOT_IDS) {
+    for (const [i, roster] of rosters.entries()) {
+      const listed = roster.filter((m) => !('policyState' in m));
+      const role = SLOT_MODEL_ROLE[slot];
+      assert.equal(resolved[slot].model, DEFAULT_MODELS[role]);
+      const got = chainFor(role, resolved[slot].model, listed).map((w) => matchModel(listed, w)).find((m) => m)?.id;
+      assert.equal(got, slots[slot][i], `${slot}, roster ${i}`);
+    }
+  }
+
+  type JobRow = readonly [string, string, string, string];
+  const CONDUCTS: JobRow = [SONNET, SONNET, FUSION_MODEL, FUSION_MODEL];
+  const jobs: Record<JobKind, JobRow> = {
+    review: CONDUCTS, refine: CONDUCTS, start: CONDUCTS, address: CONDUCTS, checks: CONDUCTS, touchup: CONDUCTS, conflicts: CONDUCTS,
+    'tech-refine': [OPUS, SONNET, OPUS, FUSION_MODEL],
+  };
+  for (const kind of Object.keys(jobs) as JobKind[]) {
+    for (const [i, roster] of rosters.entries()) {
+      const f = fakeHost({ models: roster });
+      const { p, turns } = ports(f);
+      const bg = new BackgroundChats(p, 'jobs-test');
+      await dispatchInChat(
+        {
+          claims: new JobClaims(),
+          inChat: () => true,
+          handoff: async () => 'h-1',
+          focus: async () => false,
+          open: async () => assert.fail('the background session takes it'),
+          background: async (b) => (await bg.start({ title: b.title, query: b.query, role: b.modelRole, trigger: b.kind }), { chat: 'created' }),
+          submit: async () => {},
+          direct: async () => {},
+          claimMs: () => 1,
+          wait: () => new Promise(() => {}),
+          now: () => 0,
+          report: () => {},
+          trace: () => {},
+        },
+        { kind, key: 'ABC-1' },
+      );
+      assert.deepEqual(turnsOf(f), [jobs[kind][i]], `${kind}, roster ${i}`);
+      assert.deepEqual(turns.map((t) => [t.trigger, t.requested, t.role]), [[kind, jobs[kind][i], kind === 'tech-refine' ? 'plan' : 'development']]);
+    }
+  }
+  assert.equal(turnModel(ROSTER, 'light'), HAIKU);
+  assert.equal(turnModel(without('haiku'), 'light'), FUSION_MODEL);
+});
+
+test('every started turn is logged with its title, session, job, agent, model and role; a queued one too', async () => {
+  const f = fakeHost({ models: ROSTER });
+  const { p, turns } = ports(f);
+  const bg = new BackgroundChats(p, 'jobs-test');
+  const first = await bg.start({ title: 'Dev - ABC-1', agent: 'J.O.B.S Dev', query: 'one', trigger: 'start', role: 'development' });
+  f.chats.get(f.sessions.get(`ahp-session:/${sessionIdOf(first.uri)}`)!.defaultChat)!.activeTurn = { id: 't' };
+  await bg.start({ title: 'Dev - ABC-1', agent: 'J.O.B.S Dev', query: 'two', existing: first.uri, trigger: 'address', role: 'development' });
+  const line = { title: 'Dev - ABC-1', session: sessionIdOf(first.uri), agent: 'J.O.B.S Dev', requested: 'claude-sonnet-5.5', role: 'development' };
+  assert.deepEqual(turns.map(({ at, ...t }) => (assert.ok(at > 0), t)), [{ ...line, trigger: 'start' }, { ...line, trigger: 'address' }]);
+  const refused = ports(fakeHost({ refuse: 'chat/turnStarted' }));
+  await assert.rejects(new BackgroundChats(refused.p, 'jobs-test').start({ title: 'Dev - ABC-2', query: 'q' }));
+  assert.deepEqual(refused.turns, [], 'a refused turn never started');
+});
+
+test('a reused chat keeps the model the person picked in it; a model J.O.B.S set itself is not taken for theirs', async () => {
+  const f = fakeHost({ models: ROSTER });
+  const { p, turns, traces } = ports(f);
+  const bg = new BackgroundChats(p, 'jobs-test');
+  const first = await bg.start({ title: 'Dev - ABC-1', agent: 'J.O.B.S Dev', query: 'refine', role: 'plan' });
+  const chat = f.chats.get(f.sessions.get(`ahp-session:/${sessionIdOf(first.uri)}`)!.defaultChat)!;
+  const job = (query: string, role: 'plan' | 'development' = 'development', on = bg) => on.start({ title: 'Dev - ABC-1', agent: 'J.O.B.S Dev', query, role, existing: first.uri });
+  assert.equal(chat.draft?.model?.id, 'claude-opus-5.5');
+  await job('start');
+  assert.equal(turnsOf(f).at(-1), 'claude-sonnet-5.5', 'the Opus the picker showed was J.O.B.S\'s own');
+  assert.equal(chat.draft?.model?.id, 'claude-sonnet-5.5');
+
+  chat.draft = { ...chat.draft, model: { id: 'claude-opus-5.5' } }; // picked by hand, though J.O.B.S once set it too
+  await job('address');
+  await job('checks');
+  assert.deepEqual(turnsOf(f).slice(-2), ['claude-opus-5.5', 'claude-opus-5.5'], 'kept, job after job');
+  assert.equal(turns.at(-1)!.role, 'person');
+  assert.ok(traces.some((l) => /model you picked/.test(l)));
+  // the record outlives the window
+  await job('again', 'development', new BackgroundChats(p, 'jobs-test'));
+  assert.equal(turnsOf(f).at(-1), 'claude-opus-5.5');
+
+  chat.draft = { ...chat.draft, model: { id: 'gpt-6-sol' } };
+  await job('plan', 'plan');
+  assert.equal(turnsOf(f).at(-1), 'gpt-6-sol', 'a job that wants Opus keeps the pick too');
+  assert.equal(chat.draft?.model?.id, 'gpt-6-sol', 'the picker is left as it was');
+});
+
+test('a chat from before the turn log: J.O.B.S\'s old Opus or Fusion is replaced, any other model in the picker is kept', async () => {
+  for (const [shown, want] of [['claude-opus-5.5', 'claude-sonnet-5.5'], [FUSION_MODEL, 'claude-sonnet-5.5'], ['gpt-6-sol', 'gpt-6-sol'], ['claude-opus-5', 'claude-opus-5']] as const) {
+    const f = fakeHost({ models: ROSTER });
+    const first = await new BackgroundChats(ports(f).p, 'jobs-test').start({ title: 'Dev - ABC-1', query: 'one' });
+    const chat = f.chats.get(f.sessions.get(`ahp-session:/${sessionIdOf(first.uri)}`)!.defaultChat)!;
+    chat.draft = { text: 'half typed', model: { id: shown } };
+    await new BackgroundChats(ports(f).p, 'jobs-test').start({ title: 'Dev - ABC-1', query: 'two', existing: first.uri });
+    assert.equal(turnsOf(f).at(-1), want, shown);
+    assert.deepEqual([chat.draft?.text, chat.draft?.model?.id], ['half typed', want]);
+  }
 });
 
 test('A chat J.O.B.S opens starts on the setting\'s approvals; an older chat still on Manual moves once, a choice made in its picker is kept', async () => {
@@ -353,4 +464,31 @@ test('The chats an earlier J.O.B.S served and this window tracks are taken back;
   assert.ok(f.sessions.get('ahp-session:/s2')!.activeClients.some((c) => c.clientId === 'vscode-window') && !f.sessions.get('ahp-session:/s2')!.activeClients.some((c) => c.clientId === 'jobs-test'), 'open in a window: left to it');
   assert.ok(!f.sessions.get('ahp-session:/s3')!.activeClients.some((c) => c.clientId === 'jobs-test'), 'not tracked here: left alone');
   assert.equal(await new BackgroundChats(ports(fakeHost()).p, 'jobs-x').readopt(), 0, 'no adoptable port: nothing');
+});
+
+test('When the agent host connection closes, J.O.B.S reconnects and serves its chats again, with its tools', async () => {
+  const f = fakeHost();
+  const closers: (() => void)[] = [];
+  let connects = 0;
+  const conn = { ...f.conn, onClose: (l: () => void) => void closers.push(l) };
+  const { p, traces } = ports(f, { connect: async () => (connects++, conn) });
+  const bg = new BackgroundChats(p, 'jobs-test');
+  try {
+    const out = await bg.start({ title: 'Dev - ABC-1', query: 'run' });
+    const session = f.sessions.get(`ahp-session:/${sessionIdOf(out.uri)!}`)!;
+    const sets = (): number => f.actions.filter((a) => a.action.type === 'session/activeClientSet').length;
+    const before = sets();
+    session.activeClients = [];
+    for (const l of closers) l();
+    for (let n = 0; n < 40 && sets() === before; n++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(sets(), before + 1, 'its client and tools are set again');
+    assert.equal(connects, 2);
+    assert.ok(traces.some((l) => /came back: J\.O\.B\.S serves 1 chat\(s\) again/.test(l)));
+    session.activeClients = [{ clientId: 'window-1' }];
+    for (const l of closers) l();
+    await new Promise((r) => setTimeout(r, 700));
+    assert.equal(sets(), before + 1, 'a chat a window has open is the window\'s');
+  } finally {
+    bg.dispose();
+  }
 });

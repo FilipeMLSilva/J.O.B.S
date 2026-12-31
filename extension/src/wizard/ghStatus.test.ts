@@ -161,3 +161,25 @@ test('"Detect again": a gh installed after the first check is picked up by the n
   runner.withTools({ gh: '/opt/homebrew/bin/gh' }); // brew install gh, no VS Code restart
   assert.equal((await detectGh(runner, 'darwin')).kind, 'signed-in');
 });
+
+test('An old token in VS Code\'s environment hides a fresh gh sign-in: said, with Reload Window as the step, not "gh auth login" again', async () => {
+  const saved = process.env.GH_ENTERPRISE_TOKEN;
+  process.env.GH_ENTERPRISE_TOKEN = 'stale-value';
+  try {
+    const runner = new FakeCommandRunner((_c, args) => (args.length === 4 ? { code: 1, stdout: '', stderr: 'github.example.test\n  X Failed to log in to github.example.test using token (GH_ENTERPRISE_TOKEN)\n  - The token in GH_ENTERPRISE_TOKEN is invalid.' } : undefined));
+    let n = 0;
+    runner.run = async (command, args, opts) => {
+      runner.calls.push({ command, args, ...(opts?.env ? { env: opts.env } : {}) });
+      n++;
+      if (opts?.env?.GH_ENTERPRISE_TOKEN === '') return { code: 0, stdout: '', stderr: 'github.example.test\n  ✓ Logged in to github.example.test account alice (keyring)' };
+      return { code: 1, stdout: '', stderr: 'github.example.test\n  X Failed to log in to github.example.test using token (GH_ENTERPRISE_TOKEN)\n  - The token in GH_ENTERPRISE_TOKEN is invalid.' };
+    };
+    const state = await detectGh(runner);
+    assert.equal(state.kind, 'not-signed-in');
+    assert.match(describeGh(state), /signed in to github\.example\.test as alice, but VS Code still has an old token in GH_ENTERPRISE_TOKEN[\s\S]*Reload Window/);
+    assert.ok(n >= 3);
+  } finally {
+    if (saved === undefined) delete process.env.GH_ENTERPRISE_TOKEN;
+    else process.env.GH_ENTERPRISE_TOKEN = saved;
+  }
+});

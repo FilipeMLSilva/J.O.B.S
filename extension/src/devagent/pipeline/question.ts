@@ -7,8 +7,8 @@ import { STEP_LABEL, type GateAnswer, type PendingGate } from './gates.js';
 export type OptionAnswer =
   /** The registry is answered with this, at once. */
   | { kind: 'gate'; answer: GateAnswer }
-  /** Only the checked items go on (approve-subset). */
-  | { kind: 'subset' }
+  /** Only the checked items go on (approve-subset). `criteria`: the items are Validation's criteria, answered as `criteria`, not `repos`. */
+  | { kind: 'subset'; criteria?: true }
   /** The person's own words are needed: the chat opens with the question and this option, and they say it there. */
   | { kind: 'words'; then: 'revise' | 'rewind' | 'other' }
   /** The agent decides from the evidence (which repository). */
@@ -149,7 +149,7 @@ export function questionOf(g: PendingGate): Question {
       question: g.title,
       select: 'one',
       options: [
-        { id: 'approve-subset', label: 'Validated: the ticked criteria are met', does: `${proven} of ${g.checklist.length} come ticked (proven by the tests); tick the ones you checked yourself. Those are recorded as validated by you; one left unticked goes on marked not verified, and pushing stays your call`, recommended: true, items: g.checklist.map((c) => ({ id: c.id, label: c.label, checked: c.checked })), answer: { kind: 'subset' } },
+        { id: 'approve-subset', label: 'Validated: the ticked criteria are met', does: `${proven} of ${g.checklist.length} come ticked (proven by the tests); tick the ones you checked yourself. Those are recorded as validated by you; one left unticked goes on marked not verified, and pushing stays your call`, recommended: true, items: g.checklist.map((c) => ({ id: c.id, label: c.label, checked: c.checked })), answer: { kind: 'subset', criteria: true } },
         ...gateOptions(g.step, 1, g.title).filter((o) => o.action !== 'approve' && o.action !== 'approve-subset').map((o, n, all) => fromGateOption(o, n + 1, repos, all)),
       ],
     };
@@ -160,8 +160,23 @@ export function questionOf(g: PendingGate): Question {
     context: g.message,
     question: g.title,
     select: 'one',
-    options: gateOptions(g.step, g.repos.length, g.title).map((o, n, all) => fromGateOption(o, n, repos, all)),
+    options: withSuggested(g, gateOptions(g.step, g.repos.length, g.title).map((o, n, all) => fromGateOption(o, n, repos, all))),
   };
+}
+
+/** The label of the proposed send-back: where the work goes back to. */
+export const approveSuggestedLabel = (step: string): string => (step === 'planning' ? 'Approve re-plan' : 'Approve re-development');
+
+/**
+ * A question that carries J.O.B.S's proposed
+ * send-back leads with it, recommended, so the person supervises the loop with one click instead of writing the instructions; Send back with instructions
+ * (their own words) and the step's other answers stay.
+ */
+function withSuggested(g: Pick<PendingGate, 'step' | 'suggested'>, options: QuestionOption[]): QuestionOption[] {
+  const words = g.suggested?.trim();
+  if (!words) return options;
+  const lead: QuestionOption = { id: 'revise-suggested', label: approveSuggestedLabel(g.step), does: `sends the work back to ${g.step === 'planning' ? 'Planning' : 'Development'} with J.O.B.S's proposed instructions: "${words.length > 240 ? `${words.slice(0, 240)}…` : words}"`, recommended: true, answer: { kind: 'gate', answer: { action: 'revise', instructions: words } } };
+  return [lead, ...options.map(({ recommended: _r, ...o }) => o)];
 }
 
 /** The option of `q` by its id, or by its label (the chat passes the label the person picked; trailing dots and case do not matter). */
@@ -198,6 +213,7 @@ export function answerOfPick(q: Question, optionIds: readonly string[], items: r
       if (!picked.length) return { error: q.step === 'validation' ? 'Tick at least one criterion you validated (or send the change back, or stop).' : 'Check at least one.' };
       // Every repo of a pipeline step checked is a plain approval (the repo question is always a choice).
       // On Validation's checklist the ticks themselves are the answer (all ticked is the person validating every criterion, not a plain yes)
+      if (o.answer.criteria) return { answer: { action: 'approve-subset', repos: [], criteria: picked } };
       return { answer: q.step !== 'repo' && q.step !== 'validation' && picked.length === known.length ? { action: 'approve' } : { action: 'approve-subset', repos: picked } };
     }
     default:

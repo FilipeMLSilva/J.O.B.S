@@ -15,6 +15,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import type { Socket } from 'node:net';
+import type { TurnLine } from '../budget/turnLog.js';
+import type { ModelRole } from '../models/roles.js';
+import { toolsForChat } from './agents.js';
 
 export const AHP_PROTOCOL = '1.2.0';
 export const AHP_ROOT = 'ahp-root://';
@@ -227,6 +230,8 @@ export interface BackgroundPorts {
   /** How long an input request stays open before needsInput (NEEDS_INPUT_GRACE_MS by default). */
   needsInputGraceMs?: number;
   trace(line: string): void;
+  /** Every turn J.O.B.S starts is written down (budget/turnLog.ts), and read back to tell a model J.O.B.S set in a chat from one the person picked. */
+  turnLog: { note(line: TurnLine): void; read(): TurnLine[] };
   provider?: string;
   /** A fixed model id for every turn; unset (the default), `turnModel` picks from what the agent host offers. */
   model?: string;
@@ -244,7 +249,7 @@ export const NEEDS_INPUT_GRACE_MS = 5_000;
 
 /** The J.O.B.S tools that, once they have acted, follow the run (up to `dispatch.followMs`): ended early when the person opens the chat. */
 // jobsAsk waits for the person's answer the same way: opening the chat ends the wait, and the agent asks again in the person's window.
-export const FOLLOW_TOOLS: ReadonlySet<string> = new Set(['jobsStartPipeline', 'jobsAnswerGate', 'jobsRewindPipeline', 'jobsSyncPipeline', 'jobsAsk']);
+export const FOLLOW_TOOLS: ReadonlySet<string> = new Set(['jobsStartPipeline', 'jobsAnswerGate', 'jobsRewindPipeline', 'jobsSyncPipeline', 'jobsStopPipeline', 'jobsAsk']);
 
 /** The input key a background jobsAsk call is given its chat's title in (lmtools/core.ts CHAT_TITLE_INPUT; set here, never by the model). */
 export const BG_CHAT_TITLE_INPUT = '_jobsChatTitle';
@@ -267,28 +272,40 @@ export interface HostModel {
 /** Copilot Fusion: the agent host's `auto`, discounted. */
 export const FUSION_MODEL = 'auto';
 
-/**
- *the model of a dispatched turn. A turn that
- * names `auto` runs on Copilot Fusion whatever the agent's own `model:` list says, so the turn names the model itself: the newest Claude Opus when
- * the whole Claude roster (Opus, Sonnet and Haiku) is enabled, which is what every J.O.B.S agent prefers and what its sub-agents step down to;
- * else Copilot Fusion.
- */
+/** The Claude families each role may run on, in order; none enabled means Copilot Fusion. Development never climbs to Opus: that is the dear one. */
+const TURN_FAMILIES: Readonly<Record<ModelRole, readonly string[]>> = { plan: ['opus', 'sonnet'], development: ['sonnet'], light: ['haiku'], summarize: ['haiku'] };
+
+/** The role a turn is logged under when it ran on the model the person picked in the chat. */
+export const PERSON_ROLE = 'person';
+
 const newerVersion = (a: readonly number[], b: readonly number[]): boolean => {
   for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
   return false;
 };
 
-export function turnModel(models: readonly HostModel[]): string {
-  const best = new Map<string, { id: string; v: number[] }>();
+/** The newest enabled Claude model of one family in the host's list. */
+function newestClaude(models: readonly HostModel[], family: string): string | undefined {
+  let best: { id: string; v: number[] } | undefined;
   for (const m of models) {
     if (m.policyState && m.policyState !== 'enabled') continue;
     const hit = /^claude-(opus|sonnet|haiku)-(\d+(?:\.\d+)*)$/i.exec(m.id);
-    if (!hit) continue;
+    if (hit?.[1]!.toLowerCase() !== family) continue;
     const v = hit[2]!.split('.').map(Number);
-    const had = best.get(hit[1]!.toLowerCase());
-    if (!had || newerVersion(v, had.v)) best.set(hit[1]!.toLowerCase(), { id: m.id, v });
+    if (!best || newerVersion(v, best.v)) best = { id: m.id, v };
   }
-  return best.has('opus') && best.has('sonnet') && best.has('haiku') ? best.get('opus')!.id : FUSION_MODEL;
+  return best?.id;
+}
+
+/**
+ * The model of a turn J.O.B.S starts. It is always named: a turn that names none, or `auto`, runs on Copilot Fusion whatever the agent's own
+ * `model:` list says.
+ */
+export function turnModel(models: readonly HostModel[], role: ModelRole): string {
+  for (const family of TURN_FAMILIES[role]) {
+    const id = newestClaude(models, family);
+    if (id) return id;
+  }
+  return FUSION_MODEL;
 }
 
 interface Owned {
@@ -317,6 +334,16 @@ interface ChatState {
   activeTurn?: unknown;
   /** What the chat's input holds: its text and the agent and model the picker shows. */
   draft?: { text?: string; origin?: unknown; model?: unknown; agent?: { uri?: string } };
+}
+
+/** One job for a chat: see `BackgroundChats.start`. */
+export interface StartRequest {
+  title: string;
+  agent?: string;
+  query: string;
+  existing?: string;
+  role?: ModelRole;
+  trigger?: string;
 }
 
 export class BackgroundChats {
@@ -356,6 +383,8 @@ export class BackgroundChats {
         for (const o of this.owned.values()) o.attached = false;
         for (const a of this.acks.values()) a('the agent host connection closed');
         this.acks.clear();
+        // The chats J.O.B.S serves had no client from the moment the connection closed until J.O.B.S next started something; it reconnects at once now
+        this.scheduleReattach();
       });
       const init = await c.request<{ protocolVersion?: string; snapshots?: { state?: { agents?: { provider?: string; models?: HostModel[] }[] } }[] }>('initialize', { channel: AHP_ROOT, protocolVersions: [AHP_PROTOCOL], clientId: this.clientId, clientInfo: this.p.clientInfo, initialSubscriptions: [AHP_ROOT] });
       if (init?.protocolVersion !== AHP_PROTOCOL) throw new Error(`the agent host speaks protocol ${init?.protocolVersion ?? 'unknown'}, J.O.B.S ${AHP_PROTOCOL}`);
@@ -526,7 +555,7 @@ export class BackgroundChats {
 
   private async attach(c: AhpConnection, session: string, own: Owned): Promise<void> {
     const ref = await this.pluginRef(c);
-    const tools = this.p.tools().map((t) => ({ name: t.name, ...(t.title ? { title: t.title } : {}), description: t.description, inputSchema: t.inputSchema }));
+    const tools = toolsForChat(own.title, this.p.tools()).map((t) => ({ name: t.name, ...(t.title ? { title: t.title } : {}), description: t.description, inputSchema: t.inputSchema }));
     await this.act(c, session, { type: 'session/activeClientSet', activeClient: { clientId: this.clientId, tools, customizations: ref ? [ref] : [] } });
     own.attached = true;
   }
@@ -550,8 +579,9 @@ export class BackgroundChats {
   /**
    * Runs `query` in the item's session, in the background: the recorded session when it still exists (`existing`, `agent-host-<provider>:/<id>`),
    * else a new one titled `title`. Returns the session as the chat layer names it, and whether it was made now. One run per title at a time.
+   * `role` picks the turn's model (`turnModel`); `trigger` is the job's kind, for the turn log.
    */
-  start(req: { title: string; agent?: string; query: string; existing?: string }): Promise<{ uri: string; created: boolean }> {
+  start(req: StartRequest): Promise<{ uri: string; created: boolean }> {
     const running = this.inflight.get(req.title);
     const run = (running ?? Promise.resolve()).then(
       () => this.place(req),
@@ -565,7 +595,21 @@ export class BackgroundChats {
     return run;
   }
 
-  private async place(req: { title: string; agent?: string; query: string; existing?: string }): Promise<{ uri: string; created: boolean }> {
+  /**
+   * The model the person picked by hand in a chat, as its picker holds it: one that is not what J.O.B.S last set there. Undefined when the picker
+   * shows J.O.B.S's own choice, or nothing.
+   */
+  private pickedModel(session: string, draft: ChatState['draft']): { id: string } | undefined {
+    const model = draft?.model as { id?: unknown } | undefined;
+    if (!model || typeof model.id !== 'string' || !model.id) return undefined;
+    const lines = this.p.turnLog.read().filter((l) => l.session === session);
+    // No record: a chat from before the log, which J.O.B.S set to the newest Opus or to Fusion. Anything else there was picked by the person.
+    if (!lines.length) return model.id === FUSION_MODEL || model.id === newestClaude(this.models, 'opus') ? undefined : (model as { id: string });
+    const set = lines.reverse().find((l) => l.role !== PERSON_ROLE)?.requested;
+    return model.id === set ? undefined : (model as { id: string });
+  }
+
+  private async place(req: StartRequest): Promise<{ uri: string; created: boolean }> {
     const c = await this.connection();
     let id = sessionIdOf(req.existing);
     let created = false;
@@ -614,17 +658,23 @@ export class BackgroundChats {
     const agent = await this.agentUri(c, session, req.agent);
     if (req.agent && !agent) this.p.trace(`[jobs-chats] ${req.title}: the agent ${req.agent} was not found among the session's agents; the default agent runs the job`);
     const chat = (await c.request<{ snapshot?: { state?: ChatState } }>('subscribe', { channel: own.chat }))?.snapshot?.state ?? {};
-    const model = this.p.model ?? turnModel(this.models);
-    this.p.trace(`[jobs-chats] ${req.title}: the turn runs on ${model === FUSION_MODEL ? 'Copilot Fusion (the Claude roster is not all there)' : model}`);
-    const message = { text: req.query, origin: { kind: 'user' }, model: { id: model }, ...(agent ? { agent: { uri: agent } } : {}) };
+    const role = req.role ?? 'development';
+    // A new chat has no choice of the person's yet. A kept pick goes back as the picker holds it (with any setting of its own).
+    const picked = created ? undefined : this.pickedModel(id, chat.draft);
+    const model = picked ?? { id: this.p.model ?? turnModel(this.models, role) };
+    this.p.trace(`[jobs-chats] ${req.title}: ${picked ? `the turn keeps the model you picked in this chat, ${picked.id}` : `the turn runs on ${model.id === FUSION_MODEL ? `Copilot Fusion (no Claude model for ${role} work is enabled)` : model.id}`}`);
+    const message = { text: req.query, origin: { kind: 'user' }, model, ...(agent ? { agent: { uri: agent } } : {}) };
     // A chat in the middle of a turn takes the job as its next message, as a person's message typed meanwhile would be.
     if (chat.activeTurn) await this.act(c, own.chat, { type: 'chat/pendingMessageSet', id: randomUUID(), kind: 'queued', message });
     else await this.act(c, own.chat, { type: 'chat/turnStarted', turnId: randomUUID(), startedAt: new Date().toISOString(), message });
+    this.p.turnLog.note({ at: Date.now(), title: req.title, session: id, trigger: req.trigger ?? 'chat', ...(agent && req.agent ? { agent: req.agent } : {}), requested: model.id, role: picked ? PERSON_ROLE : role });
     this.p.trace(`[jobs-chats] ${req.title}: the job ${chat.activeTurn ? 'was queued in' : 'started in'} ${created ? 'a new' : 'its'} session, in the background${agent ? ` (${req.agent})` : ''}`);
     // The agent is the chat's own too, not only this turn's. VS Code's
     // picker reads it from the chat's draft, so the chat opens on it and what the person types next goes to it. A draft's text is kept as it is.
-    if (agent && chat.draft?.agent?.uri !== agent) {
-      const draft = { text: chat.draft?.text ?? '', origin: { kind: 'user' }, model: { id: model }, agent: { uri: agent } };
+    // The draft's model follows the turn's too, or a model J.O.B.S set earlier would stay in the picker and later pass for the person's pick.
+    const shown = (chat.draft?.model as { id?: unknown } | undefined)?.id;
+    if ((agent && chat.draft?.agent?.uri !== agent) || (shown !== undefined && shown !== model.id)) {
+      const draft = { text: chat.draft?.text ?? '', origin: { kind: 'user' }, model, ...(agent ? { agent: { uri: agent } } : chat.draft?.agent ? { agent: chat.draft.agent } : {}) };
       await this.act(c, own.chat, { type: 'chat/draftChanged', draft }).catch((err: unknown) => this.p.trace(`[jobs-chats] ${req.title}: the chat's agent could not be set (${err instanceof Error ? err.message : String(err)})`));
     }
     return { uri: sessionChatUri(this.provider, id), created };
@@ -701,7 +751,54 @@ export class BackgroundChats {
     }
   }
 
+  private disposed = false;
+  private reattachTimer: ReturnType<typeof setTimeout> | undefined;
+  private reattachTries = 0;
+
+  /** Reconnects with a growing wait (0.5 s, 1 s, 2 s ... at most 30 s) while J.O.B.S serves a chat, and takes those chats back. */
+  private scheduleReattach(): void {
+    if (this.disposed || this.reattachTimer || this.owned.size === 0) return;
+    const wait = Math.min(30_000, 500 * 2 ** this.reattachTries++);
+    this.reattachTimer = setTimeout(() => {
+      this.reattachTimer = undefined;
+      void this.reattachAll();
+    }, wait);
+    (this.reattachTimer as { unref?: () => void }).unref?.();
+  }
+
+  /**
+   * The chats J.O.B.S served before the connection closed get J.O.B.S as their client again, with its tools, unless a window has the chat open (the
+   * person's window then serves it, as on a first attach). Answers how many. Never throws; a failure tries again later.
+   */
+  async reattachAll(): Promise<number> {
+    if (this.disposed) return 0;
+    try {
+      const c = await this.connection();
+      let n = 0;
+      for (const [session, own] of this.owned) {
+        if (own.attached) continue;
+        const st = await this.state(c, session).catch(() => undefined);
+        if (!st || isArchivedState(st)) continue;
+        if ((st.activeClients ?? []).some((a) => a.clientId !== this.clientId && !a.clientId.startsWith('jobs-'))) continue;
+        for (const a of (st.activeClients ?? []).filter((x) => x.clientId.startsWith('jobs-') && x.clientId !== this.clientId)) await this.act(c, session, { type: 'session/activeClientRemoved', clientId: a.clientId }).catch(() => undefined);
+        await this.attach(c, session, own);
+        await c.request('subscribe', { channel: own.chat }).catch(() => undefined);
+        n++;
+      }
+      this.reattachTries = 0;
+      if (n) this.p.trace(`[jobs-chats] the agent host connection came back: J.O.B.S serves ${n} chat(s) again, with its tools`);
+      return n;
+    } catch (err) {
+      this.p.trace(`[jobs-chats] the agent host connection could not be made again yet (${err instanceof Error ? err.message : String(err)}); trying again`);
+      this.scheduleReattach();
+      return 0;
+    }
+  }
+
   dispose(): void {
+    this.disposed = true;
+    if (this.reattachTimer) clearTimeout(this.reattachTimer);
+    this.reattachTimer = undefined;
     void this.conn?.then((c) => c.close(), () => undefined);
     this.conn = undefined;
   }

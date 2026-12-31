@@ -19,6 +19,7 @@ import { pushConsent } from '../devagent/pipeline/pushConsent.js';
 import type { CommandRunner } from '../wizard/ports.js';
 import { guardWorktreePush, realPushTarget } from './chatWorktree.js';
 import { PersistentLoops, type LoopMemo, type LoopMemory } from './roundStore.js';
+import { plainRef } from '../live/refName.js';
 
 export type ChatGate = 'worktree' | 'floor' | 'dirty' | 'diverged' | 'nothing' | 'secret' | 'docs' | 'tests-weakened' | 'self-review' | 'moved' | 'push' | 'consent' | 'workflow';
 
@@ -101,9 +102,6 @@ export interface ChatPushInput {
 }
 
 // ---- the one push shape -------------------------------------------------------------------------------------------------------------------------
-
-const REF_RE = /^[A-Za-z0-9._/-]+$/;
-const plainRef = (v: string): boolean => REF_RE.test(v) && !v.startsWith('-') && !v.startsWith('/') && !v.endsWith('/') && !v.endsWith('.lock') && !v.includes('..') && !v.includes('//');
 
 /**
  * The only push J.O.B.S makes: `git push <real address> HEAD:refs/heads/<branch>`. No option, no `+` refspec, no `--force`, no `--delete`, no mirror: the

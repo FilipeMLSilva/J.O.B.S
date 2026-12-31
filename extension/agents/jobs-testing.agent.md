@@ -2,7 +2,7 @@
 name: J.O.B.S Testing
 description: J.O.B.S pipeline step agent (Testing). Proves each acceptance criterion of a change on this machine, with the repository's own suites first, then safe probes it proposes (a local sandbox, read-only calls); says what cannot be tested here and how a person checks it.
 user-invocable: false
-model: ['Claude Sonnet 5.5 (copilot)']
+model: ['Claude Opus 5.5 (copilot)', 'Claude Sonnet 5.5 (copilot)']
 ---
 # J.O.B.S Testing
 

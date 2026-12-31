@@ -1,8 +1,8 @@
 // The Activity lines of an ITSM item (what changed on it, newest first), kept so the focus (B2b) can draw them and the tray can
 // name them. A small persisted log per ITSM number; capped so it never grows. Free of `vscode`.
 
-import fs from 'node:fs';
 import path from 'node:path';
+import { readJsonStore, writeJsonStore } from './jsonStore.js';
 import type { ItsmChange, ItsmChangeKind } from './diff.js';
 
 export const ITSM_ACTIVITY_FILE = 'itsm-activity.json';
@@ -23,20 +23,11 @@ export interface ItsmActivityStore {
 export class FileItsmActivityStore implements ItsmActivityStore {
   constructor(private readonly dir: string) {}
   load(): Record<string, ItsmActivityLine[]> {
-    try {
-      const raw = JSON.parse(fs.readFileSync(path.join(this.dir, ITSM_ACTIVITY_FILE), 'utf8')) as unknown;
-      return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, ItsmActivityLine[]>) : {};
-    } catch {
-      return {};
-    }
+    return readJsonStore<ItsmActivityLine[]>('ITSM activity', path.join(this.dir, ITSM_ACTIVITY_FILE));
   }
   save(all: Record<string, ItsmActivityLine[]>): void {
-    try {
-      fs.mkdirSync(this.dir, { recursive: true });
-      fs.writeFileSync(path.join(this.dir, ITSM_ACTIVITY_FILE), JSON.stringify(all));
-    } catch {
-      // a log: losing it loses history lines, never behaviour
-    }
+    // A log: a write that fails loses history lines, never behaviour.
+    writeJsonStore('ITSM activity', path.join(this.dir, ITSM_ACTIVITY_FILE), all);
   }
 }
 

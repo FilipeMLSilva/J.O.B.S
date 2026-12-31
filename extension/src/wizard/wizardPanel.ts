@@ -38,8 +38,11 @@ import { STEP_SETTINGS } from './guidedSteps.js';
 import { configuratorDeps } from '../lmtools/configWire.js';
 import { buildDefs } from './settingsModel.js';
 
-/** The Setup chat is opened once per window; a click after that brings it to the front (even before the agent has called a tool and been recorded). */
-let setupChatOpened = false;
+/** Stage G: the Setup chat is opened once per window; a click after that brings it to the front (even before the agent has called a tool and been recorded).
+ * That "not recorded yet" grace lasts a short while only, and an
+ * archived or lost chat ends it, so the next click opens a new chat with the setup message. */
+let setupChatOpenedAt = 0;
+const SETUP_UNRECORDED_GRACE_MS = 2 * 60_000;
 
 function setupChatPorts(): HandoverPorts {
   const exec = (command: string, ...args: unknown[]): Promise<unknown> => Promise.resolve(vscode.commands.executeCommand(command, ...args));
@@ -48,8 +51,10 @@ function setupChatPorts(): HandoverPorts {
     modeAgent: () => agentForMode(currentMode()),
     focus: async (title) => {
       const sw = chatSwitcher();
-      if (sw && (await sw.focus(title, { focusOnly: true, target: target() })).ok) return true;
-      if (!setupChatOpened) return false;
+      const r = sw ? await sw.focus(title, { focusOnly: true, target: target() }) : undefined;
+      if (r?.ok) return true;
+      if (r && (r.how === 'failed' || /archived/i.test(r.message ?? ''))) setupChatOpenedAt = 0;
+      if (!setupChatOpenedAt || Date.now() - setupChatOpenedAt > SETUP_UNRECORDED_GRACE_MS) return false;
       await exec('workbench.action.chat.open'); // the chat we opened is not recorded yet: reveal the chat panel, send nothing
       return true;
     },
@@ -62,7 +67,7 @@ function setupChatPorts(): HandoverPorts {
         await exec('workbench.action.chat.open', { query: `/rename ${title}` }).catch(() => undefined);
         await new Promise((r) => setTimeout(r, 400));
         await exec('workbench.action.chat.open', { mode: agent, query, isPartialQuery: false });
-        setupChatOpened = true;
+        setupChatOpenedAt = Date.now();
         return { ok: true };
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) };

@@ -125,6 +125,45 @@ test('the default local path runs to verified in the run own worktree: commit, t
   }
 });
 
+test('jobs.checks.repos is what a headless run runs, not a guessed suite', async () => {
+  const storage = fs.mkdtempSync(path.join(os.tmpdir(), 'jobs-configured-store-'));
+  const repo = makeCheckout();
+  const config = loadConfig({
+    env: {
+      JOBS_HEADLESS_STORAGEPATH: storage,
+      JOBS_HEADLESS_WORKSPACEROOT: repo,
+      JOBS_HEADLESS_SIDECAR: binary,
+      JOBS_HEADLESS_TRANSPORT: 'fake',
+      JOBS_HEADLESS_MODE: 'dev',
+      JOBS_REPO: 'ghe.example.test/acme/widget-api',
+      JOBS_CHECKS_REPOS: JSON.stringify({ 'acme/widget-api': { tests: [{ kind: 'unit', command: 'npm run test' }] } }),
+      JOBS_ROUTING_REPOS: JSON.stringify([{ name: 'ghe.example.test/acme/widget-api', path: repo }]),
+    },
+    cwd: repo,
+  });
+  const transport = new FakeModelTransport((prompt) => {
+    if (prompt.includes('checking a change against its acceptance criteria')) {
+      return JSON.stringify({ verdicts: [{ acc: 'ACC-1', met: true, reason: 'ok' }, { acc: 'ACC-2', met: true, reason: 'ok' }] });
+    }
+    if (prompt.includes('careful developer making a small change')) {
+      return JSON.stringify({ summary: 'Add the constant', plan: ['write src/health.js'], edits: [{ path: 'src/health.js', content: 'module.exports = { ok: true };\n' }] });
+    }
+    return 'Add a health constant in src/health.js and make the tests pass.';
+  });
+  const host = await HeadlessHost.start(config, { transport, tickets: new FakeTicketSource(TICKET), approvals: { confirm: async () => true } });
+  try {
+    const result = await runBehaviour(host, 'run-ticket', ['ABC-101']);
+    const trace = fs.readFileSync(path.join(storage, 'headless-trace.log'), 'utf8');
+    assert.match(trace, /tests unit: npm run test/, result.text);
+    assert.doesNotMatch(trace, /tests \w+: npm test\b/);
+  } finally {
+    host.dispose();
+    fs.rmSync(storage, { recursive: true, force: true });
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(`${repo}-worktrees`, { recursive: true, force: true });
+  }
+});
+
 test('J6: the checker is started in the checkout with view, grep and glob only, and the checkout through --add-dir', async () => {
   assert.deepEqual(checkerArgs({ cwd: '/w/api', addDirs: ['/w/lib'] }, 'm1'), [
     '-s', '--no-ask-user', '--available-tools=view,grep,glob', '--add-dir', '/w/api', '--add-dir', '/w/lib', '--model', 'm1',

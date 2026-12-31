@@ -3,13 +3,13 @@
 // checker reads all the checkouts; files_changed is labelled; and a failure in one repo stops the run before any push.
 // REAL git in temp repositories with bare origins; the writer's model, `gh` and the commands' runner are scripted.
 
+import { sharded } from '../../testFixtures/shard.js';
 import '../../testEnv.js'; // J19: no tracker token from the shell
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { test } from 'node:test';
 import type { CommandResult } from '../../wizard/types.js';
 import { NodeCommandRunner } from '../../wizard/nodePorts.js';
 import { DevAgentEngine, type DevAgentInput, type DevAgentResult, type DevAgentUi } from '../engine.js';
@@ -26,6 +26,8 @@ import { DEFAULT_PR_TITLE } from './publish.js';
 import { RepoMap, NO_CHECKOUT, whereToLook } from './repos.js';
 import { PipelineSession, pipelineResultText, type PipelineLocalResult, type PipelineSessionDeps } from './session.js';
 import { cloneWorld } from '../../testFixtures/gitTemplate.js';
+
+const test = sharded(3);
 
 const API = 'ghe.example.test/acme/widget-api';
 const WEB = 'ghe.example.test/acme/widget-web';

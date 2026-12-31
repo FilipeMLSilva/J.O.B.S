@@ -166,3 +166,116 @@ test('S6 (B8c, adapted on purpose: the writer HAS a delete edit now): the tests-
   scanDir(__dirname);
   assert.deepEqual(bad, [], 'no pipeline source text keeps the interim delete wording');
 });
+
+test('A suite stopped at the time limit could not run here (the person is asked), it is no failing test for a writer round', async () => {
+  const runner: CheckRunner = { run: async () => ({ code: null, output: 'PASS a.test.ts', timedOut: true, ms: 600_000 }) };
+  const [o] = await runTestSuites([{ kind: 'e2e', command: 'yarn test:e2e', timeoutSeconds: 900 }], mkdtempSync(join(tmpdir(), 'jobs-to-')), runner, 600_000);
+  assert.equal(o!.status, 'unavailable');
+  assert.equal(o!.timedOut, true);
+  assert.match(o!.detail, /did not finish within 900 s .*timeout\.checks\.ms/);
+  assert.deepEqual(suiteTimeouts({ timeoutSeconds: 1200 }, 600_000), { build: 1_200_000, run: 1_200_000 });
+});
+
+// ---- The failing tests compared with the base branch
+import { spawnSync as spawnNow } from 'node:child_process';
+import { baselineLine, claimedFailures, clearBaselineCache, failingTestIds, judgeAgainstBase, ticketNames } from './testBaseline.js';
+import { gitSync } from './checks.js';
+
+test('Failing tests are named by stable ids (Jest, Vitest, pytest, Go)', () => {
+  const jest = 'FAIL src/a.spec.ts\n  ● Screen › keeps Start disabled\n\n  ● Screen › polls\nPASS src/b.spec.ts\nFAIL src/c.spec.ts\n  ● Test suite failed to run\n';
+  assert.deepEqual(failingTestIds(jest), ['src/a.spec.ts › Screen › keeps Start disabled', 'src/a.spec.ts › Screen › polls', 'src/c.spec.ts: the suite failed to run']);
+  assert.deepEqual(failingTestIds(' FAIL  src/x.test.ts > suite > works'), ['src/x.test.ts › suite › works']);
+  assert.deepEqual(failingTestIds('FAILED tests/test_a.py::test_one - assert 1 == 2\n--- FAIL: TestTwo (0.00s)'), ['TestTwo', 'tests/test_a.py::test_one']);
+});
+
+test('A suite whose failing tests all fail on the base branch passes; one that adds a failure fails with only the new ones counted', { timeout: 60_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'jobs-baseline-'));
+  const g = (...a: string[]): void => void spawnNow('git', a, { cwd: dir, encoding: 'utf8' });
+  try {
+    g('init', '-q', '-b', 'main');
+    g('config', 'user.email', 'a@example.test');
+    g('config', 'user.name', 'a');
+    writeFileSync(join(dir, 'BASE'), '1');
+    g('add', '-A');
+    g('commit', '-qm', 'base');
+    g('checkout', '-qb', 'feature/x');
+    writeFileSync(join(dir, 'HEAD_ONLY'), '1');
+    g('add', '-A');
+    g('commit', '-qm', 'change');
+    clearBaselineCache();
+    let baseRuns = 0;
+    const atBase = (c: string, cwd: string) => (baseRuns++, Promise.resolve({ code: 1, output: 'FAIL src/old.spec.ts\n  ● old › already broken\n', timedOut: false, ms: 1, c, cwd }));
+    const same = await judgeAgainstBase(gitSync, dir, 'yarn test', 'FAIL src/old.spec.ts\n  ● old › already broken\n', atBase);
+    assert.equal(same.kind, 'inherited');
+    const more = await judgeAgainstBase(gitSync, dir, 'yarn test', 'FAIL src/old.spec.ts\n  ● old › already broken\nFAIL src/new.spec.ts\n  ● new › broken by the change\n', atBase);
+    assert.deepEqual(more.kind === 'new' ? [more.added, more.existing] : more, [['src/new.spec.ts › new › broken by the change'], ['src/old.spec.ts › old › already broken']]);
+    assert.equal(baseRuns, 1, 'the base runs once per command and base commit');
+    const runner: CheckRunner = { run: async (_c, cwd) => (cwd === dir ? res(1, 'FAIL src/old.spec.ts\n  ● old › already broken\n') : res(1, 'FAIL src/old.spec.ts\n  ● old › already broken\n')) };
+    clearBaselineCache();
+    const [o] = await runTestSuites([{ kind: 'unit', command: 'yarn test' }], dir, runner, 60_000, { baseline: true });
+    assert.equal(o!.status, 'passed');
+    assert.match(o!.detail, /passed against the base branch/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a failing test the ticket names is the work: the base failing it too does not excuse it; every other old failure still is excused', async () => {
+  const id = 'src/net/socketPool.spec.ts › createPool › reopens a closed socket';
+  assert.ok(ticketNames(id, 'Fix the flaky socketPool.spec.ts'));
+  assert.ok(ticketNames(id, 'The test "reopens a closed  socket" fails on main'));
+  assert.ok(!ticketNames(id, 'Add a retry button to the profile screen'));
+  assert.ok(!ticketNames('src/a.spec.ts › App › renders', 'The page renders twice'), 'an everyday word is no test name');
+  assert.ok(ticketNames('tests/test_pay.py::test_refund_twice', 'test_refund_twice is red'));
+  assert.ok(!ticketNames('tests/test_pay.py::test_refund_twice', 'see test_refund_twice_again'));
+  const dir = mkdtempSync(join(tmpdir(), 'jobs-named-'));
+  const g = (...a: string[]): void => void spawnNow('git', a, { cwd: dir, encoding: 'utf8' });
+  try {
+    g('init', '-q', '-b', 'main');
+    g('config', 'user.email', 'a@example.test');
+    g('config', 'user.name', 'a');
+    writeFileSync(join(dir, 'BASE'), '1');
+    g('add', '-A');
+    g('commit', '-qm', 'base');
+    g('checkout', '-qb', 'feature/x');
+    clearBaselineCache();
+    const old = 'FAIL src/net/socketPool.spec.ts\n  ● createPool › reopens a closed socket\nFAIL src/old.spec.ts\n  ● old › already broken\n';
+    const atBase = () => Promise.resolve({ code: 1, output: `${old}Tests:       2 failed, 9 passed, 11 total\n`, timedOut: false, ms: 1 });
+    const v = await judgeAgainstBase(gitSync, dir, 'yarn test', old, atBase, 'Fix the flaky socketPool.spec.ts');
+    assert.deepEqual(v.kind === 'new' ? [v.added, v.named, v.existing] : v, [[], [id], ['src/old.spec.ts › old › already broken']]);
+    assert.match(baselineLine(v), /^1 failing test\(s\) the ticket asks to fix still fail: .*and 1 already failing on the base branch/);
+    assert.equal((await judgeAgainstBase(gitSync, dir, 'yarn test', old, atBase, 'Another ticket')).kind, 'inherited');
+    // more failures reported than named: excused only when the base reports as many
+    assert.equal((await judgeAgainstBase(gitSync, dir, 'yarn test', `${old}Tests:       3 failed, 8 passed, 11 total\n`, atBase)).kind, 'unknown');
+    assert.equal((await judgeAgainstBase(gitSync, dir, 'yarn test', `FAIL src/old.spec.ts\n  ● old › already broken\nTests:       2 failed, 9 passed, 11 total\n`, atBase)).kind, 'inherited');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.equal(claimedFailures(' Tests  3 failed | 5 passed (8)'), 3);
+  assert.equal(claimedFailures('=== 4 failed, 10 passed in 2.31s ==='), 4);
+  assert.equal(claimedFailures('Test Suites: 1 failed, 1 total\nTests:       5 failed, 2 passed, 7 total'), 5);
+  assert.equal(claimedFailures('all good'), undefined);
+});
+
+// ---- An E2E suite runs only the scenarios the change touches
+import { featureTags, globRegex, scopedE2e } from './e2eScope.js';
+
+test('An E2E scope targets the touched features, the ticket-tagged ones and the mapped tags; nothing to target runs the suite whole', async () => {
+  const files: Record<string, string> = { 'e2e/booking.feature': '@ABC-7 @booking\nFeature: Booking\n  @smoke\n  Scenario: x', 'e2e/profile.feature': '@profile\nFeature: Profile' };
+  const ports = { features: async () => Object.keys(files), read: async (rel: string) => files[rel] };
+  assert.deepEqual(featureTags(files['e2e/booking.feature']!), ['@ABC-7', '@booking', '@smoke']);
+  assert.ok(globRegex('src/containers/booking/**').test('src/containers/booking/a/b.tsx'));
+  assert.ok(!globRegex('src/*.ts').test('src/a/b.ts'));
+  const scope = { command: 'yarn test:e2e {tags}', map: { 'src/containers/profile/**': ['@profile'] } };
+  const out = await scopedE2e(scope, ['src/containers/profile/Screen.tsx'], 'ABC-7', ports);
+  assert.deepEqual(out?.tags.sort(), ['@ABC-7', '@profile']);
+  assert.equal(out?.command, 'yarn test:e2e @profile @ABC-7');
+  const viaFile = await scopedE2e(scope, ['e2e/booking.feature'], undefined, ports);
+  assert.equal(viaFile?.command, 'yarn test:e2e @ABC-7 @booking @smoke', 'a tags-only command gets the touched feature\'s own tags');
+  assert.equal((await scopedE2e({ command: 'yarn detox test {files}' }, ['e2e/booking.feature'], undefined, ports))?.command, 'yarn detox test e2e/booking.feature');
+  assert.equal(await scopedE2e(scope, ['README.md'], 'ABC-9', ports), undefined);
+  const runner: CheckRunner = { run: async (c) => res(0, `Tests: 1 passed, 1 total ${c}`) };
+  const dir = mkdtempSync(join(tmpdir(), 'jobs-scope-'));
+  const [o] = await runTestSuites([{ kind: 'e2e', command: 'yarn test:e2e', scope: { command: 'yarn test:e2e {files}' } }], dir, runner, 60_000, { changed: ['e2e/a.feature'] });
+  assert.match(o!.tail ?? '', /yarn test:e2e e2e\/a\.feature/);
+});

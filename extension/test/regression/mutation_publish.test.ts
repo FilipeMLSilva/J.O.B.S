@@ -343,10 +343,17 @@ test('a declined push: nothing pushed, the transcript says the push and the pull
   assert.ok(text.includes('- Approval: not asked\n- Result: not reached: the push was declined\n'));
 });
 
-test('a rejected push: the hook message is the detail, the incident report is attached when there is one', async () => {
+test('a rejected push: the person is asked (git\'s words on the question) whether to push again; still rejected, the hook message is the detail, the incident report is attached when there is one', async () => {
   const w = world({ push: { ok: false, message: 'pre-push hook failed' }, deliveryFailed: { incidentReport: '/r/2.md' } });
   assert.deepEqual(await deliver(w.publisher, FACTS), { kind: 'failed', step: 'push', detail: 'pre-push hook failed', pushed: false, incidentReport: '/r/2.md' });
-  assert.deepEqual(w.traces, ['[jobs-devagent] pipeline push rejected']);
+  // A rejected push is put to the person (twice at most), never the silent end of the run
+  const again = w.asked.filter((a) => /was rejected\. Push again\?/.test(a.title));
+  assert.equal(again.length, 2);
+  assert.match(again[0]!.detail, /git said:\npre-push hook failed/);
+  assert.deepEqual(w.traces, ['[jobs-devagent] pipeline push rejected: pre-push hook failed; asking the person', '[jobs-devagent] pipeline push rejected: pre-push hook failed; asking the person', '[jobs-devagent] pipeline push rejected']);
+  const declined = world({ push: { ok: false, message: 'm' }, approve: (t: string) => !/was rejected/.test(t) });
+  assert.equal((await deliver(declined.publisher, FACTS)).kind, 'failed', 'the person says no: the run ends on it, as before');
+  assert.equal(declined.asked.filter((a) => /was rejected/.test(a.title)).length, 1);
   assert.ok(w.last().includes('- Result: failed: pre-push hook failed\n'));
   assert.ok(w.last().includes('- Approval: not asked\n- Result: not reached: the push failed\n'));
   assert.ok(!w.calls.some((c) => c.startsWith('gh ')));
@@ -379,10 +386,10 @@ test('a list that is empty, malformed or has no url is not a reuse: the pull req
 });
 
 test('a failed lookup stops after the push: the pull request step failed, with the stderr cut to 300 characters', async () => {
-  const w = world({ list: { code: 1, stdout: '', stderr: `  ${'e'.repeat(400)}  ` }, deliveryFailed: { incidentReport: '/r/3.md' } });
+  const w = world({ list: { code: 1, stdout: '', stderr: `  ${'e'.repeat(400)}  ` }, deliveryFailed: { incidentReport: '/r/3.md' }, approve: (title) => !title.includes('Try again') });
   const out = await deliver(w.publisher, FACTS);
   assert.deepEqual(out, { kind: 'failed', step: 'pr', detail: `gh pr list failed: ${'e'.repeat(300)}`, pushed: true, incidentReport: '/r/3.md' });
-  assert.equal(w.asked.length, 1);
+  assert.deepEqual(w.asked.map((a) => /Try again/.test(a.title)), [false, true], 'the person is asked once to try again, and says no');
   assert.ok(w.last().includes(`- Result: failed: could not look for an existing pull request: ${'e'.repeat(300)}\n`));
   assert.ok(w.last().includes('- Approval: not asked\n'));
 });
@@ -397,9 +404,10 @@ test('a declined pull request: pushed, no create, the transcript and the trace s
 });
 
 test('gh pr create failing, or printing no URL, is a pr failure that stays pushed', async () => {
-  const bad = world({ create: { code: 1, stdout: '', stderr: ` ${'z'.repeat(350)} ` } });
+  const no = (title: string): boolean => !title.includes('Try again');
+  const bad = world({ create: { code: 1, stdout: '', stderr: ` ${'z'.repeat(350)} ` }, approve: no });
   assert.deepEqual(await deliver(bad.publisher, FACTS), { kind: 'failed', step: 'pr', detail: `gh pr create failed: ${'z'.repeat(300)}`, pushed: true });
-  assert.deepEqual(bad.traces, ['[jobs-devagent] pipeline pushed feature/ABC-1-widget', '[jobs-devagent] pipeline pull request failed']);
+  assert.deepEqual(bad.traces, ['[jobs-devagent] pipeline pushed feature/ABC-1-widget', `[jobs-devagent] pipeline: opening the pull request of feature/ABC-1-widget failed: gh pr create failed: ${'z'.repeat(300)}; asking the person`, '[jobs-devagent] pipeline pull request failed']);
   assert.ok(bad.last().includes(`- Result: failed: gh pr create failed: ${'z'.repeat(300)}\n`));
   const silent = world({ create: { code: 0, stdout: 'created, no link', stderr: '' } });
   assert.deepEqual(await deliver(silent.publisher, FACTS), { kind: 'failed', step: 'pr', detail: 'gh pr create did not print a pull request URL', pushed: true });

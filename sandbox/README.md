@@ -24,6 +24,9 @@ node sandbox/run.mjs --fast           # all except scenarios marked "slow" or "p
 node sandbox/run.mjs --all            # every scenario (about two minutes); the summary prints how many it found under scenarios/
 node sandbox/run.mjs s01 --keep       # keep the temp world (repo, origin, storage, journal) and print where
 node --test sandbox/standins.test.mjs # the stand-ins' own tests
+node sandbox/baseline.mjs             # every scenario, three at a time, against sandbox/baseline.json (about six minutes)
+node sandbox/baseline.mjs --save      # the same, and this run becomes the baseline
+node sandbox/promptCost.mjs s01b      # what one run sends to the model, call by call
 ```
 
 Needs Node 20+, git, and a built sidecar (the runner builds it with
@@ -32,7 +35,7 @@ Needs Node 20+, git, and a built sidecar (the runner builds it with
 into `bin/copilot.exe` and `bin/gh.exe` (cached by a hash of the source), because Node's
 `execFile` cannot start a `.cmd` shim and real `gh` is `gh.exe`. On macOS and Linux the
 runner writes shebang scripts. Exit code 0 means every assertion of every selected scenario
-passed. A report per run is written to `reports/<id>-<time>.md` (and `<id>-latest.md`).
+passed. A report per run is written to `reports/<id>-<time>.md` (and `<id>-latest.md`); the newest five of each scenario are kept.
 
 A scenario whose `scenario.json` has `"pending": "<why>"` is waiting on a decision. It still runs when named or with
 `--all`, but the runner prints `PENDING` (never `PASS`), leaves it out of the exit code, and `--fast` skips it. If it
@@ -41,6 +44,11 @@ passes, the runner says so: remove the flag. No scenario is pending now: `s01b-p
 Scenarios are found by their FILES, never by their names: every directory under `scenarios/` that holds a `scenario.json`.
 A directory without one makes the run **fail** (exit 1), naming the directory, so a new family (n, h, i...) can never be skipped
 silently. `standins.test.mjs` pins this.
+
+## Better or worse than before
+`baseline.mjs` answers one question before a release: does J.O.B.S now ask the person more, call the model more or send more
+than it did? It names every scenario that moved. A failed scenario makes it exit 1; a dearer one is only shown, because it can be
+the right change. Save a new baseline together with the change that explains it.
 
 ## The time limit
 

@@ -137,7 +137,7 @@
           "create"
         ],
         "body": {
-          "re": "ACC-1: met[\\s\\S]*ACC-2: met[\\s\\S]*ACC-3: met[\\s\\S]*ACC-4: met"
+          "re": "ACC-1 [|] Met [|][\\s\\S]*ACC-2 [|] Met [|][\\s\\S]*ACC-3 [|] Met [|][\\s\\S]*ACC-4 [|] Met [|]"
         }
       },
       "min": 1
@@ -191,7 +191,7 @@
       "name": "submission.md has the gh argv, the host, the title, and the body as sent",
       "type": "storage",
       "path": "^submission\\.md$",
-      "contentMatches": "Host: ghe\\.example\\.test.*gh pr create --repo ghe\\.example\\.test/acme/widget-api --base main --head feature/ABC-101-.*### Title.*\\[ABC-101\\] - Remove deprecated `request` dependency.*### Body as sent.*> - ACC-1: met"
+      "contentMatches": "Host: ghe\\.example\\.test.*gh pr create --repo ghe\\.example\\.test/acme/widget-api --base main --head feature/ABC-101-.*### Title.*\\[ABC-101\\] - Remove deprecated `request` dependency.*### Body as sent.*ACC-1 [|] Met [|]"
     },
     {
       "name": "submission.md records both approvals as asked and approved (not auto-allowed)",

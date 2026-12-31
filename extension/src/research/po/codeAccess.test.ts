@@ -164,6 +164,28 @@ describe('ResearchWorkspace: a temporary read-only worktree beside the PO checko
     }
   });
 
+  it('a master repository with no origin/HEAD is read, from a checkout and from a clone', async () => {
+    const base = scratch();
+    try {
+      const seed = join(base, 'seed');
+      initRepo(seed);
+      git(seed, ['branch', '-m', 'master']);
+      commitFiles(seed, { 'x.txt': 'x' }, 'init', A, '2026-01-01T10:00:00+00:00');
+      const origin = join(base, 'origin.git');
+      git(base, ['clone', '-q', '--bare', seed, origin]);
+      const checkout = join(base, 'co');
+      git(base, ['clone', '-q', origin, checkout]);
+      git(checkout, ['remote', 'set-head', 'origin', '-d']);
+      const ws = new ResearchWorkspace({ runner: new NodeCommandRunner() });
+      const tip = git(seed, ['rev-parse', 'HEAD']).trim();
+      assert.equal((await ws.open({ name: 'co', checkout }, { refresh: false })).sha, tip);
+      assert.equal((await ws.open({ name: 'acme/co', remote: `file://${origin.replace(/\\/g, '/')}` }, { refresh: false })).sha, tip);
+      assert.deepEqual(await ws.closeAll(), []);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
   it('a checkout without origin/<default> is an error in words, and a repo with neither checkout nor address is too', async () => {
     const base = scratch();
     try {

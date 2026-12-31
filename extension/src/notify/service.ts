@@ -76,14 +76,17 @@ export class NotifyService {
 
   /** Reads the history from disk once. Safe to call again. */
   load(): Promise<void> {
+    if (!this.loaded) this.reading = true;
     this.loaded ??= this.deps.history
       .load()
+      .finally(() => (this.reading = false))
       .then((list) => {
         // Anything raised before the load finished stays; the stored list goes beneath it.
         const ids = new Set(this.entries.map((e) => e.id));
         this.entries = [...this.entries, ...list.filter((e) => !ids.has(e.id))];
         this.trim();
-        this.deps.onChange?.();
+        if (this.waiting) this.changed();
+        else this.deps.onChange?.();
       })
       .catch((err: unknown) => this.deps.log?.(`[jobs-notify] could not read the history: ${err instanceof Error ? err.message : String(err)}`));
     return this.loaded;
@@ -467,7 +470,12 @@ export class NotifyService {
     this.entries = prune(this.entries, this.deps.now(), s.historyMax, s.historyDays);
   }
 
+  /** Something was raised while the stored list was still being read: it is saved with that list, never over it. */
+  private waiting = false;
+  private reading = false;
   private changed(): void {
+    this.waiting = this.reading;
+    if (this.reading) return void this.deps.onChange?.();
     void this.deps.history.save(this.entries).catch((err: unknown) => this.deps.log?.(`[jobs-notify] could not save the history: ${err instanceof Error ? err.message : String(err)}`));
     this.deps.onChange?.();
   }

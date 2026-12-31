@@ -11,6 +11,7 @@
 // PR list is never mistaken for "no pull requests".
 
 import type { RepoResolver } from '../live/ports.js';
+import { ignoreMatcher, partitionIgnored } from '../viewers/filter.js';
 import type {
   Clock,
   InboxErrors,
@@ -48,6 +49,29 @@ export interface InboxEngineDeps {
   log?: (message: string) => void;
   /** False while the window is in PO mode. Then the open fetch and the daily fetch make no request (`Open inbox` is the person's own act and still runs). Absent: always active. */
   active?: () => boolean;
+  /** What the cockpit hides, applied before the sidecar groups: `jobs.prs.ignore`, `jobs.tickets.ignore`, and the issue types and labels to hide. Absent: nothing hidden. */
+  filters?: () => InboxFilters;
+}
+
+export interface InboxFilters {
+  prs: readonly string[];
+  tickets: readonly string[];
+  hiddenTypes: readonly string[];
+  hiddenLabels: readonly string[];
+}
+
+/** The PRs and tickets the filters keep. A ticket of a hidden type or carrying a hidden label is left out; an ignore pattern hides what it matches. Pure. */
+export function applyInboxFilters(prs: readonly PrDto[], tickets: readonly TicketRow[], f: InboxFilters): { prs: PrDto[]; tickets: TicketRow[] } {
+  const lower = (xs: readonly string[]): Set<string> => new Set(xs.map((x) => x.trim().toLowerCase()).filter(Boolean));
+  const types = lower(f.hiddenTypes);
+  const labels = lower(f.hiddenLabels);
+  const shown = tickets.filter((t) => !(t.issuetype && types.has(t.issuetype.trim().toLowerCase())) && !(t.labels ?? []).some((l) => labels.has(l.trim().toLowerCase())));
+  const prMatch = ignoreMatcher(f.prs);
+  const ticketMatch = ignoreMatcher(f.tickets);
+  return {
+    prs: partitionIgnored(prs, (p) => ({ id: `${p.repo}#${p.number}`, title: p.title, repo: p.repo, number: p.number, ...(p.branch ? { branch: p.branch } : {}), ...(p.author ? { person: p.author } : {}) }), prMatch).kept,
+    tickets: partitionIgnored(shown, (t) => ({ id: t.key, key: t.key, title: t.summary, ...(t.status ? { status: t.status } : {}), ...(t.issuetype ? { type: t.issuetype } : {}), ...(t.labels ? { labels: t.labels } : {}) }), ticketMatch).kept,
+  };
 }
 
 function message(err: unknown): string {
@@ -162,11 +186,12 @@ export class InboxEngine {
     Object.assign(errors, prs.error ? { prs: prs.error } : {}, unfinished.error ? { unfinished: unfinished.error } : {}, tickets.error ? { tickets: tickets.error } : {});
 
     let result: InboxResult | undefined;
+    const shown = this.deps.filters ? applyInboxFilters(prs.items, tickets.items, this.deps.filters()) : { prs: prs.items, tickets: tickets.items };
     try {
       result = await sidecar.request<InboxResult>('inbox/group', {
         storagePath,
-        prs: prs.items,
-        tickets: tickets.items,
+        prs: shown.prs,
+        tickets: shown.tickets,
         unfinished: unfinished.items,
       });
     } catch (err) {

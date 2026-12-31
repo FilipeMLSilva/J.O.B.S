@@ -42,6 +42,7 @@ import { sidecarAcChecker } from '../../research/po/acChecker.js';
 import { createdTitle, creatingTitle, DRAFT_NUMBER_RE } from '../tracker/creations.js';
 import { researchApplied } from '../create/researchApply.js';
 import { PO_AGENT } from '../../chats/agents.js';
+import { poTools } from '../../chats/poTools.js';
 import { questionLine } from '../../chats/chatActivity.js';
 import { chatActivityNow } from '../../chats/chatActivityVscode.js';
 import { inLane } from '../../lmtools/ticketLane.js';
@@ -408,6 +409,7 @@ export function registerPoActions(context: vscode.ExtensionContext, sidecar: Sid
         const deps = chatDeps();
         if (deps) return openItemChat(key, deps, batchService?.info(key)?.lines);
         const title = DRAFT_NUMBER_RE.test(key) ? creatingTitle(key) : createdTitle(key);
+        poTools.opens({ agent: PO_AGENT });
         await vscode.commands.executeCommand('workbench.action.chat.open', { mode: PO_AGENT, query: firstMessage(key), isPartialQuery: false }).then(undefined, () => undefined);
         return title;
       },
