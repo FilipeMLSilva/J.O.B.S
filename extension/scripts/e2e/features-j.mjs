@@ -128,7 +128,7 @@ export async function runJ(ctx) {
     await waitFor(async () => /J\.O\.B\.S budget:/.test(await statusBar(rig)), 'the budget status bar item after turning it on', 20000, 500).catch(() => undefined);
     const bar = await statusBar(rig);
     console.log('[j01] status bar', JSON.stringify(bar.slice(0, 600)));
-    f.check(/J\.O\.B\.S budget: \d+\/\d+ requests today/.test(bar), 'the budget status bar item shows requests against the daily limit', (/J\.O\.B\.S budget:[^\n]*/.exec(bar) ?? [''])[0]);
+    f.check(/J\.O\.B\.S budget: \d+ requests? today \(no limit\)/.test(bar), '2.5.9: the budget status bar item counts requests and says there is no limit', (/J\.O\.B\.S budget:[^\n]*/.exec(bar) ?? [''])[0]);
     // VS Code shows no second notification with the same text as one it already showed (found on CI, where the command matrix F04 runs Show budget earlier with the same numbers;
     // reproduced here by running it twice: the second call raised no toast, not even after Clear All). So the daily limit is changed by one, and the message is a new one.
     const limit = 301 + (Date.now() % 600); // a number no earlier toast of the window can have shown

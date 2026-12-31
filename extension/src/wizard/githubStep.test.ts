@@ -102,6 +102,7 @@ test('F2: signed in to both hosts, the enterprise repo is found through the full
   const runner = new FakeCommandRunner(statusFor(['github.com', H]));
   const proof = await proveGithub(runner, `${H}/ExampleOrg/example-repo`);
   assert.equal(proof.ok, true);
+  assert.match(proof.detail, new RegExp(`^signed in to ${H.replaceAll('.', '\\.')} as \\S+; `), 'the account on the repository\'s own host is named');
   assert.deepEqual(runner.calls.find((c) => c.args[0] === 'repo')!.args, ['repo', 'view', `${H}/ExampleOrg/example-repo`]);
 });
 
