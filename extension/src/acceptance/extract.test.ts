@@ -216,23 +216,23 @@ test('checklist plugin items ({ name, checked, isHeader }) are read with their d
 });
 
 test('a read-only checklist proxy is never a field, and its placeholder value is never a criterion', () => {
-  const site = [okapya('customfield_12000', 'Acceptance Criteria Checklist (board only)', true), F('customfield_10202', 'Acceptance Criteria (old)', 'string'), okapya('customfield_11100', 'Acceptance Criteria Checklist')];
+  const site = [okapya('customfield_12000', 'Acceptance Criteria Checklist (board only)', true), F('customfield_10502', 'Acceptance Criteria (old)', 'string'), okapya('customfield_10501', 'Acceptance Criteria Checklist')];
   const choice = discoverFields(site);
-  assert.deepEqual(choice.acceptance.map((f) => f.id), ['customfield_11100', 'customfield_10202'], 'the proxy is left out; the checklist first, the (old) field last');
+  assert.deepEqual(choice.acceptance.map((f) => f.id), ['customfield_10501', 'customfield_10502'], 'the proxy is left out; the checklist first, the (old) field last');
   assert.equal(choice.ambiguous, false);
   assert.deepEqual(parseFieldValue('Proxy to Checklist Acceptance Criteria Checklist'), []);
   assert.deepEqual(parseChecklist('Proxy to Checklist Acceptance Criteria Checklist'), []);
-  const values: Record<string, unknown> = { customfield_12000: 'Proxy to Checklist Acceptance Criteria Checklist', customfield_10202: null, customfield_11100: okapyaItems };
+  const values: Record<string, unknown> = { customfield_12000: 'Proxy to Checklist Acceptance Criteria Checklist', customfield_10502: null, customfield_10501: okapyaItems };
   const r = extractDeterministic({ summary: 's', description: 'prose', fields: choice.acceptance.map((f) => ({ id: f.id, name: f.name, value: values[f.id] })) });
   assert.equal(r.source, 'field');
   assert.equal(r.via, 'Acceptance Criteria Checklist');
   assert.equal(r.items.length, 2);
   // Even with no schema info (an older field list, or the proxy configured by hand), the placeholder value finds nothing.
-  const blind = extractDeterministic({ summary: 's', description: 'prose', fields: [{ id: 'customfield_12000', name: 'Acceptance Criteria Checklist (board only)', value: values.customfield_12000 }, { id: 'customfield_11100', name: 'Acceptance Criteria Checklist', value: okapyaItems }] });
+  const blind = extractDeterministic({ summary: 's', description: 'prose', fields: [{ id: 'customfield_12000', name: 'Acceptance Criteria Checklist (board only)', value: values.customfield_12000 }, { id: 'customfield_10501', name: 'Acceptance Criteria Checklist', value: okapyaItems }] });
   assert.equal(blind.via, 'Acceptance Criteria Checklist');
   assert.deepEqual(blind.tried.map((t) => t.found), [0, 2]);
   // Both filled (a ticket from before the checklist, edited since): the checklist wins over "Acceptance Criteria (old)".
-  const both: Record<string, unknown> = { ...values, customfield_10202: '- An old criterion' };
+  const both: Record<string, unknown> = { ...values, customfield_10502: '- An old criterion' };
   const r2 = extractDeterministic({ summary: 's', description: 'prose', fields: choice.acceptance.map((f) => ({ id: f.id, name: f.name, value: both[f.id] })) });
   assert.equal(r2.via, 'Acceptance Criteria Checklist');
   assert.deepEqual(r2.items.map((i) => i.text), ['The matrix covers every table', 'Each row has a documented finding']);

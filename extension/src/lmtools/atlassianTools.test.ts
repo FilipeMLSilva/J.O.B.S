@@ -62,11 +62,11 @@ test('jobs_jiraRead reads one issue (fields, description, comments) and refuses 
   const jira = new FakeJira({
     url: 'https://jira.example.test',
     fields: [
-      { id: 'customfield_11100', name: 'Acceptance Criteria Checklist', custom: true },
-      { id: 'customfield_19200', name: 'Team', custom: true },
+      { id: 'customfield_10501', name: 'Acceptance Criteria Checklist', custom: true },
+      { id: 'customfield_10503', name: 'Team', custom: true },
       { id: 'customfield_9', name: 'Empty one', custom: true },
     ],
-    issues: { 'ABC-7': { key: 'ABC-7', fields: { summary: 'Fix the login', status: { name: 'In Progress' }, description: 'h2. Why\nBecause.', customfield_11100: [{ name: 'Login works', checked: true, mandatory: true }, { name: 'Errors are said', checked: false }], customfield_19200: { id: 40197, name: 'Falcon Team' }, customfield_9: null } } },
+    issues: { 'ABC-7': { key: 'ABC-7', fields: { summary: 'Fix the login', status: { name: 'In Progress' }, description: 'h2. Why\nBecause.', customfield_10501: [{ name: 'Login works', checked: true, mandatory: true }, { name: 'Errors are said', checked: false }], customfield_10503: { id: 40197, name: 'Falcon Team' }, customfield_9: null } } },
     research: { 'ABC-7': { comments: [{ id: 'c1', author: 'Ann', created: '2026-11-01T10:00:00Z', body: 'Seen on prod.', jobsWritten: false }], links: [], subtasks: [], attachments: [] } } });
   const out = await invokeGuarded(def('jobs_jiraRead'), { key: 'abc-7' }, deps({ jira: () => jira }));
   assert.match(out, /# ABC-7: Fix the login/);
@@ -74,7 +74,7 @@ test('jobs_jiraRead reads one issue (fields, description, comments) and refuses 
   assert.match(out, /## Description/);
   assert.match(out, /Ann, 2026-11-01:\n  Seen on prod\./);
   // Every other field the ticket fills, by name and id (the ACC checklist, the Plans Team); empty ones are left out.
-  assert.match(out, /## Other fields\nAcceptance Criteria Checklist \(customfield_11100\):\n {2}- \[x\] Login works\n {2}- \[ \] Errors are said\nTeam \(customfield_19200\): Falcon Team \(id 40197\)/);
+  assert.match(out, /## Other fields\nAcceptance Criteria Checklist \(customfield_10501\):\n {2}- \[x\] Login works\n {2}- \[ \] Errors are said\nTeam \(customfield_10503\): Falcon Team \(id 40197\)/);
   assert.doesNotMatch(out, /Empty one/);
   assert.deepEqual(jira.calls.map((c) => c.op), ['issue', 'researchContext', 'issue', 'fields'], 'reads only');
   assert.match(await invokeGuarded(def('jobs_jiraRead'), { key: 'not a key' }, deps({ jira: () => jira })), /Needs key/);
