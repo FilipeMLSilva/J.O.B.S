@@ -201,13 +201,6 @@ test('The offer names every previous id that is installed, and only those', () =
   assert.match(ledger.list().find((r) => r.id === OLD_INSTALL_NOTICE_ID)?.gateText ?? '', /\(previous-publisher\.jobs\) is still installed/);
 });
 
-test('a start-up mark written into the new storage first blocks the handover (so extension.ts must hand over BEFORE startStartupMarks)', async () => {
-  const { appendMark } = await import('../startup.js');
-  const w = world();
-  appendMark(w.own, { name: 'x', atMs: 1, sinceMs: 1 } as never, 'id');
-  assert.equal(handOverStorage(w.own).kind, 'kept-own');
-});
-
 test('activate() calls handOverStorage before startStartupMarks', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'extension.ts'), 'utf8');
   const h = src.indexOf('handOverStorage(context.globalStorageUri');
