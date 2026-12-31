@@ -151,12 +151,33 @@ test('git: a lock error means the command did not run, so ANY git verb is repeat
 });
 
 test('git: a hook that hangs is stopped, NOT repeated, and the report is a hook_timeout that names the tunable', async () => {
-  const r = rig([fail('git did not finish within 300 s and was stopped', TIMED_OUT_CODE)]);
+  const r = rig([fail('git did not finish within 1800 s and was stopped', TIMED_OUT_CODE)]);
   const out = await r.run('git', ['commit', '-m', 'ABC-1 x']);
   assert.equal(r.calls, 1);
-  assert.deepEqual(r.timeouts, [300_000]);
+  assert.deepEqual(r.timeouts, [1_800_000]);
   assert.match(out.stderr, /timeout\.git\.hookMs/);
   assert.equal(r.reports[0]!.kind, 'hook_timeout');
+});
+
+test('git: working-tree verbs get 30 minutes and are not repeated after it; reads keep 60 s; a local one does not blame the network', async () => {
+  const long = [['worktree', 'add', 'd', '-b', 'b'], ['clone', 'u', 'd'], ['switch', 'x'], ['checkout', 'x'], ['merge', 'x'], ['commit', '-m', 'x'], ['push', 'origin', 'x'], ['fetch', 'origin'], ['pull']];
+  for (const args of long) {
+    const r = rig([fail('git did not finish and was stopped', TIMED_OUT_CODE)]);
+    const out = await r.run('git', args);
+    assert.deepEqual(r.timeouts, [1_800_000], `${args[0]} runs once with the long limit`);
+    assert.equal(r.calls, 1);
+    assert.match(out.stderr, /large repository|check the network/);
+  }
+  for (const args of [['status', '--porcelain'], ['worktree', 'list'], ['log', '-1']]) {
+    const r = rig([fail('git did not finish and was stopped', TIMED_OUT_CODE)]);
+    const out = await r.run('git', args);
+    assert.equal(r.timeouts[0], 60_000, `${args.join(' ')} is a read`);
+    assert.doesNotMatch(out.stderr, /network/);
+  }
+  const local = rig([fail('git did not finish and was stopped', TIMED_OUT_CODE)]);
+  const said = (await local.run('git', ['switch', 'x'])).stderr;
+  assert.match(said, /hooks or a large repository/);
+  assert.doesNotMatch(said, /network/);
 });
 
 test('any other program (uvx, uv) runs once, with no limit and no report', async () => {

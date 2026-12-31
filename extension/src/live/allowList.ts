@@ -22,6 +22,7 @@ import { spendIn } from '../itsm/spendGuard.js';
 import { gitGlobalOptionRefusal } from './gitCommandLine.js';
 import type { CommandRunner } from './ports.js';
 import type { CommandResult } from '../wizard/types.js';
+import { plainRef } from './refName.js';
 
 const GH_PREFIXES: string[][] = [
   ['issue', 'create'],
@@ -35,13 +36,7 @@ const GH_PREFIXES: string[][] = [
   ['repo', 'view'],
 ];
 
-const REF_RE = /^[A-Za-z0-9._/-]+$/;
-const RENAME_PATH_RE = /^repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/branches\/[A-Za-z0-9._%-]+\/rename$/;
-
-/** A plain ref or branch name, never option-looking and never containing `..`. */
-function plainRef(value: string | undefined): value is string {
-  return typeof value === 'string' && REF_RE.test(value) && !value.startsWith('-') && !value.includes('..');
-}
+const RENAME_PATH_RE = /^repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/branches\/[A-Za-z0-9._%!'()-]+\/rename$/;
 
 /** `a..b` or `a...b` over two plain refs. */
 function plainRange(value: string | undefined, dots: '..' | '...'): boolean {
@@ -113,11 +108,14 @@ function ghGraphqlRefusal(args: string[], click?: AnyClick): string | undefined 
 
 const API_SEG = '[A-Za-z0-9_.-]+';
 const API_QUERY = String.raw`(\?[A-Za-z0-9=&_.:%-]*)?`;
+/** A branch or sha as `encodeURIComponent` writes it (never an encoded dot, which could hide a `..` segment). */
+const API_REF = String.raw`(?:[A-Za-z0-9._!'()-]|%(?!2[Ee])[0-9A-Fa-f]{2})+`;
 /** The read-only GET routes the inbox feed and the PRs Viewer read (notifications, the signed-in user, a repo's open pull requests, and a pull request's own data). */
 // And the base branch's required checks (rulesets, branch protection), GET only, so a required check that never started reads as waiting.
 // And the workflow runs of a head commit (`actions/runs?head_sha=`), to tell the pull request's own checks from a run started by hand.
+// One Actions run, one job or one check run by id, the evidence of jobsProveCriterion kind "ci".
 const API_READ_PATH_RE = new RegExp(
-  String.raw`^(notifications${API_QUERY}|user|repos/${API_SEG}/${API_SEG}|repos/${API_SEG}/${API_SEG}/(pulls|branches|pulls/\d+(/comments|/reviews|/files|/commits)?|issues/\d+/comments|compare/(?:[A-Za-z0-9._-]|%2F)+\.\.\.(?:[A-Za-z0-9._-]|%2F)+|commits/[0-9a-f]{7,40}/(check-runs|status)|actions/runs|rules/branches/(?:[A-Za-z0-9._-]|%2F)+|branches/(?:[A-Za-z0-9._-]|%2F)+/protection/required_status_checks)${API_QUERY})$`,
+  String.raw`^(notifications${API_QUERY}|user|repos/${API_SEG}/${API_SEG}|repos/${API_SEG}/${API_SEG}/(pulls|branches|pulls/\d+(/comments|/reviews|/files|/commits)?|issues/\d+/comments|compare/${API_REF}\.\.\.${API_REF}|commits/[0-9a-f]{7,40}/(check-runs|status)|actions/runs(/\d+)?|actions/jobs/\d+|check-runs/\d+|rules/branches/${API_REF}|branches/${API_REF}/protection/required_status_checks)${API_QUERY})$`,
 );
 const CONDITIONAL_HEADER_RE = /^(If-None-Match|If-Modified-Since): [^\r\n]{1,200}$/;
 
@@ -419,8 +417,6 @@ export class GuardedRunner implements CommandRunner {
   }
 }
 
-const BRANCH_RE = /^[A-Za-z0-9._/-]+$/;
-
 /** `[HOST/]owner/name` (gh's own `--repo` form), parsed by the one shared function; never an option-looking string.
  * Accepts every remote shape (https, scp-style, ssh://) and returns the normalised argument. */
 export function assertRepo(repo: string): string {
@@ -429,7 +425,7 @@ export function assertRepo(repo: string): string {
 
 /** A branch name safe to pass as a positional argument. */
 export function assertBranch(branch: string): string {
-  if (!BRANCH_RE.test(branch) || branch.startsWith('-') || branch.includes('..')) {
+  if (!plainRef(branch)) {
     throw new Error(`refused: '${branch}' is not a plain branch name`);
   }
   return branch;
@@ -439,12 +435,18 @@ export function assertBranch(branch: string): string {
 
 /** The one `--format` research reads commits with: sha, author, date, subject, body, then a record end. Nothing else is allowed as a format. */
 export const RESEARCH_LOG_FORMAT = '--format=%H%x1f%an%x1f%aI%x1f%s%x1f%b%x1e';
-const SAFE_PATH_RE = /^(?!-)(?!.*\.\.)(?!\/)(?![A-Za-z]:)[A-Za-z0-9_@+=,.%/ -]{1,300}$/;
-/** A folder git is asked to create (a clone or a detached worktree): may carry a drive letter and backslashes, never `..` or a leading dash. */
-const SAFE_DEST_RE = /^(?!-)(?!.*\.\.)[A-Za-z0-9_@+=,.%:\\/ ()~-]{1,400}$/;
+// Paths are single argv entries (no shell), so any name git or the file system accepts is fine: what is refused is a control character, a `..`
+// segment and a leading dash.
+const NO_DOTDOT = String.raw`(?!(?:.*[\\/])?\.\.(?:[\\/]|$))`;
+/** A file inside the checkout: not absolute, not on a drive, not a `:(magic)` pathspec. */
+const REPO_PATH = String.raw`(?![-:\\/])(?![A-Za-z]:)${NO_DOTDOT}[^\x00-\x1f\x7f]{1,1024}`;
+const SAFE_PATH_RE = new RegExp(`^${REPO_PATH}$`);
+/** A folder git is asked to create (a clone or a detached worktree): may be absolute, with a drive letter and backslashes. */
+const SAFE_DEST_RE = new RegExp(String.raw`^(?!-)${NO_DOTDOT}[^\x00-\x1f\x7f]{1,1024}$`);
+const SHOW_RE = new RegExp(`^[0-9a-f]{7,40}:${REPO_PATH}$`);
 const GREP_PATTERN_RE = /^(?!-)[A-Za-z0-9_ .:/\[\]()|?*+-]{2,120}$/;
 const SAFE_URL_RE = /^(?!-)(?!.*::)[^\r\n\0]{3,500}$/;
-const HEAD_RANGE_RE = /^-L\d{1,6},\d{1,6}:(?!-)(?!.*\.\.)(?!\/)[A-Za-z0-9_@+=,.%/ -]{1,300}$/;
+const HEAD_RANGE_RE = new RegExp(String.raw`^-L\d{1,6},\d{1,6}:${REPO_PATH}$`);
 
 /**
  * S5a: the READ-ONLY git and gh shapes the PO research engine uses on its own temporary worktree or clone. It is deliberately NOT a
@@ -459,7 +461,7 @@ export function researchRefusalFor(command: string, args: string[]): string | un
   const [a, b, c, d, e, f, g, h] = args;
   const n = args.length;
   const sha = (v: string | undefined): boolean => /^[0-9a-f]{7,40}$/.test(v ?? '');
-  const originRef = (v: string | undefined): boolean => /^origin\/[A-Za-z0-9._/-]+$/.test(v ?? '') && !(v ?? '').includes('..') && plainRef((v ?? '').slice(7));
+  const originRef = (v: string | undefined): boolean => (v ?? '').startsWith('origin/') && plainRef((v ?? '').slice(7));
   const count = (v: string | undefined): boolean => /^\d{1,2}$/.test(v ?? '');
   const shapes: boolean[] = [
     // Getting the code: never in the person's checkout.
@@ -476,7 +478,7 @@ export function researchRefusalFor(command: string, args: string[]): string | un
     n === 7 && a === 'grep' && b === '-n' && c === '-I' && d === '-i' && (e === '-F' || e === '-E') && f === '-e' && GREP_PATTERN_RE.test(g ?? ''),
     n === 8 && a === 'grep' && b === '-n' && c === '-I' && d === '-i' && e === '-w' && f === '-F' && g === '-e' && GREP_PATTERN_RE.test(h ?? ''),
     n === 2 && a === 'ls-files' && b === '-z',
-    n === 2 && a === 'show' && /^[0-9a-f]{7,40}:(?!-)(?!.*\.\.)(?!\/)[A-Za-z0-9_@+=,.%/ -]{1,300}$/.test(b ?? ''),
+    n === 2 && a === 'show' && SHOW_RE.test(b ?? ''),
     n === 3 && a === 'cat-file' && b === '-e' && /^[0-9a-f]{7,40}\^\{commit\}$/.test(c ?? ''),
     n === 7 && a === 'log' && b === '--follow' && c === '-n' && count(d) && e === RESEARCH_LOG_FORMAT && f === '--' && SAFE_PATH_RE.test(g ?? ''),
     n === 6 && a === 'log' && b === '-s' && c === RESEARCH_LOG_FORMAT && d === '-n' && count(e) && HEAD_RANGE_RE.test(f ?? ''),

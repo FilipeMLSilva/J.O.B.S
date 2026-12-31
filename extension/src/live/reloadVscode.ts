@@ -2,6 +2,8 @@
 // turns the editor's change events into calls on the one LiveReload. Never imported by a test.
 
 import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { watchFileChange } from './fileWatch.js';
 import { Coalescer, credentialOfSecret, kindsOf, LiveReload, type ChangeKind, type ReloadPorts, type ReloadViewer } from './reload.js';
@@ -27,6 +29,14 @@ let reload: LiveReload | undefined;
 export function liveReload(): LiveReload {
   reload ??= new LiveReload({ get feed() { return hub.feed; }, get viewers() { return hub.viewers; }, get defaultHost() { return hub.defaultHost; }, get prServices() { return hub.prServices; }, get github() { return hub.github; }, get hostNow() { return hub.hostNow; }, get connector() { return hub.connector; }, get jira() { return hub.jira; }, get confluence() { return hub.confluence; }, get models() { return hub.models; }, get contextBar() { return hub.contextBar; }, signal: (t) => hub.signal(t), log: (l) => console.log(l) });
   return reload;
+}
+
+/** Where gh keeps `hosts.yml`: GH_CONFIG_DIR, else the XDG config folder, else `~/.config/gh` (`%AppData%/GitHub CLI` on Windows). */
+export function ghConfigDir(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, home: string = os.homedir()): string {
+  if (env.GH_CONFIG_DIR) return env.GH_CONFIG_DIR;
+  if (env.XDG_CONFIG_HOME) return path.join(env.XDG_CONFIG_HOME, 'gh');
+  if (platform === 'win32' && env.AppData) return path.join(env.AppData, 'GitHub CLI');
+  return path.join(home, '.config', 'gh');
 }
 
 const realTimers = { setTimeout: (fn: () => void, ms: number): unknown => setTimeout(fn, ms), clearTimeout: (h: unknown): void => clearTimeout(h as ReturnType<typeof setTimeout>) };
@@ -56,10 +66,14 @@ export function registerLiveReload(context: vscode.ExtensionContext): void {
     // watching then fails softly below
   }
   const mcpWatch = watchFileChange(storage, 'mcp.json', () => mcpFile.push(Date.now()), { log: (l) => console.log(l) });
+  // Gh's own sign-in file changed, so the
+  // remembered GitHub credential is dropped and the next call asks the chain (and gh) again
+  const ghWatch = watchFileChange(ghConfigDir(), 'hosts.yml', () => credentials.push({ which: 'github', at: Date.now() }), { log: (l) => console.log(l) });
   context.subscriptions.push(
     { dispose: () => settings.dispose() },
     { dispose: () => mcpFile.dispose() },
     mcpWatch,
+    ghWatch,
     { dispose: () => credentials.dispose() },
     // A GitHub token or a Jira PAT / token stored, changed or deleted (SecretStorage), and a VS Code sign-in or sign-out.
     context.secrets.onDidChange((e) => {

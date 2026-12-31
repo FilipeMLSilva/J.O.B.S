@@ -48,7 +48,10 @@ test('jobs_adhocCreateTicket (Dev) shows the exact ticket on its card and hands 
   assert.match(card.title, /Create the ticket "Fix the login crash" in Jira\?/);
   assert.match(card.message, /ONE ticket in ACME[\s\S]*Riders cannot sign in[\s\S]*Acceptance criteria \(the checklist\):\n- Sign-in works on Android 15/);
   assert.equal(await adhocCreateTicket.run(input, deps), 'Created ACME-9');
-  assert.deepEqual(calls, [['chat-x', undefined, { title: 'Fix the login crash', story: 'Riders cannot sign in on Android 15.', why: 'Support tickets pile up.', what: ['The sign-in no longer crashes'], criteria: ['Sign-in works on Android 15'], edgeCases: [], project: 'ACME' }]]);
+  assert.deepEqual(calls, [['chat-x', undefined, { title: 'Fix the login crash', story: 'Riders cannot sign in on Android 15.', why: 'Support tickets pile up.', what: ['The sign-in no longer crashes'], criteria: ['Sign-in works on Android 15'], edgeCases: [], project: 'ACME', assignToMe: true, startNow: true }]]);
+  // The card says the ticket follows the work (assigned to the person, In Progress); either can be turned off
+  assert.match(card.message, /It is assigned to you, put in the active sprint and moved to In Progress/);
+  assert.match(adhocCreateTicket.confirmation!({ ...input, assignToMe: false, startNow: false }).message, /It stays unassigned, left in its first status\./);
   assert.match(await adhocCreateTicket.run({ title: 'x', story: 'y' }, deps), /Needs criteria/);
   assert.match(await adhocCreateTicket.run({ title: 'x', story: 'y', criteria: ['c'], project: 'bad key!' }, deps), /not a Jira project key/);
   assert.match(adhocCreateTicket.confirmation!({ story: 'y' }).message, /Nothing will be written/);

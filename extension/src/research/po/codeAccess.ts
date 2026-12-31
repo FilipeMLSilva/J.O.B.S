@@ -47,6 +47,9 @@ export interface WorkspaceDeps {
   log?: (line: string) => void;
 }
 
+/** Tried in this order when nothing names the default branch. */
+const CONVENTIONAL_DEFAULTS = ['main', 'master', 'develop', 'trunk'];
+
 const slug = (s: string): string => s.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60) || 'repo';
 
 export function pathInside(child: string, parent: string): boolean {
@@ -131,7 +134,6 @@ export class ResearchWorkspace {
   async open(repo: KnownRepo, o: { refresh: boolean }): Promise<OpenedRepo> {
     const root = await this.tempRoot();
     const dest = join(root, `${slug(repoPart(repo.name))}-${++this.counter}`);
-    const branch = repo.defaultBranch ?? 'main';
     if (repo.checkout) {
       const home = new ReadGit(this.runner, repo.checkout);
       let note: string | undefined;
@@ -145,7 +147,14 @@ export class ResearchWorkspace {
         note = 'The latest code was not fetched, so research read the last copy this computer had.';
       }
       const head = (await home.gitTry(['symbolic-ref', '-q', 'refs/remotes/origin/HEAD'])).stdout.trim();
-      const def = /^refs\/remotes\/origin\/(.+)$/.exec(head)?.[1] ?? branch;
+      let def = /^refs\/remotes\/origin\/(.+)$/.exec(head)?.[1] ?? repo.defaultBranch;
+      for (const c of def ? [] : CONVENTIONAL_DEFAULTS) {
+        if ((await home.gitTry(['rev-parse', '--verify', '--quiet', `origin/${c}`])).ok) {
+          def = c;
+          break;
+        }
+      }
+      def ??= 'main';
       if (!(await home.gitTry(['rev-parse', '--verify', '--quiet', `origin/${def}`])).ok) throw new Error(`origin/${def} is not in ${repo.name}'s checkout, so there is no main copy to read.`);
       await home.git(['worktree', 'add', '--detach', dest, `origin/${def}`]);
       const git = new ReadGit(this.runner, dest);
@@ -157,7 +166,18 @@ export class ResearchWorkspace {
     }
     if (!repo.remote) throw new Error(`${repo.name} has no local checkout and no address to clone from.`);
     const here = new ReadGit(this.runner, root);
-    await here.git(['clone', '--filter=blob:none', '--single-branch', '--branch', branch, '--', repo.remote, dest]);
+    // An unnamed default is found by trying the usual names; only "no such branch" moves on, so a network or sign-in failure is said once.
+    const names = repo.defaultBranch ? [repo.defaultBranch] : CONVENTIONAL_DEFAULTS;
+    let branch = names[0]!;
+    for (const [i, name] of names.entries()) {
+      try {
+        await here.git(['clone', '--filter=blob:none', '--single-branch', '--branch', name, '--', repo.remote, dest]);
+        branch = name;
+        break;
+      } catch (err) {
+        if (i === names.length - 1 || !/not found in upstream/.test(err instanceof Error ? err.message : String(err))) throw err;
+      }
+    }
     const git = new ReadGit(this.runner, dest);
     const sha = (await git.git(['rev-parse', '--verify', '--quiet', 'HEAD'])).trim();
     const opened: OpenedRepo = { name: repo.name, root: dest, sha, how: 'clone', git, ...(repo.ghName ? { ghName: repo.ghName } : {}) };

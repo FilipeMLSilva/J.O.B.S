@@ -237,6 +237,7 @@ export class WizardController {
         budgetLink: budgetLinkFrom(text(BUDGET_URL_SETTING), text(BUDGET_LOGIN_PATH_SETTING)),
         awsProfile: text(AWS_PROFILE_SETTING),
         awsRegion: text(AWS_REGION_SETTING),
+        repo: this.drafts.repo || text('jobs.repo'),
       };
       this.budgetState = { choice: budgetChoiceFrom(options.settings.read(BUDGET_ENABLED_SETTING).value, options.settings.read(BUDGET_URL_SETTING).value) };
       this.awsState = { choice: awsChoiceFrom(options.settings.read(AWS_ENABLED_SETTING)) };
@@ -458,7 +459,9 @@ export class WizardController {
       await this.autoDrain;
       await this.refreshTokens();
       const recent = this.lastProof[id];
-      if (recent && recent.fp === stepFingerprint(id, this.facts()) && !this.agentSkips.has(id)) return [{ label: recent.proof.label, verdict: recent.proof.ok ? 'pass' : 'fail', detail: plain(recent.proof.detail) }];
+      // Only a PASS is reused. A failure is always
+      // checked again, since a sign-in changes no setting and so never changes the fingerprint.
+      if (recent && recent.proof.ok && recent.fp === stepFingerprint(id, this.facts()) && !this.agentSkips.has(id)) return [{ label: recent.proof.label, verdict: 'pass', detail: plain(recent.proof.detail) }];
       if (this.busy) return 'The wizard is busy with another check. Try again in a moment.';
       const p = await this.checkStepNow(id);
       return p ? [{ label: p.label, verdict: p.ok ? 'pass' : 'fail', detail: plain(p.detail) }] : `${AGENT_STEP_TITLES[id]}: nothing to check (it is off or not set up).`;
@@ -613,7 +616,7 @@ export class WizardController {
         await this.ensurePlan();
         return engine.proveInstructionsLoaded();
       case 'github':
-        return engine.proveGithub(this.drafts.repo.trim() || undefined);
+        return engine.proveGithub(this.drafts.repo.trim() || this.savedText('jobs.repo') || undefined);
       case 'jira':
         return this.verifyJira(ctl);
       case 'confluence':
@@ -1133,7 +1136,7 @@ export class WizardController {
           return;
         }
         await this.run('github', 'Checking GitHub through gh', async () => {
-          const proof = await engine.proveGithub(this.drafts.repo.trim() || undefined);
+          const proof = await engine.proveGithub(this.drafts.repo.trim() || this.savedText('jobs.repo') || undefined);
           const state = engine.lastGhState;
           switch (state?.kind) {
             case 'not-installed':
@@ -2361,7 +2364,7 @@ export class WizardController {
       if (skipped('globalInstructions')) skipRow('globalInstructions');
       else add(await engine.proveInstructionsLoaded());
       if (skipped('github')) skipRow('github');
-      else add(await engine.proveGithub(this.drafts.repo.trim() || undefined));
+      else add(await engine.proveGithub(this.drafts.repo.trim() || this.savedText('jobs.repo') || undefined));
       if (skipped('jira')) skipRow('jira');
       else add(await this.verifyJira(ctl));
       if (skipped('confluence')) skipRow('confluence');

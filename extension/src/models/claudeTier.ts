@@ -1,7 +1,6 @@
 // "Set the model to the highest-performing one in the Claude family. If it's Sonnet, warn the user with a banner at the top to
-// upgrade to advanced models if possible; otherwise Sonnet 5.5 is the best they get." Every J.O.B.S agent file prefers Claude Opus, then Claude
-// Sonnet (`model:` in agents/*.agent.md). VS Code never runs a sub-agent on a model that costs more than the chat's own, so the best Claude model
-// the person's Copilot plan lists decides what J.O.B.S works with. This reads it from the live Copilot list. `vscode`-free.
+// upgrade to advanced models if possible; otherwise Sonnet 5.5 is the best they get." J.O.B.S plans and judges tests on Claude Opus and does the
+// rest on Claude Sonnet (slots, chat turns, `model:` in agents/*.agent.md), so whether the plan lists Opus decides how good the planning is. This reads it from the live Copilot list. `vscode`-free.
 
 import { parseModel, type ModelInfo } from './roles.js';
 

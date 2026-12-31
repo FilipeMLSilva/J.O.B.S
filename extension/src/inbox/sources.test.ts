@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { GuardedRunner } from '../live/allowList.js';
 import { RecordingRunner } from '../live/fakePorts.js';
 import { FakeJira, restIssue } from '../jira/fakeJira.js';
-import { ASSIGNED_JQL, GhPrLister, JiraTicketSearch, NEW_JQL, issuesFromSearch } from './sources.js';
+import { ASSIGNED_JQL, GhPrLister, JiraTicketSearch, NEW_JQL, issuesFromSearch, scopedJql } from './sources.js';
 
 test('gh pr list is read-only, goes through the allow-list, and maps the JSON', async () => {
   const runner = new RecordingRunner(() => ({
@@ -59,6 +59,14 @@ test('ticket search runs the two JQL searches, read-only: assigned, then recentl
 test('M6 the ticket searches ask for the priority field and the rows carry its name', async () => {
   const jira = new FakeJira({ issues: { 'A-1': restIssue('A-1', { priority: { id: '1', name: 'Highest' } }), 'A-2': restIssue('A-2') } });
   const rows = await new JiraTicketSearch(jira).assigned();
-  assert.deepEqual(jira.calls.find((c) => c.op === 'searchAll')!.args.fields, ['summary', 'status', 'priority']);
+  assert.deepEqual(jira.calls.find((c) => c.op === 'searchAll')!.args.fields, ['summary', 'status', 'priority', 'issuetype', 'labels']);
   assert.deepEqual(rows.map((r) => [r.key, r.priority]), [['A-1', 'Highest'], ['A-2', undefined]]);
+});
+
+test('the ticket searches are limited to the configured projects, and the rows carry the issue type and labels', async () => {
+  const jira = new FakeJira({ issues: { 'ALPHA-1': restIssue('ALPHA-1', { issuetype: { name: 'Epic' }, labels: ['po-draft'] }) } });
+  const rows = await new JiraTicketSearch(jira, () => ['ALPHA', ' beta ', '', 'ALPHA', 'bad key)']).recentlyCreated();
+  assert.equal(jira.calls[0].args.jql, `project in (ALPHA, BETA) AND ${NEW_JQL}`);
+  assert.deepEqual(rows.map((r) => [r.issuetype, r.labels]), [['Epic', ['po-draft']]]);
+  assert.equal(scopedJql(ASSIGNED_JQL, []), ASSIGNED_JQL);
 });

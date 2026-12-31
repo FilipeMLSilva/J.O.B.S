@@ -433,11 +433,15 @@ export function reviewBarOf(item: QueueItem, record: WorkRecord | undefined, las
   const due = prs.some((p) => REVIEW_DUE.has(p.stateId));
   const rec = record && record.kind === 'agent' && record.agent === 'review' ? record : undefined;
   const all = (state: BarStage['state']): BarStage[] => names.map((name) => ({ name, state }));
+  const at = (cur: number, state: BarStage['state']): BarStage[] => names.map((name, n) => ({ name, state: n < cur ? 'done' : n === cur ? state : 'todo' }));
+  const step = Math.min(rec?.reviewStep ?? 0, names.length - 1);
+  // A review that is running, or
+  // asking the person, shows its own step, whatever state its pull requests are in
+  if (rec && !rec.finished && rec.status === 'running') return at(step, 'current');
+  if (rec && !rec.finished && rec.status === 'waiting' && rec.gate && rec.gate !== 'stopped') return at(step, 'waiting');
   if (due && rec && rec.status !== 'running' && (rec.responded || (lastCommitAt !== undefined && lastCommitAt > rec.updatedAt))) return all('todo');
   if (!due && (rec || prs.some((p) => p.stateId === 'reviewed' || p.stateId === 'ready-to-merge'))) return all('done');
   if (!rec) return undefined;
-  const at = (cur: number, state: BarStage['state']): BarStage[] => names.map((name, n) => ({ name, state: n < cur ? 'done' : n === cur ? state : 'todo' }));
-  const step = Math.min(rec.reviewStep ?? 0, names.length - 1);
   if (rec.status === 'failed' || rec.gate === 'stopped') return at(step, 'failed');
   if (rec.status === 'running') return at(step, 'current');
   return at(names.length - 1, 'waiting');
@@ -714,30 +718,33 @@ export function flowOf(moves: readonly TrailMove[], order: readonly string[], st
   type Visit = { step: string; back: boolean; at: number; restart?: boolean };
   const visits: Visit[] = [{ step: moves[0]!.from, back: false, at: moves[0]!.at }];
   for (const m of moves) visits.push(m.restart ? { step: m.to, back: false, at: m.at, restart: true } : { step: m.to, back: m.back, at: m.at });
-  const trail: TrailChip[] = [];
-  let i = 0;
-  while (i < visits.length) {
-    const v = visits[i]!;
-    if (v.restart) {
-      trail.push({ label: `Started again at ${v.step}`, tone: 'grey', restart: true, title: clock(v.at) });
-      i++;
-      continue;
-    }
-    // how far visits alternate between v and the next step (A B A B ...)
-    let j = i + 1;
-    while (j + 1 < visits.length && !visits[j + 1]!.restart && !visits[j]!.restart && visits[j + 1]!.step === visits[j - 1]!.step && visits[j + 1]!.step !== visits[j]!.step) j++;
-    // One round back already is the back-and-forth chip
-    if (j - i + 1 >= 3 && visits.slice(i + 1, j + 1).some((x) => x.back)) {
-      const rounds = visits.slice(i + 1, j + 1).filter((x) => x.back).length;
-      trail.push({ label: `${v.step} ⇄ ${visits[i + 1]!.step} ×${rounds}`, tone: rounds >= LOOPING_ROUNDS ? 'red' : 'yellow', ...(v.back ? { back: true } : {}), title: `${rounds} round(s) back and forth, ${clock(v.at)} to ${clock(visits[j]!.at)}; it ended at ${visits[j]!.step}` });
-      i = j + 1;
-      continue;
-    }
-    trail.push({ label: v.step, tone: v.back ? 'yellow' : 'green', ...(v.back ? { back: true } : {}), title: clock(v.at) });
-    i++;
-  }
-  const lastChip = trail[trail.length - 1]!;
-  if (!lastChip.restart) lastChip.tone = status === 'running' ? 'blue' : status === 'waiting' ? 'yellow' : status === 'failed' ? 'red' : lastChip.tone === 'red' ? 'red' : 'green';
+  // Each step is ONE chip in pipeline order; a step run again counts its
+  // rounds (×n) instead of adding chips, the steps behind the current one that will run again are grey, and a restart is said on its step's hover
+  const rank0 = (s: string): number => {
+    const r = order.indexOf(s);
+    return r < 0 ? Number.MAX_SAFE_INTEGER : r;
+  };
+  const chips: { step: string; rounds: number; first: number; last: number; restarts: number[]; seq: number }[] = [];
+  let cur = '';
+  visits.forEach((v, n) => {
+    const c = chips.find((x) => x.step === v.step);
+    if (c) {
+      c.rounds++;
+      c.last = v.at;
+      if (v.restart) c.restarts.push(v.at);
+    } else chips.push({ step: v.step, rounds: 1, first: v.at, last: v.at, restarts: v.restart ? [v.at] : [], seq: n });
+    cur = v.step;
+  });
+  chips.sort((a, b) => rank0(a.step) - rank0(b.step) || a.seq - b.seq);
+  const at0 = chips.findIndex((c) => c.step === cur);
+  const trail: TrailChip[] = chips.map((c, n) => {
+    const when = c.rounds > 1 ? `${c.rounds} rounds, ${clock(c.first)} to ${clock(c.last)}` : clock(c.first);
+    const again = c.restarts.length ? `; started again here at ${c.restarts.map(clock).join(', ')}` : '';
+    const ahead = n > at0 ? '; it ran before and runs again once the steps before it pass' : '';
+    return { label: c.rounds > 1 ? `${c.step} ×${c.rounds}` : c.step, tone: n > at0 ? 'grey' : c.rounds >= LOOPING_ROUNDS + 1 ? 'yellow' : 'green', title: `${when}${again}${ahead}` };
+  });
+  const lastChip = trail[at0]!;
+  lastChip.tone = status === 'running' ? 'blue' : status === 'waiting' ? 'yellow' : status === 'failed' ? 'red' : 'green';
   // the health, from the last restart on
   const since = visits.slice(Math.max(0, visits.map((v) => v.restart === true).lastIndexOf(true)));
   const rank = (s: string): number => order.indexOf(s);

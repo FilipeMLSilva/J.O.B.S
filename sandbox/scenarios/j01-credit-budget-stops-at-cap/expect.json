@@ -1,5 +1,5 @@
 {
-  "about": "Stage J item 2: the credit budget stops at the cap. The real sidecar, the editor's real model routing over a fake vscode.lm (Haiku 5.5 at $1 / 1M input), the real credit service and ledger. A day cap of 100 credits and 300K input tokens a call (30 credits): four calls go through, a warning is raised at 80%, the fifth is refused BEFORE anything is sent with the cap named, a breakage report is written and the kill switch is latched; when the day rolls over the cap is no longer reached but the stop stays until a person resumes (the user, 2026-10-14).",
+  "about": "Stage J item 2: the credit budget stops at the cap. The real sidecar, the editor's real model routing over a fake vscode.lm (Haiku 5.5 at $0.50 / 1M input past 100K tokens), the real credit service and ledger. A day cap of 100 credits and 300K input tokens a call (30 credits): four calls go through, a warning is raised at 80%, the fifth is refused BEFORE anything is sent with the cap named, a breakage report is written and the kill switch is latched; when the day rolls over the cap is no longer reached but the stop stays until a person resumes.",
   "assertions": [
     {
       "name": "the day cap is the configured 100 credits",
@@ -11,7 +11,7 @@
       "name": "calls under the cap go through, each costing 30 credits at Haiku's input rate",
       "type": "output",
       "stream": "stdout",
-      "matches": "call\\.1=ok\\n\\[master-run\\] used\\.1=30\\.0[0-9]*\\n[\\s\\S]*call\\.3=ok\\n\\[master-run\\] used\\.3=90\\.0[0-9]*\\n[\\s\\S]*call\\.4=ok\\n"
+      "matches": "call\\.1=ok\\n\\[master-run\\] used\\.1=30(?:\\.0[0-9]*)?\\n[\\s\\S]*call\\.3=ok\\n\\[master-run\\] used\\.3=90\\.0[0-9]*\\n[\\s\\S]*call\\.4=ok\\n"
     },
     {
       "name": "a warning was raised before the cap (80%)",
@@ -59,7 +59,7 @@
       "name": "every call is a row in credits.jsonl with the exact model id and the rate row used",
       "type": "storage",
       "path": "^credits\\.jsonl$",
-      "contentMatches": "\"model\":\"haiku-5.5-id\",\"inputTokens\":300000,\"cachedInputTokens\":0,\"outputTokens\":10,\"credits\":30\\.005,\"rates\":\"haiku\""
+      "contentMatches": "\"model\":\"haiku-5.5-id\",\"inputTokens\":600000,\"cachedInputTokens\":0,\"outputTokens\":10,\"credits\":30\\.0025,\"rates\":\"haiku55\""
     },
     {
       "name": "a breakage report was written for the cap",

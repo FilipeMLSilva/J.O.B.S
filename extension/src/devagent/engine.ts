@@ -211,6 +211,8 @@ interface ScanAnswer {
 }
 
 export const MAX_CONTEXT_FILES = 8;
+/** The most files a work item's plan names that are added whole to its writer request. */
+const PLAN_FILES_MAX = 12;
 export const MAX_FILE_CHARS = 40_000;
 
 /** the model-input cap of a code writer request. `jobs.context.maxChars` (48 000 by default) cut a 112 000-character writer
@@ -538,11 +540,25 @@ export class DevAgentEngine {
             const built = await buildReviewInput({ key, diff: want.diff, files: want.files, roots: roots.map((r) => ({ ...(r.label ? { label: r.label } : {}), reader: new CheckoutReader([r.root]) })), criteria, widen: true });
             return { files: built.sources, graph: built.graph };
           };
+    // Every existing file this work item's plan names goes in whole, in its own repository, besides the ranked candidates
+    const files = [...ctx.files];
+    const have = new Set(files.map((f) => f.path.replace(/\\/g, '/')));
+    const perFile = tunable('writer.contextFileChars');
+    for (const f of (slot?.sub.items ?? []).flatMap((i) => i.files).filter((x) => !x.new).slice(0, PLAN_FILES_MAX)) {
+      const r = ctx.map && f.repo ? ctx.map.resolve(f.repo) : undefined;
+      const label = r && r.ok && !r.entry.primary ? `${r.entry.name}: ${f.path}` : f.path;
+      if (have.has(label.replace(/\\/g, '/'))) continue;
+      const content = await readAt(f.path, f.repo).catch(() => undefined);
+      if (content === undefined) continue;
+      have.add(label);
+      files.push({ path: label, content: content.slice(0, perFile) });
+    }
+    if (files.length > ctx.files.length) this.deps.trace(`[jobs-devagent] writer context: +${files.length - ctx.files.length} file(s) the plan step names`);
     const out = await this.deps.proposer!.propose({
       key,
       input: {
         task: ctx.task,
-        files: ctx.files,
+        files,
         criteria,
         items: slot?.sub.items ?? [],
         ...(slot?.sub.toolset ? { toolset: enrichToolset(slot.sub.toolset, this.deps.toolSchema)! } : {}),

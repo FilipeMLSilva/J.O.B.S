@@ -117,8 +117,8 @@ anything.
 To build the VSIX yourself you need Node 20+, a Rust toolchain and VS Code:
 
 ```
-git clone https://github.com/FilipeMLSilva/jobs.git
-cd jobs
+git clone https://github.com/FilipeMLSilva/J.O.B.S.git
+cd J.O.B.S
 bash jobs package --target <win32-x64 | darwin-arm64>     # Windows PowerShell: .\jobs.ps1 package --target win32-x64
 ```
 

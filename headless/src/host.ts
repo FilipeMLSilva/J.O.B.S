@@ -510,6 +510,7 @@ J.O.B.S does not use a different model for development work without being told t
                 commands: (at: string) =>
                   resolveRepoCommands({
                     repo: repoName,
+                    checksConfig: config.checksRepos,
                     profileDirs: [path.join(config.storagePath, 'repos')],
                     probe: async () => (await this.sidecar.request<{ probe?: { buildCommand?: string | null; testCommand?: string | null } }>('route/probe', { repo: repoName ?? '', path: at })).probe,
                   }),
@@ -566,6 +567,7 @@ J.O.B.S does not use a different model for development work without being told t
         commands: (at) =>
           resolveRepoCommands({
             repo: repoName,
+            checksConfig: config.checksRepos,
             profileDirs: [path.join(config.storagePath, 'repos')],
             probe: async () => (await this.sidecar.request<{ probe?: { buildCommand?: string | null; testCommand?: string | null } }>('route/probe', { repo: repoName ?? '', path: at ?? root })).probe,
           }),

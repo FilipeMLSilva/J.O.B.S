@@ -82,7 +82,8 @@ export function getApprovalPort(context: vscode.ExtensionContext): ApprovalPort 
       return i < 0 ? undefined : i;
     },
     gates: gateRegistry(),
-    // a run its chat follows is asked in the chat (devagent/pipeline/chatFollow.ts).
+    closedIsNoAnswer: true,
+    // A run its chat follows is asked in the chat (devagent/pipeline/chatFollow.ts).
     chatOwns: (key) => liveRuns().chatOwns(key),
     // "Let the agent decide development questions": the choices (which repo, start with open questions) go to the agent first.
     // It is one of the seven switches now, so it counts once confirmed (the accountable warning) like the other six.

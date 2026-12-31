@@ -41,6 +41,7 @@ export async function boot({ vsix, launchArgs = [], overlay = false, screen = 's
   if (workspace === 'parent') w.repo = w.work; // the window opens the PARENT folder that holds both seeded repos
   const rig = new Rig(w, { screen, env });
   rig.exe = exe;
+  if (report) report.rig = rig; // a check that throws takes a picture of the window
   const rest = await rig.startStandIns();
   log(`[e2e] stand-ins: GitHub relay ${rest.githubApi}, Jira REST ${rest.jiraUrl}`);
   // The fake account: invented data only.

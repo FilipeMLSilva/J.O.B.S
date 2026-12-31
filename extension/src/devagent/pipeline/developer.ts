@@ -251,6 +251,12 @@ export interface DeveloperPort {
 
 const NAMES_A_FILE = /[A-Za-z0-9_.\-/]+\.[A-Za-z0-9]{1,6}/g;
 
+/** A writer's summary saying it lacked the files it needed. */
+export const NOT_GIVEN = /\b(not (?:been )?(?:provided|given|shown|included)|wasn'?t (?:provided|given)|were not (?:provided|given)|outside (?:my|the) owned files|files? I was not given|no (?:access to|source (?:of|for))|source .{0,60} (?:was|is) not (?:provided|available)|from the wrong repositor)/i;
+
+/** What a repeated call is told after an answer that was not the Developer slot's JSON. */
+export const REPAIR_NOTE = 'Your previous answer could not be read: answer again with ONLY the one JSON object the contract describes (no prose, no code fence, every string properly escaped).';
+
 /** The files an answer edits or deletes that EXIST but were not given: the second trigger. New files are not a trigger. */
 export async function touchedNotGiven(answer: DevAnswer, given: readonly string[], exists: DeveloperRequest['exists']): Promise<string[]> {
   const have = new Set(given.map((g) => g.replace(/^.+?: /, '').replace(/\\/g, '/')));
@@ -308,10 +314,17 @@ export function createDeveloper(deps: DeveloperAsk): DeveloperPort {
       }
       let widened = false;
       let r = await call(req, req.input, instructions, 'development');
+      // A malformed answer is asked again once, with what was wrong
+      if (!r.ok && r.kind === 'malformed') {
+        r = await call(req, req.input, [instructions, `${REPAIR_NOTE} (${r.reason.slice(0, 200)})`].filter(Boolean).join('\n\n'), 'development-repair');
+      }
       if (r.ok) {
         const given = req.input.files.map((f) => f.path);
         const touched = await touchedNotGiven(r.value, given, req.exists);
-        const lacks = r.value.missingContext;
+        // An answer with no edits that
+        // says so in its summary counts as missing context too, so the files it names are fetched and it is asked again, once
+        const saysNotGiven = r.value.edits.length === 0 && r.value.actions.length === 0 && NOT_GIVEN.test(r.value.summary);
+        const lacks = r.value.missingContext.length ? r.value.missingContext : saysNotGiven ? [r.value.summary] : [];
         // The ONE widened re-call: before any output is accepted, only when context is missing, never on a check failure, at most once.
         if ((touched.length > 0 || lacks.length > 0) && req.widen) {
           const names = new Set<string>([...given, ...touched.map((t) => t.replace(/^.+?: /, ''))]);

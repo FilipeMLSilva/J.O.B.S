@@ -238,14 +238,14 @@ class FakeEmbedded implements EmbeddedSignIn {
   }
 }
 
-test('The capture in VS Code\'s browser builds the same session: the instance\'s cookies (HttpOnly too, through Network.getCookies) and the proven g_ck; the tab closes itself', async () => {
+test('The capture in VS Code\'s browser builds the same session: the instance\'s cookies (HttpOnly too, through Network.getCookies) and the proven g_ck; the page itself is not closed (J.O.B.S closes its tab after the answer)', async () => {
   const { page, calls } = snowPage({ signedIn: true });
   const t = snowSignInTarget(ORIGIN, () => 42);
   const fn = vm.compileFunction(`return (async (page) => { ${wrapCapture(t.captureCode)} })(page)`, ['page'], { parsingContext: vm.createContext() }) as (p: unknown) => Promise<unknown>;
   const session = t.parse(JSON.parse(JSON.stringify(await fn(page))));
   assert.deepEqual(session, { cookie: 'JSESSIONID=NEW1; glide_user_route=r1', userToken: G_CK, host: 'fake.service-now.test', capturedAt: 42 });
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(calls, ['probe', `Network.getCookies ["${ORIGIN}/"]`, 'detach', 'close']);
+  assert.deepEqual(calls, ['probe', `Network.getCookies ["${ORIGIN}/"]`, 'detach']);
   assert.equal(t.url, `${ORIGIN}/incident_list.do?sysparm_limit=1`);
 });
 
@@ -296,6 +296,16 @@ test('Without VS Code\'s browser tools, the renewal falls back to J.O.B.S\'s own
   assert.equal(b.launches.length, 1);
   assert.deepEqual(embedded.signIns, []);
   assert.deepEqual(await l.embeddedLogin(), { ok: false, reason: 'no browser tools' });
+});
+
+test('VS Code\'s browser tools cannot read the sign-in tab ("unreadable"): the sign-in is taken in J.O.B.S\'s own window instead', async () => {
+  const b = new FakeBrowsers({ hiddenSignedIn: true });
+  const embedded = new FakeEmbedded(snowPage({ signedIn: true }).page);
+  embedded.signIn = async () => ({ ok: false, reason: 'unreadable' });
+  const l = new BrowserLogin({ embedded, launcher: b, env: { JOBS_SERVICENOW_BROWSERPROFILE: profile() }, origin: () => ORIGIN, mode: () => undefined, exists, ...clock() });
+  const r = await l.embeddedLogin();
+  assert.equal(r.ok && r.session.cookie, 'JSESSIONID=NEW1; glide_user_route=r1');
+  assert.equal(b.launches.length, 1);
 });
 
 test('The client\'s sign-in through VS Code\'s browser keeps the session, and the next call uses it', async () => {

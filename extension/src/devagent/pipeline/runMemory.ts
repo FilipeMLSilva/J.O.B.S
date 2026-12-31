@@ -11,6 +11,10 @@ import type { SelfReviewFinding } from './selfReview.js';
 export interface RunMemo {
   /** The ticket's title and description as the memo was made (a hash): a changed ticket starts fresh. */
   ticket: string;
+  /** The ticket as last read, for a run that cannot reach Jira. */
+  text?: { title: string; description: string; type?: string };
+  /** false: Development started on this plan and has not finished, so what the worktree holds is half written. Absent: an older memory. */
+  developed?: boolean;
   research?: string;
   plan?: string;
   planAt?: number;
@@ -67,7 +71,9 @@ export async function retainDelivered(memory: RunMemory, key: string, now: numbe
 /** A follow-up plan approved outside a run (the cockpit's Address comments): the ticket's contract from now on, the delivered work kept. */
 export async function recordFollowUpPlan(memory: RunMemory, key: string, plan: string, now: number = Date.now()): Promise<void> {
   const memo = await memory.read(key).catch(() => undefined);
-  await memory.write(key, { ...(memo ?? { ticket: '' }), plan, planAt: now, planApproved: true, followUp: true });
+  const next: RunMemo = { ...(memo ?? { ticket: '' }), plan, planAt: now, planApproved: true, followUp: true };
+  delete next.developed;
+  await memory.write(key, next);
 }
 
 export interface RunMemory {

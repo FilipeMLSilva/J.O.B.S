@@ -77,10 +77,14 @@ export function prBlock(pr: AddressPr): string {
   return `${pr.repo}#${pr.number}: ${pr.title}\nbranch: ${pr.headRef}${pr.url ? `\nurl: ${pr.url}` : ''}`;
 }
 
-/** What the Dev chat is sent: the pull request, and the plan the person approved (or none: the chat proposes one first). */
-export function addressGoal(pr: AddressPr, plan?: string): string {
+/**
+ * What the Dev chat is sent: the pull request, and the plan the person approved (or none: the chat proposes one first). And the intent behind the change
+ * (personDecisions.ts `intentBlock`): the person's own decisions on the ticket, so a comment against one is answered with their reason, not reverted.
+ */
+export function addressGoal(pr: AddressPr, plan?: string, intent?: string): string {
   const head = `Pull request ${pr.repo}#${pr.number} (${pr.title}), branch ${pr.headRef}${pr.url ? `, ${pr.url}` : ''}.`;
-  return plan?.trim() ? `${head}\nThe plan I approved:\n${plan.trim()}` : `${head}\nNo plan yet.`;
+  const why = intent?.trim() ? `\n\n${intent.trim()}` : '';
+  return plan?.trim() ? `${head}\nThe plan I approved:\n${plan.trim()}${why}` : `${head}\nNo plan yet.${why}`;
 }
 
 /** what the Dev chat is sent to fix the failing pipelines: the pull request and the checks that failed. */

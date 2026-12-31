@@ -28,6 +28,12 @@ export interface EmbeddedBrowserPort {
   reveal?(pageId: string): Promise<void>;
   /** The tabs open now (id and address), without opening anything or asking the person. */
   pages?(): Promise<PageRow[]>;
+  /**
+   * The open tool asked for `url` WITHOUT forcing a new
+   * tab. It hands back a tab the tools can read: the one already shared on that host, else a new one (the SSO cookie lets it straight in). Undefined when it
+   * gives none.
+   */
+  adopt?(url: string): Promise<string | undefined>;
 }
 
 /** One tab of the integrated browser, as the page list gives it. */
@@ -52,7 +58,8 @@ export interface SignInTarget<T> {
 }
 
 export type SignInStage = 'opening' | 'waiting' | 'checking' | 'signed-in';
-export type SignInFailure = 'unavailable' | 'cancelled' | 'timeout' | 'closed' | 'failed';
+/** `unreadable`: the tab is still open (the page list has it), but the browser tools cannot reach it ("Page not found"). */
+export type SignInFailure = 'unavailable' | 'cancelled' | 'timeout' | 'closed' | 'unreadable' | 'failed';
 export type SignInOutcome<T> = { ok: true; value: T } | { ok: false; reason: SignInFailure; detail?: string };
 
 export interface WaitOptions {
@@ -70,23 +77,33 @@ export interface WaitOptions {
   recheckMs?: number;
   /** How many looks in a row may fail before the tab counts as closed (default 3). */
   maxMisses?: number;
+  /** Past those, while the page list still has the tab, how many more failed looks before it counts as unreadable (default 15, about 30 s). */
+  maxUnreadable?: number;
+  /**
+   * A tab J.O.B.S opens stays in the background this long before the person is asked. While the company SSO holds (the person signed
+   * in to another service with it), the service signs them in by itself within it and nobody is asked anything. Default 0: asked at once.
+   */
+  quietMs?: number;
+  /** Only the quiet try (another service just signed in with the same SSO): past `quietMs` the tab J.O.B.S opened is closed and the wait ends as `timeout`. */
+  quietOnly?: boolean;
+  /** Told once, when the person is asked to sign in (the tab is brought to the front). */
+  prompted?: () => void;
   cancelled?: () => boolean;
   progress?: (stage: SignInStage, url?: string) => void;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
 
-/** Closes the tab a few seconds after a capture that got what it came for: late enough for the tool to finish its own answer about the page. */
-const CLOSE_AFTER_MS = 5000;
-
-/** The capture code as it runs: the target's code, then the tab closed (without waiting) when it says signed in. */
-export function wrapCapture(code: string, closeTab = true): string {
+/**
+ * The capture code as it runs: the target's code and its answer. The capture no longer closes the tab from inside the page. VS Code's run tool waits for
+ * what the code set going on the page, the delayed close included, then describes the page: the page was gone, so the tool answered with an error instead
+ * of the capture's answer, the sign-in took that for "not in yet" and then found its tab closed. The tab J.O.B.S opened is closed once the answer is in.
+ */
+export function wrapCapture(code: string): string {
   return [
     'const jobsAnswer = await (async () => {',
     code,
     '})();',
-    // A tab J.O.B.S did not open is left to the person
-    ...(closeTab ? [`if (jobsAnswer && jobsAnswer.signedIn === true) void page.waitForTimeout(${CLOSE_AFTER_MS}).then(() => page.close()).catch(() => undefined);`] : []),
     'return jobsAnswer;',
   ].join('\n');
 }
@@ -109,13 +126,22 @@ export async function waitForSignIn<T>(port: EmbeddedBrowserPort, target: SignIn
   const pollMs = o.pollMs ?? 2000;
   const recheckMs = o.recheckMs ?? 15_000;
   const maxMisses = o.maxMisses ?? 3;
+  // A tab the page list still has, which the read tool cannot
+  // reach for a moment (the company sign-in redirecting, a second factor), is given much longer than a tab that is gone
+  const maxUnreadable = o.maxUnreadable ?? 15;
+  let unreadable = 0;
+  let reopened = 0;
   const cancelled = (): boolean => o.cancelled?.() === true;
   o.progress?.('opening', target.url);
   let pageId: string;
   let own = true;
+  let reused = false;
+  // The tabs that were there before, so a new one is the successor
+  const known = new Set<string>(port.pages ? await port.pages().then((rows) => rows.map((p) => p.id), () => [] as string[]) : []);
   try {
     const found = await reusablePage(port, target, o.reuse);
     if (found) {
+      reused = true;
       pageId = found;
       own = found === o.reuse ? (o.owns ? o.owns(found) : true) : o.owns?.(found) === true;
     } else {
@@ -125,13 +151,23 @@ export async function waitForSignIn<T>(port: EmbeddedBrowserPort, target: SignIn
     return cancelled() ? { ok: false, reason: 'cancelled' } : { ok: false, reason: 'failed', detail: `The browser tab could not be opened: ${err instanceof Error ? err.message : String(err)}` };
   }
   o.onPage?.(pageId, own);
-  await port.reveal?.(pageId).catch(() => undefined);
+  // A tab J.O.B.S just opened is first given the quiet time; a tab it goes on in (the person may be typing there) is shown at once, except
+  // in a quiet-only try, which never shows anything
+  const quietMs = reused && !o.quietOnly ? 0 : Math.max(0, o.quietMs ?? 0);
+  let shown = false;
+  const show = async (): Promise<void> => {
+    shown = true;
+    o.prompted?.();
+    await port.reveal?.(pageId).catch(() => undefined);
+  };
+  if (quietMs === 0 && !o.quietOnly) await show();
+  const quietUntil = now() + quietMs;
   const where = async (): Promise<string | undefined> => {
     if (port.location) return port.location(pageId);
     const v = parseJson(await port.evaluate(pageId, 'return page.url();'));
     return typeof v === 'string' ? v : undefined;
   };
-  const deadline = now() + (o.timeoutMs ?? 5 * 60_000);
+  const deadline = o.quietOnly ? quietUntil : quietUntil + (o.timeoutMs ?? 5 * 60_000);
   let misses = 0;
   let tried: { url: string; at: number } | undefined;
   let lastUrl = '';
@@ -142,6 +178,7 @@ export async function waitForSignIn<T>(port: EmbeddedBrowserPort, target: SignIn
       if (own) await port.close?.(pageId).catch(() => undefined); // B-22: never a tab J.O.B.S did not open
       return { ok: false, reason: 'timeout' };
     }
+    if (!shown && !o.quietOnly && now() >= quietUntil) await show();
     // The first look is at once: while the SSO cookie holds, the page may already be on the service.
     if (!first) await sleep(pollMs);
     if (cancelled()) return { ok: false, reason: 'cancelled' };
@@ -152,10 +189,64 @@ export async function waitForSignIn<T>(port: EmbeddedBrowserPort, target: SignIn
       url = undefined;
     }
     if (!url) {
-      if (++misses >= maxMisses) return { ok: false, reason: 'closed' };
+      if (++misses >= maxMisses) {
+        // A tab the page list still has was not closed: VS Code's browser tools lost it (seen after an SSO bounce on the first load)
+        const rows = port.pages ? await port.pages().catch(() => undefined) : undefined;
+        const row = rows?.find((p) => p.id === pageId) ?? (rows ? rows.find((p) => p.id === successorPage(rows, known, pageId, target.url)) : undefined);
+        // The tab is listed but its id is not one the read tools know: once it is on the service (the person is signed in), it is adopted under the
+        // id the open tool gives it; while it is still on the company sign-in, it is waited for (the person may be typing) until the sign-in's own time limit
+        if (row && port.adopt) {
+          if (target.onTarget(row.url)) {
+            const adopted = await port.adopt(row.url).catch(() => undefined);
+            if (adopted) {
+              known.add(pageId);
+              pageId = adopted;
+              o.onPage?.(pageId, own);
+              misses = 0;
+              unreadable = 0;
+              continue;
+            }
+          } else {
+            if (row.url && row.url !== lastUrl) {
+              lastUrl = row.url;
+              o.progress?.('waiting', row.url);
+            }
+            misses = 0;
+            continue;
+          }
+        }
+        const listed = rows?.some((p) => p.id === pageId) === true;
+        if (!listed) {
+          // The same tab under a new id (a cross-site hop of the sign-in): the one tab that was not there before, on the service or any other host
+          const next = successorPage(rows ?? [], known, pageId, target.url);
+          // Tools called without a chat session all run as one session; after the SSO hop VS Code loses that
+          // page's binding for it, so neither the read tool nor the page list knows the tab any more (it looked "closed"). Opening the service's address again,
+          // not forced, gives a tab the tools can read (the shared one, or a fresh one the SSO cookie lets straight in); at most twice per sign-in.
+          if (!next && port.adopt && reopened < MAX_REOPENS) {
+            reopened++;
+            const again = await port.adopt(target.url).catch(() => undefined);
+            if (again && again !== pageId) {
+              known.add(pageId);
+              pageId = again;
+              o.onPage?.(pageId, own);
+              misses = 0;
+              unreadable = 0;
+              continue;
+            }
+          }
+          if (!next) return { ok: false, reason: 'closed' };
+          known.add(pageId);
+          pageId = next;
+          o.onPage?.(pageId, own);
+          misses = 0;
+          continue;
+        }
+        if (++unreadable >= maxUnreadable) return { ok: false, reason: 'unreadable' };
+      }
       continue;
     }
     misses = 0;
+    unreadable = 0;
     if (url !== lastUrl) {
       lastUrl = url;
       o.progress?.('waiting', url);
@@ -166,16 +257,31 @@ export async function waitForSignIn<T>(port: EmbeddedBrowserPort, target: SignIn
     o.progress?.('checking', url);
     let answer: unknown;
     try {
-      answer = parseJson(await port.evaluate(pageId, wrapCapture(target.captureCode, own), target.captureTimeoutMs));
+      answer = parseJson(await port.evaluate(pageId, wrapCapture(target.captureCode), target.captureTimeoutMs));
     } catch {
       continue; // still navigating, or the confirmation was declined: looked at again later
     }
     const value = target.parse(answer);
     if (value !== undefined) {
       o.progress?.('signed-in', url);
+      // Only a tab J.O.B.S opened; from outside the page, once the answer is in (see wrapCapture)
+      if (own && port.close) void port.close(pageId).catch(() => undefined);
       return { ok: true, value };
     }
   }
+}
+
+/** How many times one sign-in opens the service's address again to get a tab the tools can read. */
+const MAX_REOPENS = 2;
+
+/**
+ * The tab a lost page id became: among the tabs that were not there before (`known`), the newest on the service's host, else the only new one.
+ * Several new tabs on other hosts: undefined (it may be a tab J.O.B.S did not open, and it is never guessed).
+ */
+export function successorPage(rows: readonly PageRow[], known: ReadonlySet<string>, lost: string, url: string): string | undefined {
+  const fresh = rows.filter((p) => p.id !== lost && !known.has(p.id));
+  const host = hostOf(url);
+  return (fresh.filter((p) => host !== undefined && hostOf(p.url) === host).at(-1) ?? (fresh.length === 1 ? fresh[0] : undefined))?.id;
 }
 
 /**
@@ -201,7 +307,8 @@ export interface EmbeddedSignIn {
   available(): boolean;
   /** Why they are not, in a sentence. */
   unavailableReason(): string;
-  signIn<T>(target: SignInTarget<T>): Promise<SignInOutcome<T>>;
+  /** `quietOnly`: only the quiet try (another service just signed in with the same SSO); nothing is shown, and it ends as `timeout` when it did not work. */
+  signIn<T>(target: SignInTarget<T>, opts?: { quietOnly?: boolean }): Promise<SignInOutcome<T>>;
 }
 
 export const BROWSER_TOOLS_MISSING =
@@ -218,6 +325,8 @@ export function signInFailureText(service: string, r: { reason: SignInFailure; d
       return `No signed-in ${service} page appeared in time. Run the sign-in again and sign in in the browser tab J.O.B.S opens.`;
     case 'closed':
       return `The browser tab was closed before the ${service} sign-in finished.`;
+    case 'unreadable':
+      return `VS Code's browser tools could not read the ${service} tab J.O.B.S opened (it is still open), so the sign-in could not be taken from it.`;
     default:
       return r.detail ?? `The ${service} sign-in did not complete.`;
   }
@@ -311,7 +420,7 @@ export async function openOrRecover(open: (forceNew: boolean) => Promise<string>
     await (o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))))(o.settleMs ?? 1500);
     if (o.list && before) {
       const fresh = (await o.list().catch(() => [] as PageRow[])).filter((p) => !before.has(p.id));
-      // several new tabs (another sign-in opened one meanwhile): the one on the address asked for. 2.5.6 (B-22): with none on it, no guess at "the newest":
+      // several new tabs (another sign-in opened one meanwhile): the one on the address asked for. With none on it, no guess at "the newest":
       // it may be a tab J.O.B.S did not open, which it would then close
       const host = hostOf(url);
       const id = (fresh.filter((p) => hostOf(p.url) === host).at(-1) ?? (fresh.length === 1 ? fresh[0] : undefined))?.id;

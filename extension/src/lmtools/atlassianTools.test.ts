@@ -82,7 +82,7 @@ test('jobs_jiraRead reads one issue (fields, description, comments) and refuses 
   assert.match(await invokeGuarded(def('jobs_confluenceSearch'), { query: 'x' }, deps()), /Confluence is not set up in this window/);
 });
 
-test('the kill switch refuses them like every other tool', async () => {
+test('Under the kill switch they still read (reads never run or write anything; the person\'s decisions need them)', async () => {
   const stopped = deps({ sidecar: { request: async <T,>() => ({ stopped: true }) as T }, confluence: () => confluence });
-  for (const t of ATLASSIAN_TOOLS) assert.match(await invokeGuarded(t, { query: 'x', page: '101', key: 'ABC-1' }, stopped), /kill switch/);
+  for (const t of ATLASSIAN_TOOLS) assert.doesNotMatch(await invokeGuarded(t, { query: 'x', page: '101', key: 'ABC-1' }, stopped), /kill switch/, t.name);
 });

@@ -84,6 +84,20 @@ export interface ApprovalMeta {
   gate?: GateAsk;
 }
 
+/** A question nobody answered (a popup closed with Esc, or not asked while Stop all is on): not a decline, so the row stays Needs you. */
+export const WAITING = 'Waiting for your answer:';
+
+/** A decline nobody gave (a popup closed, or not asked because Stop all is on). */
+export function closedUnanswered(a: GateAnswer): boolean {
+  return a.action === 'decline' && (a as { dismissed?: boolean }).dismissed === true;
+}
+
+/** How a stop at the push or the pull request starts: a closed question is still waiting, only a real No is a decline. */
+export function saidNo(a: GateAnswer, what: string): string {
+  return closedUnanswered(a) ? `${WAITING} the ${what} question was closed.` : `You declined the ${what}.`;
+}
+const UNANSWERED = { action: 'decline', dismissed: true } as GateAnswer;
+
 export type ApprovalHow = 'asked' | 'autonomous' | 'auto-allowed by setting' | 'refused';
 
 export interface ApprovalDecision {
@@ -129,7 +143,9 @@ export interface ApprovalPortDeps {
   choose?(title: string, detail: string, labels: readonly string[]): Promise<number | undefined>;
   /** The pending gates of the window. Absent: no gate is registered and nothing can be answered in chat. */
   gates?: GateRegistry;
-  /** "Answer in chat" was chosen: open or switch to the item's chat with this question loaded. */
+  /** The editor's popup has no "No" button: closing it (Esc) is not an answer, and the run says it is waiting for one. A terminal's "no" is one. */
+  closedIsNoAnswer?: boolean;
+  /** Stage Q: "Answer in chat" was chosen: open or switch to the item's chat with this question loaded. */
   openChat?(gate: PendingGate): void | Promise<void>;
   autonomous(): boolean;
   /** Autonomy per gate. When given, a pipeline question is answered by its own gate's setting (`perGate.ts` `skipsAction`) and `autonomous`
@@ -258,7 +274,10 @@ export function createApprovalPort(deps: ApprovalPortDeps): ApprovalPort {
   /** The person is asked. A gate question (Stage Q) is registered first, so the popup and the chat can both answer it: the first answer wins. */
   const askPerson = async (req: ApprovalRequest): Promise<ApprovalDecision> => {
     const gates = deps.gates;
-    if (!req.gate || !gates || deps.suspended?.() !== undefined) return { approved: (await deps.ask(req.title, req.detail, req.label)) === true, how: 'asked' };
+    if (!req.gate || !gates || deps.suspended?.() !== undefined) {
+      const approved = (await deps.ask(req.title, req.detail, req.label)) === true;
+      return { approved, how: 'asked', ...(!approved && req.gate && deps.suspended?.() !== undefined ? { answer: UNANSWERED } : {}) };
+    }
     const opened = gates.register({ ...req.gate, key: req.subject ?? '', title: req.title, message: req.detail });
     const gateId = opened.gate.gateId;
     const cardOnly = deps.cardSteps?.includes(req.gate.step) === true && (deps.cardVisible ? deps.cardVisible() : true);
@@ -300,6 +319,7 @@ export function createApprovalPort(deps: ApprovalPortDeps): ApprovalPort {
     );
     const first = await Promise.race([popup, opened.answer.then((a) => ({ from: 'chat' as const, a }))]);
     let answer: GateAnswer;
+    let closed = false;
     if (first.from === 'chat') answer = first.a;
     else if (first.v === 'chat') {
       // "Answer in chat": the gate stays pending (the row stays Needs you) until the chat, or the run's end, answers it.
@@ -314,7 +334,9 @@ export function createApprovalPort(deps: ApprovalPortDeps): ApprovalPort {
       const res = gates.answer(req.gate.runId, gateId, first.v === true ? { action: 'approve' } : { action: 'decline' }, 'the popup');
       // The chat may have answered between the popup closing and now: that answer stands.
       answer = res.ok ? res.answer : await opened.answer;
+      closed = res.ok && first.v !== true && (deps.closedIsNoAnswer === true || deps.suspended?.() !== undefined);
     }
+    if (closed) return { approved: false, how: 'asked', answer: UNANSWERED };
     const approved = answer.action === 'approve' || answer.action === 'approve-subset';
     return { approved, how: 'asked', ...(answer.action === 'approve' || (answer.action === 'decline' && !answer.byPerson) ? {} : { answer }) };
   };

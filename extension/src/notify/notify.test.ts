@@ -1,6 +1,6 @@
 // Stage H1: the toast service, the bell and its history.
 
-import { quietNativeNotifications, type NativeWindow } from './native.js';
+import { EarlyMessages, quietNativeNotifications, type NativeWindow } from './native.js';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -471,4 +471,27 @@ test('The same notice about the same item is one entry, moved to the top, its co
   assert.equal(r.toasts.length, toasts + 1, 'read, then again: it pops up again');
   r.svc.raise({ type: 'followup', tone: 'needs_you', item: 'Dev - ABC-1', title: 'Dev - ABC-1', text: 'Dev - ABC-1 opened its pull request.' });
   assert.equal(r.svc.list().filter((e) => e.item === 'Dev - ABC-1').length, 2, 'another notice is its own entry');
+});
+
+test('messages held during the start all reach the bell, and one that fails stops neither the others nor the start', () => {
+  const early = new EarlyMessages();
+  for (const t of ['one', 'bad', 'three']) early.push(t, 'info');
+  const got: string[] = [];
+  early.attach((text) => {
+    if (text === 'bad') throw new ReferenceError('not ready');
+    got.push(text);
+  });
+  early.push('later', 'warning');
+  assert.deepEqual(got, ['one', 'three', 'later']);
+});
+
+test('a message raised while the stored history is still being read is saved with that history, not over it', async () => {
+  const seed = rig();
+  await seed.svc.raise({ type: 'followup', tone: 'info', text: 'from yesterday', toast: false });
+  const r = rig({}, { initial: seed.store.saved.map((e) => ({ ...e, id: 'earlier-1' })) });
+  const loading = r.svc.load();
+  const raised = r.svc.raise({ type: 'followup', tone: 'info', text: 'from the start', toast: false });
+  assert.equal(r.store.saved.length, 0, 'nothing is written before the stored list is known');
+  await Promise.all([loading, raised]);
+  assert.deepEqual(r.store.saved.map((e) => e.text).sort(), ['from the start', 'from yesterday']);
 });

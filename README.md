@@ -1,26 +1,34 @@
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark-71f4d99a.svg"><img src="docs/readme/hero-light-0ade55cd.svg" width="100%" alt="J.O.B.S. The nine steps of the Dev pipeline as groups of cyan dots on a grid: Research, Planning, Development, Tests, Self-Review, Checks, Documentation, Commit and Push, PR. A low orange line touches down at the end of each step a person answers. The J.O.B.S mark: three rings of cyan dots round one orange dot."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/jobs-hero-night.png"><img src="docs/readme/jobs-hero-day.png" width="100%" alt="J.O.B.S, Just One Built-In System. AI agents do the ticket. You make the decisions. A made-up question waits for an answer: Is this plan right? Approve, or send back."></picture>
 
-**Version 2.5.7.** J.O.B.S is a cockpit inside VS Code for Devs and POs. It is built so that a bug or a bad model answer cannot quietly change your trackers or your repositories: every outward step waits for you.
+J.O.B.S is a VS Code extension. It takes a ticket from plan to pull request, and by default asks before it pushes or posts anything.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/what-dark-754dc3eb.svg"><img src="docs/readme/what-light-fa44316d.svg" width="100%" alt="What it is. A cockpit inside VS Code. One screen shows what needs you, what is running and what you are watching: Jira tickets, GitHub pull requests, ServiceNow incidents and the budget that pays for the model calls. Dev mode, PO mode, ITSM and Headless."></picture>
+[**Download**](https://github.com/FilipeMLSilva/J.O.B.S/releases/latest) · [Get started](#get-started) · [Technical details](docs/TECHNICAL.md)
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/how-dark-c331623c.svg"><img src="docs/readme/how-light-da9846c0.svg" width="100%" alt="How it works. A Rust sidecar holds the rules and the state and has no network. The TypeScript extension shows the cockpit and runs every model call and client. They talk over JSON-RPC on stdio. GitHub Copilot is the only model it talks to."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/jobs-run-night.gif"><img src="docs/readme/jobs-run-day.gif" width="100%" alt="J.O.B.S in a real VS Code window, with a made-up ticket. The plan waits for approval, the change is built and tested, the result waits for approval, and so does the pull request."></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/pipeline-dark-4475c650.svg"><img src="docs/readme/pipeline-light-b60b46df.svg" width="100%" alt="The Dev pipeline. Nine steps: Research, Planning, Development, Tests, Self-Review, Checks, Documentation, Commit and Push, PR. Planning, Checks, Documentation, Commit and Push and PR ask a person; the others run on their own. Every run has its own git worktree and branch."></picture>
+<p align="center"><sub>The real window with a made-up ticket.</sub></p>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/po-dark-c71cef9e.svg"><img src="docs/readme/po-light-90807e25.svg" width="100%" alt="The PO pipeline. Nine steps: Draft, Refine, Edge cases, Criteria, Research, Definition of Ready, Refine by Devs, Backlog ready, Board. Refine ends with your consent and Criteria are confirmed by you. The PO takes an idea to a ticket that is Ready for Dev. Where Dev and PO meet: Backlog ready feeds the Dev Ready group. Refine by Devs feeds Needs refinement; the technical refinement is posted to the ticket and the label removed. Dev plan follow-ups become local PO drafts. The PR step moves the ticket to In Review on the PO board."></picture>
+## How it works
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/safety-dark-ec62f8f6.svg"><img src="docs/readme/safety-light-14dab427.svg" width="100%" alt="Safety model. Consent first: Every write to Jira, GitHub, Confluence or ServiceNow shows its exact text and waits for you. Verified writes: After a write, J.O.B.S reads the record back and says which field the server ignored. Provenance: One funnel carries every Jira write, and a test fails if code bypasses it. Spend never goes outward: Cost and remaining budget are refused before anything is sent. Secret and injection guards: Diffs and model output are scanned; ticket text is fenced as data. Git from an allow-list: Commands run from an allow-list; worktrees are never removed by force. Only your own click merges. Credentials stay local: Held in SecretStorage, one token per host. Nothing is uploaded to a service of ours: there is none. One way out: A build-time lint fails the build if code reaches the network outside one HTTP client."></picture>
+<picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/readme/jobs-how-phone-night.png"><source media="(max-width: 600px)" srcset="docs/readme/jobs-how-phone-day.png"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/jobs-how-night.png"><img src="docs/readme/jobs-how-day.png" width="100%" alt="Four steps. Plan: reads the ticket and your code, then writes a plan, and you approve the plan. Build: writes the code and its tests, in a branch of its own. Check: reviews its own work and runs your tests, and you approve the result. Deliver: updates the docs, commits and opens the pull request, and you approve each one."></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cockpit-dark-95fab1b1.svg"><img src="docs/readme/cockpit-light-18ec3c44.svg" width="100%" alt="The cockpit. One screen: what needs you, what is running, what you are watching. A Rust sidecar holds the rules and state, the TypeScript extension shows it, and GitHub Copilot is the only model."></picture>
+- **Change your mind.** Send a step back with your words, or stop everything with one button.
+- **Run several tickets.** Each one gets its own branch and folder.
+- **Start from an idea.** Product owners use it to turn an idea into a ready ticket.
+- **Decide the merge.** It only happens when you click.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/start-dark-63eb31a9.svg"><img src="docs/readme/start-light-006ecf27.svg" width="100%" alt="Get started in three steps. 1. Download: Take jobs-&amp;lt;version&amp;gt;.vsix from Releases and check it against its .sha256. 2. Install: In VS Code: Extensions, the ... menu, Install from VSIX. Then reload. 3. Open: Open a folder and run J.O.B.S: Show Status. The wizard asks before it writes anything."></picture>
+## Get started
 
-[Technical details](docs/TECHNICAL.md) · [Extension details](extension/README.md) · [Setup](extension/media/docs/SETUP.md) · [Known limitations](extension/media/docs/KNOWN-LIMITATIONS.md) · [Testing](TESTING.md) · [Security](SECURITY.md)
+1. Download the `.vsix` file from [Releases](https://github.com/FilipeMLSilva/J.O.B.S/releases/latest).
+2. In VS Code, open Extensions, then the **…** menu, and choose **Install from VSIX**.
+3. Open your project and run **J.O.B.S: Open Setup Wizard**. It connects GitHub Copilot, GitHub and Jira.
 
-## Licence
+It runs on Windows and on Apple silicon Macs.
 
-MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Security reports:
-[SECURITY.md](SECURITY.md). Changes are accepted by pull request only; see [CONTRIBUTING.md](CONTRIBUTING.md).
+## Under the hood
+
+Written in TypeScript and Rust, with more than 7,000 automated tests. The full story, from the agents to the safety rules, is in the [technical details](docs/TECHNICAL.md).
+
+[Setup](extension/media/docs/SETUP.md) · [Known limitations](extension/media/docs/KNOWN-LIMITATIONS.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · MIT licence, see [LICENSE](LICENSE) and [NOTICE](NOTICE)
 
 <p align="center"><sub>Engineered by Filipe, built by V.I.S.I.O.N.</sub></p>

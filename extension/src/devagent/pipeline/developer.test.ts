@@ -163,13 +163,16 @@ test('M3: never twice. A second answer that still lacks context is not re-called
   assert.match(out2.status === 'refused' ? out2.message : '', /still edits src\/other\.ts/);
 });
 
-test('M3: a complete answer never re-calls, a malformed answer never re-calls, and a check failure in the task never re-calls', async () => {
+test('M3: a complete answer never re-calls, a malformed answer is asked again ONCE, and a check failure in the task never re-calls', async () => {
   const done = rig([answer()]);
   await done.dev.propose(req({ widen: async () => MORE }));
   assert.equal(done.prompts.length, 1);
-  const bad = rig(['nope']);
+  const bad = rig(['nope', 'still nope']);
   assert.equal((await bad.dev.propose(req({ widen: async () => MORE }))).status, 'unreadable');
-  assert.equal(bad.prompts.length, 1, 'a malformed answer is refused, not retried');
+  assert.equal(bad.prompts.length, 2, 'a malformed answer is asked again once, then refused');
+  assert.match(bad.prompts[1]!, /could not be read: answer again with ONLY the one JSON object/);
+  const repaired = rig(['nope', answer()]);
+  assert.equal((await repaired.dev.propose(req())).status, 'proposed', 'the repaired answer is used');
   const failing = rig([answer()]);
   await failing.dev.propose(req({ input: input({ task: 'ABC-1: Checks failed: lint error in src/a.ts line 3\nValidation failed. Tests failed: 2' }), widen: async () => MORE }));
   assert.equal(failing.prompts.length, 1, 'a Validation, Tests or Checks failure is Self-Review\'s loop, never this retry');
@@ -231,9 +234,9 @@ test('D4 guard 3: each call writes its record line (proposed, malformed, ask fai
   const lines: string[] = [];
   const rec = () => recorder(lines);
   await rig([answer()], { record: rec }).dev.propose(req());
-  await rig(['not json'], { record: rec }).dev.propose(req());
+  await rig(['not json', 'not json'], { record: rec }).dev.propose(req());
   await rig([answer()], { record: rec, ask: async () => { throw new Error('boom'); } }).dev.propose(req());
-  assert.deepEqual(lines.map((l) => /"outcome":"([a-z]+)"/.exec(l)![1]), ['ok', 'malformed', 'error']);
+  assert.deepEqual(lines.map((l) => /"outcome":"([a-z]+)"/.exec(l)![1]), ['ok', 'malformed', 'malformed', 'error'], 'a malformed answer and its one repeat are both recorded');
   lines.length = 0;
   let n = 0;
   await rig([], { record: rec, ask: async () => ({ text: n++ === 0 ? answer({ missingContext: ['src/b.ts'] }) : answer() }) }).dev.propose(req({ exists: async () => true, widen: async () => ({ files: [{ path: 'src/b.ts', content: 'b' }], graph: [] }) }));

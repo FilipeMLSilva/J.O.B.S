@@ -1,5 +1,7 @@
 //
 
+import { poTools } from './poTools.js';
+
 export interface ChatRecord {
   /** The chat's History title: `Dev - ABC-1`, `Review - PR-12`, `PO - ABC-1`. One record per title. */
   title: string;
@@ -236,6 +238,7 @@ export class ChatSwitcher {
 
   /** One switch per title at a time; a second call joins the first. */
   focus(title: string, opts: FocusOptions = {}): Promise<SwitchOutcome> {
+    poTools.opens({ title });
     const running = this.inflight.get(title);
     if (running) return running;
     const run = this.run(title, opts).finally(() => this.inflight.delete(title));

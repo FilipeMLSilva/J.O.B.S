@@ -227,3 +227,16 @@ test('The review verifies before it judges: a test or a passing check is evidenc
   assert.equal(proposedOf(p.criteria, [{ severity: 'blocking', file: 'a.ts', line: 1, problem: 'x', impact: '', fix: '' }]).verdict, 'request-changes');
   assert.match(passPrompt({ key: 'ABC-1', ticket: { title: 't', description: '' }, criteria: ['ACC-1: pay by card'], research: '', pr: { repo: 'acme/app', number: 1 } as never, others: [], part: { files: [] } as never, index: 0, total: 1, elsewhere: [] }), /Verify each criterion before you judge it[\s\S]*Being unable to run something is no reason to fail a criterion/);
 });
+
+import { concreteGap } from './deepReview.js';
+
+test('"partly" is never final: with a named gap it is not met for exactly that, with nothing named it is for the person to verify', () => {
+  const answer = (verdict: string, extra: Record<string, string>): string => JSON.stringify({ criteria: [{ acc: 'ACC-1', verdict, evidence: 'src/a.ts:3', ...extra }], findings: [], intent: { match: 'yes', summary: 's' }, edgeCases: [] });
+  const gap = parsePass(answer('partly', { missing: 'the reminder is never sent for orders created inside the 5 minute window (src/cron.ts)' }), ['ACC-1: reminder']);
+  assert.equal(gap.criteria[0]!.verdict, 'not met');
+  assert.match(gap.criteria[0]!.reason!, /^missing: the reminder is never sent/);
+  const vague = parsePass(answer('partly', { reason: 'not fully robust' }), ['ACC-1: reminder']);
+  assert.equal(vague.criteria[0]!.verdict, 'unclear');
+  assert.equal(concreteGap('could be more robust'), false);
+  assert.match(passPrompt({ key: 'ABC-1', ticket: { title: 't', description: 'd' }, criteria: ['ACC-1: x'], research: '', pr: { repo: 'o/r', number: 1 } as never, others: [], part: { files: [] } as never, index: 0, total: 1, elsewhere: [] }), /Be conclusive/);
+});

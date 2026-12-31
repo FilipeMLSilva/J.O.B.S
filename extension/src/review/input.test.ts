@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DIFF, reader, files } from './inputFixture.js';
 import { buildReviewInput, embedRank, renderReviewInput } from './input.js';
+import { sessionSource } from '../testFixtures/sessionSource.js';
 
 const base = { key: 'ABC-1', title: 'Totals in cents', diff: DIFF, files: ['src/pricing.ts'], roots: [{ reader: reader() }], criteria: ['Totals are returned in cents'], plan: 'PLAN: change total to cents' };
 
@@ -44,8 +45,8 @@ test('M1: files cut by the budget are NAMED, never dropped silently', { timeout:
 test('M1 gate: Self mode and the PR review engine call the SAME builder', { timeout: 30_000 }, () => {
   const src = (p: string): string => readFileSync(join(__dirname, p), 'utf8');
   assert.match(src('./integration.ts'), /buildReviewInput/, 'the PR engine');
-  assert.match(src('../devagent/pipeline/session.ts'), /buildReviewInput/, 'Self mode');
-  assert.doesNotMatch(src('../devagent/pipeline/session.ts'), /usagesIn|changedSymbols/, 'Self mode has no builder of its own');
+  assert.match(sessionSource(), /buildReviewInput/, 'Self mode');
+  assert.doesNotMatch(sessionSource(), /usagesIn|changedSymbols/, 'Self mode has no builder of its own');
 });
 
 test('The reference files are given whole, marked unchanged', async () => {

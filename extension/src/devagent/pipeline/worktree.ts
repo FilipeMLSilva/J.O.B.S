@@ -15,6 +15,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { resilience } from '../../resilience/report.js';
 import { protectedBy } from './branchGuard.js';
 import type { GitStep, WtGit } from './gitOps.js';
+import { INSTALL_FAILED_MARK } from './suiteUnavailable.js';
 
 const MAX_FILES_SHOWN = 20;
 
@@ -85,7 +86,7 @@ export const nodeLocale: WorktreeLocale = {
   },
 };
 
-export type InstallResult = { ok: true; ran?: string } | { ok: false; reason: string };
+export type InstallResult = { ok: true; ran?: string } | { ok: false; reason: string; /** The person's stop or the kill switch ended it: the run stops too. */ stopped?: boolean };
 
 export interface EnsureInput {
   /** The regular checkout of the repo: only read and used for `fetch` and `worktree` commands. */
@@ -103,6 +104,8 @@ export interface EnsureInput {
   afterCreate?: (path: string, git: WtGit) => Promise<{ ok: true } | { ok: false; reason: string; needsYou?: { files: string[] } }>;
   /** The repo's install command in a NEW worktree (W3). Absent: none runs. */
   install?: (path: string) => Promise<InstallResult>;
+  /** Git-ignored local files (relative to the repo root) copied from the regular checkout into the worktree when it lacks them (`jobs.worktree.copyIgnored`). */
+  copyIgnored?: readonly string[];
   trace: (line: string) => void;
   locale?: WorktreeLocale;
 }
@@ -172,13 +175,29 @@ export async function ensureWorktree(input: EnsureInput): Promise<EnsureResult> 
       return fail(`The branch pattern gives ${name}, which is the default or a protected branch, so no worktree was made. Change jobs.git.branchPattern.`);
     }
 
-    // A reused worktree with a JavaScript manifest and no node_modules (made by hand, adopted, or its install removed) gets the install a new one gets;
-    // a failure stops here and keeps the worktree as it is (it may hold the change), so Checks never reports a missing install as a code failure.
+    // W3: the repo's own install, in a new worktree and in a reused one that has none. A failed or slow install (registry sign-in, proxy, a
+    // native module) does not end the run or take the worktree away: it is said, and a check that then cannot run is not verified. A stop still stops.
+    const install = async (path: string): Promise<EnsureResult | undefined> => {
+      const installed = await input.install!(path);
+      const mark = join(path, INSTALL_FAILED_MARK);
+      if (installed.ok) {
+        await fsp.rm(mark, { force: true }).catch(() => undefined);
+        return undefined;
+      }
+      // only inside an existing node_modules (git ignores it): without one the next run installs anyway
+      await fsp.writeFile(mark, '', 'utf8').catch(() => undefined);
+      if (installed.stopped) return fail(`${installed.reason}\nThe worktree ${path} was kept as it is.`, { kind: 'install' });
+      trace(`[jobs-devagent] setup warning: ${installed.reason}\nThe worktree ${path} is kept and the run goes on; what cannot run without the dependencies is not verified.`);
+      return undefined;
+    };
     const installIfMissing = async (path: string): Promise<EnsureResult | undefined> => {
-      if (!input.install || !(await locale.exists(join(path, 'package.json'))) || (await locale.exists(join(path, 'node_modules')))) return undefined;
+      if (!input.install || !(await locale.exists(join(path, 'package.json')))) return undefined;
+      if (!(await locale.exists(join(path, INSTALL_FAILED_MARK)))) {
+        // Yarn Plug'n'Play installs with no node_modules at all
+        for (const sign of ['node_modules', '.pnp.cjs', '.pnp.js']) if (await locale.exists(join(path, sign))) return undefined;
+      }
       trace(`[jobs-devagent] setup: the worktree ${path}${at} has no installed dependencies; installing them`);
-      const installed = await input.install(path);
-      return installed.ok ? undefined : fail(`${installed.reason}\nThe worktree ${path} was kept as it is.`, { kind: 'install' });
+      return install(path);
     };
 
     // 2. A worktree already on that branch (the resume case) is reused, wherever it is. The regular checkout itself is never used.
@@ -192,6 +211,7 @@ export async function ensureWorktree(input: EnsureInput): Promise<EnsureResult> 
       const pulled = await pullIfTracked(lockedPull(git), name, offline, input.label, trace);
       if (!pulled.ok) return pulled.result;
       trace(`[jobs-devagent] setup: reusing the worktree for ${name}${at} (${holder.path})`);
+      await copyLocalFiles(input.repoRoot, holder.path, input.copyIgnored ?? [], trace);
       const deps = await installIfMissing(holder.path);
       if (deps) return deps;
       return { ok: true, path: input.recorded?.path && samePathIn(input.recorded.path, holder.path) ? input.recorded.path : holder.path, git, branch: name, how: 'reused', offline };
@@ -259,21 +279,49 @@ export async function ensureWorktree(input: EnsureInput): Promise<EnsureResult> 
       }
     }
 
+    await copyLocalFiles(input.repoRoot, target, input.copyIgnored ?? [], trace);
     // 4. W3: a new worktree has no dependencies. Always run the repo's own install command.
     if (input.install) {
-      const installed = await input.install(target);
-      if (!installed.ok) {
-        // A half-installed worktree would be reused as it is next time, without installing again: take it away (git refuses if it holds changes; the branch stays).
-        const gone = await originGit.removeWorktree(target);
-        if (gone.ok) await originGit.pruneWorktrees().catch(() => undefined);
-        return fail(`${installed.reason}
-${gone.ok ? 'The empty worktree was removed so the next run installs again.' : `The worktree ${target} was kept.`}`, { kind: 'install' });
-      }
+      const stop = await install(target);
+      if (stop) return stop;
     }
     return { ok: true, path: target, git, branch: name, how: 'created', offline };
   } catch (err) {
     return fail(`Setup could not make or reuse the worktree: ${text(err)}`);
   }
+}
+
+/**
+ * The listed local
+ * files are copied from the regular checkout when the worktree has none, never over one it has. Only plain relative paths inside both folders. Returns what was
+ * copied; a file the checkout does not have is said, not an error.
+ */
+export async function copyLocalFiles(from: string, to: string, files: readonly string[], trace: (line: string) => void): Promise<string[]> {
+  const copied: string[] = [];
+  const missing: string[] = [];
+  for (const raw of files) {
+    const rel = raw.trim().replace(/\\/g, '/');
+    if (!rel || isAbsolute(rel) || rel.split('/').some((p) => p === '..' || p === '') || rel.startsWith('.git/')) continue;
+    const src = resolve(from, rel);
+    const dst = resolve(to, rel);
+    if (!src.startsWith(resolve(from) + sep) || !dst.startsWith(resolve(to) + sep)) continue;
+    const have = await fsp.stat(src).then((s) => s.isFile(), () => false);
+    if (!have) {
+      missing.push(rel);
+      continue;
+    }
+    if (await fsp.stat(dst).then(() => true, () => false)) continue;
+    try {
+      await fsp.mkdir(dirname(dst), { recursive: true });
+      await fsp.copyFile(src, dst);
+      copied.push(rel);
+    } catch (err) {
+      trace(`[jobs-devagent] setup warning: could not copy ${rel} into the worktree: ${text(err)}`);
+    }
+  }
+  if (copied.length) trace(`[jobs-devagent] setup: copied ${copied.length} local file(s) the repository ignores into the worktree: ${copied.join(', ')}`);
+  if (missing.length) trace(`[jobs-devagent] setup warning: ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} listed in jobs.worktree.copyIgnored but not in ${from}; the worktree has none`);
+  return copied;
 }
 
 function protectedBranches(name: string, extra?: readonly string[]): boolean {
@@ -298,6 +346,14 @@ async function pullIfTracked(
   const pulled = await git.pullFastForward();
   if (pulled.ok) {
     trace(`[jobs-devagent] setup: ${branch} is up to date${at} (git pull --ff-only)`);
+    return { ok: true };
+  }
+  // Diverged only when each side has commits the other lacks. Anything else (uncommitted edits the incoming commit touches, a dropped connection) is git's
+  // own message and the run goes on from local; a push git then refuses asks the person.
+  const remote = `origin/${branch}`;
+  const [mine, theirs] = await Promise.all([git.commitsAhead?.(remote, branch).catch(() => undefined), git.commitsAhead?.(branch, remote).catch(() => undefined)]);
+  if (mine !== undefined && theirs !== undefined && (mine === 0 || theirs === 0)) {
+    trace(`[jobs-devagent] setup warning: ${branch} was not brought up to date${at}; continuing from local. git said: ${pulled.message.trim()}`);
     return { ok: true };
   }
   const files = await git.upstreamDiffFiles().catch(() => [] as string[]);

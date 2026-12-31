@@ -95,6 +95,8 @@ import { waitOutRateLimit } from '../../github/http.js';
 import { gatedRunner } from './machineGate.js';
 import { testingHost } from '../../testing/vscode.js';
 import { journaledRunner, resultWords, RunJournal, runJournal, setRunJournal, watchGatesForJournal } from './runJournal.js';
+import { watchGatesForDecisions } from './personDecisions.js';
+import { withCheckOwner } from './checks.js';
 
 class PipelineUi implements DevAgentUi {
   // The kill switch holds for a run in flight: while it is engaged no question is asked and nothing is applied (devagent/killGate.ts).
@@ -405,6 +407,7 @@ export function createPipelineRunner(
   if (!runJournal()) {
     setRunJournal(new RunJournal(storagePath));
     context.subscriptions.push({ dispose: watchGatesForJournal(gateRegistry(), () => runJournal()) });
+    context.subscriptions.push({ dispose: watchGatesForDecisions(gateRegistry()) }); // The intent-shift record
   }
   registerFullDocs(context, storagePath, docsTickets); // Full documentation settings (a chat) and Run full documentation (the one gate)
   const runOne = async (given: PipelineRunInput): Promise<PipelineLocalResult> => {
@@ -619,7 +622,7 @@ Adopt it: the run works in ${w.repo}, in that worktree and branch, and resumes f
       ...(testingAgent ? { testingAgent } : {}),
       // The repo's testing recipe around the suites, its level at Validation, and the proof kept for the merge (J.O.B.S: Scan testing)
       ...(testingHost() ? { testing: testingHost()!.portFor(chosen.repoName ?? chosen.checkouts[0]!.name) } : {}),
-      autonomy: { skips: skipState },
+      autonomy: { skips: skipState, loopSendBack: () => vscode.workspace.getConfiguration('jobs.autonomous').get<boolean>('loopSendBack') === true, askWhenTestsCannotRun: () => vscode.workspace.getConfiguration('jobs.tests').get<boolean>('askWhenTheyCannotRun') === true },
       ...(recorder ? { record: recorder } : {}),
       // Opus orchestrates and Sonnet writers develop (headless and the sandbox keep the single writer).
       ...(team ? { writer: team } : {}),
@@ -631,6 +634,7 @@ Adopt it: the run works in ${w.repo}, in that worktree and branch, and resumes f
       worktrees: {
         gitFor: (path) => new PipelineGit(new NodeCommandRunner(), path),
         worktreeRoot: () => vscode.workspace.getConfiguration('jobs.pipeline').get<string>('worktreeRoot') || undefined,
+        copyIgnored: () => (vscode.workspace.getConfiguration('jobs.worktree').get<unknown[]>('copyIgnored') ?? []).filter((x): x is string => typeof x === 'string'),
         install: makeInstaller({ runner: journaledRunner(new ProcessCheckRunner(), ticket, () => runJournal()), commands: commandsFor, trace }),
         // W1: ad-hoc work promoted to this ticket moves into its first worktree, once.
         promotion: { applies: async (key) => workLedger()?.promotionPending(key) ?? false, done: (key) => workLedger()?.markTransferred(key) },
@@ -797,7 +801,7 @@ Adopt it: the run works in ${w.repo}, in that worktree and branch, and resumes f
   };
   // Runs may go side by side on different tickets; the same ticket twice is refused. Budget and the kill switch stay global.
   return (input) =>
-    withTicketClaim(pipelineRuns, input.ticketKey, () => withRunKind('dev', () => runOne(input)).then(
+    withTicketClaim(pipelineRuns, input.ticketKey, () => withRunKind('dev', () => withCheckOwner(input.ticketKey, () => runOne(input))).then(
       (r) => (runJournal()?.end(input.ticketKey.trim(), { kind: r.kind, text: resultWords(r as unknown as { kind: string } & Record<string, unknown>) }), r),
       (err: unknown) => {
         runJournal()?.end(input.ticketKey.trim(), { kind: 'error', text: err instanceof Error ? err.message : String(err) });

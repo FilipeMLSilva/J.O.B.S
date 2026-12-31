@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "match": "validate the acceptance criteria",
+    "answer": "y",
+    "note": "the person agrees with what the checker found"
+  }
+]

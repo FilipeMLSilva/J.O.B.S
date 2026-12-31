@@ -17,6 +17,9 @@ const MAX_DETAIL_PER_POLL = 30;
 /** Review comments live in their own id space on GitHub; keep them apart from issue comments in one list. */
 export const REVIEW_COMMENT_OFFSET = 1_000_000_000_000;
 
+/** `readTo` is the newest notification time there was when this pull request was last read: nothing older needs reading again. */
+type ReadSnap = PrSnap & { readTo?: string };
+
 interface Thread {
   reason: string;
   updated_at: string;
@@ -97,14 +100,14 @@ export class GhPrFeed implements PrFeedPort {
     const cursor = input.http.notifCursor ?? '';
 
     let newest = cursor;
-    const targets = new Map<string, { repo: string; fullName: string; number: number; mentionAt: string | null | undefined }>();
-    let ciTouched = false;
+    const targets = new Map<string, { repo: string; fullName: string; number: number; mentionAt: string | null | undefined; since: string }>();
+    let ciAt = '';
     for (const t of threads) {
       const at = str(t.updated_at);
       if (at > newest) newest = at;
       if (at <= cursor) continue;
       if (t.subject?.type === 'CheckSuite') {
-        ciTouched = true;
+        if (at > ciAt) ciAt = at;
         continue;
       }
       if (t.subject?.type !== 'PullRequest') continue;
@@ -114,15 +117,15 @@ export class GhPrFeed implements PrFeedPort {
       const key = this.key(fullName, number);
       if (!SCOPE_REASONS.has(t.reason) && !prev?.[key]) continue;
       const isMention = t.reason === 'mention' || t.reason === 'team_mention';
-      targets.set(key, { repo: this.repoArg(fullName), fullName, number, mentionAt: isMention ? at : undefined });
+      targets.set(key, { repo: this.repoArg(fullName), fullName, number, mentionAt: isMention ? at : undefined, since: at });
     }
-    if (ciTouched && prev) {
+    if (ciAt && prev) {
       // A check suite finished somewhere: look again at my own open PRs' checks (a 304 when nothing moved).
       for (const snap of Object.values(prev)) {
         if (snap.mine && snap.state === 'open') {
           const fullName = this.slug(snap.repo);
           const key = snap.key;
-          if (!targets.has(key)) targets.set(key, { repo: snap.repo, fullName, number: snap.number, mentionAt: undefined });
+          if (!targets.has(key)) targets.set(key, { repo: snap.repo, fullName, number: snap.number, mentionAt: undefined, since: ciAt });
         }
       }
     }
@@ -134,14 +137,18 @@ export class GhPrFeed implements PrFeedPort {
     }
     const failed: string[] = [];
     let done = 0;
+    let deferred = 0;
     for (const [key, target] of targets) {
+      // Read since this change, while the cursor was held: its turn goes to one not read yet, or past 30 the rest are never reached.
+      const readTo = (prev?.[key] as ReadSnap | undefined)?.readTo;
+      if (readTo !== undefined && readTo >= target.since) continue;
       if (done >= MAX_DETAIL_PER_POLL) {
-        failed.push(key);
+        deferred += 1; // not a failure: it is read on the next poll
         continue;
       }
       done += 1;
       try {
-        const snap = await this.readPr(key, target, prev?.[key], me, stats, etags);
+        const snap: ReadSnap = { ...(await this.readPr(key, target, prev?.[key], me, stats, etags)), readTo: newest };
         next[key] = snap;
       } catch (err) {
         if (err instanceof RateLimitError) throw err;
@@ -149,8 +156,8 @@ export class GhPrFeed implements PrFeedPort {
       }
     }
 
-    // The cursor and Last-Modified move only when every target was read, so a failed PR is looked at again.
-    if (failed.length === 0) {
+    // The cursor and Last-Modified move only when every target was read, so a failed or waiting PR is looked at again.
+    if (failed.length === 0 && deferred === 0) {
       http.notifCursor = newest;
       const lm = res.headers['last-modified'];
       if (lm) http.notifLastModified = lm;

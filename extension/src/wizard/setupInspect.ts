@@ -42,7 +42,8 @@ const base = (p: string): string => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop(
 export function parseRemotes(folder: string, text: string): RemoteFact[] {
   const out: RemoteFact[] = [];
   for (const line of text.split(/\r?\n/)) {
-    const m = /^(\S+)\s+(\S+)\s+\(fetch\)\s*$/.exec(line.trim());
+    // A partial clone adds its filter after `(fetch)`: `url (fetch) [blob:none]`.
+    const m = /^(\S+)\s+(\S+)\s+\(fetch\)(?:\s|$)/.exec(line.trim());
     if (m) out.push({ folder, name: m[1]!, url: m[2]! });
   }
   return out;

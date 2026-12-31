@@ -44,6 +44,15 @@ test('an own storage folder that exists but is empty (VS Code creates it) is fil
   assert.equal(fs.existsSync(path.join(w.own, 'cockpit-work.json')), true);
 });
 
+test('a start record alone is not state: the old data still comes over', () => {
+  const w = world();
+  fs.mkdirSync(w.own);
+  fs.writeFileSync(path.join(w.own, 'startup.jsonl'), '{"mark":"activate-begin"}\n');
+  assert.equal(handOverStorage(w.own).kind, 'copied');
+  assert.equal(fs.existsSync(path.join(w.own, 'cockpit-work.json')), true);
+  assert.deepEqual(handOverStorage(w.own), { kind: 'kept-own' });
+});
+
 test('NEVER over existing state: a non-empty own storage is left byte for byte as it is', () => {
   const w = world();
   fs.mkdirSync(w.own);

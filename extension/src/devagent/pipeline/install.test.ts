@@ -77,7 +77,7 @@ test('it runs the command in the worktree, puts the output tail in the trace, an
 test('a failure is a clear stop that names the command, the exit code and the output tail; a timeout says so', async () => {
   const bad = await installer({ code: 1, output: 'npm ERR! 401 Unauthorized - GET https://registry.example.test/x', timedOut: false, ms: 10 }, ['package.json', 'package-lock.json'], [])('/wt');
   assert.equal(bad.ok, false);
-  assert.match(bad.ok ? '' : bad.reason, /`npm ci` exited with code 1 in the new worktree \/wt, so nothing was written/);
+  assert.match(bad.ok ? '' : bad.reason, /`npm ci` exited with code 1 in the worktree \/wt/);
   assert.match(bad.ok ? '' : bad.reason, /401 Unauthorized/);
   const slow = await installer({ code: null, output: '', timedOut: true, ms: 600_000 }, ['package.json', 'pnpm-lock.yaml'], [])('/wt');
   assert.match(slow.ok ? '' : slow.reason, /did not finish within 600 s and was stopped/);

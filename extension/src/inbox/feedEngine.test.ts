@@ -8,7 +8,9 @@ import { FakeClock, FakeTimers, ScriptedSidecar } from './fakePorts.js';
 import { FakeBoard, FakeFocus, FakeGhApi, MemoryFeedStore, SETTINGS } from './feedFakes.js';
 import { FeedEngine } from './feedEngine.js';
 import { RateLimitError, type DiffAnswer, type FeedEvent, type StoredEvent } from './feedTypes.js';
+import type { RepoResolver } from '../live/ports.js';
 import { GhPrFeed, NOTIFICATIONS_PATH } from './prFeed.js';
+import type { GhApiPort, GhResponse } from './ghApi.js';
 
 const HOST = 'ghe.example.test';
 const FULL = 'acme/widget-api';
@@ -54,7 +56,7 @@ function world() {
   return { w, gh };
 }
 
-function build(opts: { gh: FakeGhApi; board?: FakeBoard; sidecar?: ScriptedSidecar; focused?: boolean; store?: MemoryFeedStore; sound?: (e: StoredEvent[], f: boolean) => void; settings?: Partial<typeof SETTINGS> }) {
+function build(opts: { gh: FakeGhApi; board?: FakeBoard; sidecar?: ScriptedSidecar; focused?: boolean; store?: MemoryFeedStore; sound?: (e: StoredEvent[], f: boolean) => void; settings?: Partial<typeof SETTINGS>; repos?: RepoResolver; defaultHost?: () => Promise<string | undefined>; feedFor?: (host: string) => void }) {
   const clock = new FakeClock(1_000_000_000);
   const timers = new FakeTimers();
   const focus = new FakeFocus(opts.focused ?? true);
@@ -71,8 +73,12 @@ function build(opts: { gh: FakeGhApi; board?: FakeBoard; sidecar?: ScriptedSidec
   const engine = new FeedEngine({
     sidecar,
     degraded: () => undefined,
-    repos: new FixedRepoResolver(`${HOST}/${FULL}`),
-    prFeed: () => new GhPrFeed(opts.gh, HOST),
+    repos: opts.repos ?? new FixedRepoResolver(`${HOST}/${FULL}`),
+    ...(opts.defaultHost ? { defaultHost: opts.defaultHost } : {}),
+    prFeed: (host) => {
+      opts.feedFor?.(host);
+      return new GhPrFeed(opts.gh, HOST);
+    },
     board,
     store,
     clock,
@@ -402,4 +408,39 @@ test('A workflow started by hand on the head commit is not one of the pull reque
   const again = await feed.poll({ prs: { [KEY]: stale }, http: first.http, me: 'alice-dev' });
   assert.equal(gh.calls.find((c) => c.path.includes('/check-runs'))!.cond.etag, undefined, 'the old snapshot is asked again in full');
   assert.deepEqual(again.prs![KEY]!.checks.map((c) => c.name), ['Build IPA']);
+});
+
+test('more than 30 changed pull requests: the rest are read on the next poll, none is called a failure, and the cursor then moves', async () => {
+  const at = (i: number) => `2026-10-07T08:${String(59 - i).padStart(2, '0')}:00Z`;
+  const threads = Array.from({ length: 31 }, (_, i) => ({ reason: 'author', updated_at: at(i), subject: { type: 'PullRequest', url: `https://x/repos/o/r/pulls/${i + 1}` }, repository: { full_name: 'o/r' } }));
+  const read: number[] = [];
+  const api: GhApiPort = {
+    async get(p: string): Promise<GhResponse> {
+      if (p === NOTIFICATIONS_PATH) return { status: 200, headers: { 'last-modified': 'lm' }, body: threads };
+      const m = /pulls\/(\d+)$/.exec(p);
+      if (m) read.push(Number(m[1]));
+      return { status: 200, headers: {}, body: m ? { title: 't', state: 'open', head: {}, user: { login: 'alice-dev' } } : [] };
+    },
+  };
+  const feed = new GhPrFeed(api, HOST);
+  const first = await feed.poll({ prs: undefined, http: { etags: {} }, me: 'alice-dev' });
+  assert.equal(read.length, 30);
+  assert.deepEqual(first.failed, []);
+  assert.equal(first.http.notifCursor, undefined, 'held until all are read');
+  read.length = 0;
+  const second = await feed.poll({ prs: first.prs, http: first.http, me: 'alice-dev' });
+  assert.deepEqual(read, [31]);
+  assert.equal(Object.keys(second.prs!).length, 31);
+  assert.equal(second.http.notifCursor, at(0));
+});
+
+test('a workspace folder that holds the repositories (not one itself) still reads the pull requests, on the default host', async () => {
+  const { gh } = world();
+  const hosts: string[] = [];
+  const none: RepoResolver = { resolveRepo: async () => { throw new Error('could not tell which GitHub repository this workspace is: not a git repository'); } };
+  const { engine } = build({ gh, repos: none, defaultHost: async () => HOST, feedFor: (h) => hosts.push(h) });
+  const view = await engine.refresh({ manual: true });
+  assert.deepEqual(hosts, [HOST]);
+  assert.equal(view.errors.prs, undefined);
+  assert.equal(view.prs.length, 1);
 });

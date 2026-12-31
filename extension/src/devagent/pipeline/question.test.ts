@@ -140,6 +140,17 @@ test('A window marks its gate ids, so a question of one window is never taken fo
   assert.equal(new GateRegistry().register({ runId: 'r', step: 'planning', repos: [], key: 'K-1', title: 't', message: '' }).gate.gateId, 'g1', 'no mark: as before');
 });
 
+test('The registry keeps a checklist answer as criteria, from any surface', () => {
+  const reg = new GateRegistry();
+  const checklist = [{ id: 'ACC-1', label: 'ACC-1: a', checked: true }, { id: 'ACC-2', label: 'ACC-2: b', checked: false }];
+  const one = reg.register({ runId: 'r', step: 'validation', repos: [{ repo: 'api', files: [] }], key: 'ABC-1', title: 'Validate?', message: '', checklist });
+  const out = reg.answer('r', one.gate.gateId, { action: 'approve-subset', repos: ['ACC-1', 'ACC-2'] });
+  assert.deepEqual(out.ok && out.answer, { action: 'approve-subset', repos: [], criteria: ['ACC-1', 'ACC-2'] });
+  const two = reg.register({ runId: 'r', step: 'validation', repos: [{ repo: 'api', files: [] }], key: 'ABC-1', title: 'Validate?', message: '', checklist });
+  const bad = reg.answer('r', two.gate.gateId, { action: 'approve-subset', repos: [], criteria: ['ACC-9'] });
+  assert.ok(!bad.ok && /Unknown criterion `ACC-9`/.test(bad.message));
+});
+
 test('Validation with a checklist is the criteria ticked where the tests proved them; the ticks are the answer, all ticked included', () => {
   const g = gate({ checklist: [{ id: 'ACC-1', label: 'ACC-1: it exists', checked: true }, { id: 'ACC-2', label: 'ACC-2: it works offline', checked: false }] });
   const q = questionOf(g);
@@ -152,7 +163,8 @@ test('Validation with a checklist is the criteria ticked where the tests proved 
     ['revise', 'Send back with instructions', false],
   ]);
   assert.deepEqual(q.options[0]!.items, [{ id: 'ACC-1', label: 'ACC-1: it exists', checked: true }, { id: 'ACC-2', label: 'ACC-2: it works offline', checked: false }]);
-  assert.deepEqual(answerOfPick(q, ['approve-subset'], ['ACC-1', 'ACC-2']), { answer: { action: 'approve-subset', repos: ['ACC-1', 'ACC-2'] } }, 'all ticked is the person validating each one, not a plain yes');
+  // The ticked criteria are `criteria`
+  assert.deepEqual(answerOfPick(q, ['approve-subset'], ['ACC-1', 'ACC-2']), { answer: { action: 'approve-subset', repos: [], criteria: ['ACC-1', 'ACC-2'] } }, 'all ticked is the person validating each one, not a plain yes');
   assert.ok('error' in answerOfPick(q, ['approve-subset'], []));
   // Proceed anyway carries its accountability; Test manually is no answer (the card opens a terminal)
   assert.deepEqual(answerOfPick(q, ['proceed']), { answer: { action: 'approve', accountable: true } });
@@ -176,4 +188,110 @@ test('On the card, Test manually opens the terminal (no answer) and Proceed anyw
   assert.equal(byLabel('Test manually').act, 'gate-manual');
   assert.equal(byLabel('Proceed anyway, unverified (on you)').act, 'q-apply');
   assert.equal(byLabel('Validated: every criterion checked').act, 'gate-approve');
+});
+
+// ---- A loop question leads with J.O.B.S's proposed send-back; "Verified externally" only where a proof can clear the check
+import { approveSuggestedLabel } from './question.js';
+import { gateOptions, optionByLabel } from './gateOptions.js';
+
+test('A question with a proposed send-back leads with "Approve re-development" carrying exactly those words, recommended', () => {
+  const reg = new GateRegistry();
+  const g = reg.register({ runId: 'r1', step: 'tests', repos: [{ repo: 'app', files: [] }], key: 'ABC-1', title: `${NO_FURTHER_CHANGE} for the failing tests check of ABC-1`, message: 'm', suggested: 'Fix the enum casing in the test.' }).gate;
+  const q = questionOf(g);
+  assert.equal(q.options[0]!.label, 'Approve re-development');
+  assert.equal(q.options.filter((o) => o.recommended).length, 1);
+  assert.deepEqual(answerOfPick(q, ['revise-suggested']), { answer: { action: 'revise', instructions: 'Fix the enum casing in the test.' } });
+  assert.equal(optionOf(q, 'approve re-development')?.id, 'revise-suggested', 'the chat can pass its label');
+  assert.equal(approveSuggestedLabel('planning'), 'Approve re-plan');
+});
+
+test('"Verified externally" is offered when criteria are not proven, never when a command failed (a proof cannot clear it)', () => {
+  const labels = (title: string): string[] => gateOptions('tests', 1, title).map((o) => o.label);
+  assert.ok(!labels(`${NO_FURTHER_CHANGE} for the failing tests check of ABC-1`).includes('Verified externally'));
+  assert.ok(labels(`${NO_FURTHER_CHANGE} for the failing validation check of ABC-1`).includes('Verified externally'));
+  assert.equal(optionByLabel({ step: 'tests', repos: [], title: `${NO_FURTHER_CHANGE} for the failing tests check of ABC-1` }, 'Check again')?.action, 'recheck');
+});
+
+// ---- The intent-shift record (person-decisions.json)
+import { decisionOfAnswer, intentBlock, keepRefusal, planWithDecisions, readPersonDecisions, recordPersonDecision, watchGatesForDecisions } from './personDecisions.js';
+import { planItemsOf } from '../../adhoc/chatPushHost.js';
+import { addressGoal } from '../../cockpit/addressPlan.js';
+import { addressQuery } from '../../handoff/dispatch.js';
+
+test('The person\'s decisions are kept per ticket (once each) and win over the plan for Self-Review; they are never published (the person: "store it per ticket, don\'t publish it")', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'jobs-decisions-')), 'person-decisions.json');
+  assert.equal(recordPersonDecision('abc-1', 'Remove the E2E main workflow: the daily run covers it.', 'note', file, Date.parse('2026-12-11T13:04:00Z')), true);
+  assert.equal(recordPersonDecision('ABC-1', 'Remove the E2E main workflow: the daily run covers it.', 'note', file), false, 'the same decision once');
+  const got = readPersonDecisions('ABC-1', file);
+  assert.deepEqual(got.map((d) => [d.text, d.source]), [['Remove the E2E main workflow: the daily run covers it.', 'note']]);
+  assert.match(planWithDecisions('Plan: extend the timeout.', got), /they win[\s\S]*Remove the E2E main workflow[\s\S]*Plan: extend the timeout\./);
+  assert.deepEqual(readPersonDecisions('ABC-2', file), []);
+});
+
+test('A comment against the person\'s decision is kept and answered with their reason; one against the AI\'s own choice is fixed', () => {
+  const decided = [{ text: 'Remove the E2E main workflow: the daily run covers it.', at: Date.parse('2026-12-11T13:04:00Z'), source: 'note' }];
+  const block = intentBlock('abc-1', decided);
+  assert.match(block, /^The person's own decisions on ABC-1 \(J\.O\.B\.S's private record[\s\S]*\n1\. Remove the E2E main workflow: the daily run covers it\. \(2026-12-11, note\)\n[\s\S]*If no decision covers it, it was the AI's own choice: the comment stands, so fix it/);
+  assert.match(intentBlock('ABC-2', []), /No decision of the person is recorded for ABC-2: everything in this change beyond the ticket is the AI's own choice/);
+  // the plan tool: "keep" only on a recorded decision of the ticket
+  const comment = { item: 'Reviewer: removing the main E2E workflow is out of scope', how: 'reply that the daily run covers it', intent: 'keep', decision: 1 };
+  const kept = planItemsOf([comment, { item: 'Reviewer: the new retry helper is not asked for', how: 'remove it', intent: 'fix' }], { key: 'ABC-1', decisions: decided });
+  assert.ok(Array.isArray(kept), String(kept));
+  assert.equal((kept as { keeps?: number }[])[0]!.keeps, 1);
+  assert.match((kept as { how: string }[])[0]!.how, /^Keep it, the person decided it \(decision 1: Remove the E2E main workflow/);
+  assert.equal((kept as { keeps?: number }[])[1]!.keeps, undefined);
+  assert.match(String(planItemsOf([comment], { key: 'ABC-1', decisions: [] })), /cannot be kept: no decision of the person is recorded for ABC-1[\s\S]*the reviewer's comment stands, fix it/);
+  assert.match(String(planItemsOf([{ ...comment, decision: 3 }], { key: 'ABC-1', decisions: decided })), /"decision" is the number of the person's decision that covers it \(1 to 1/);
+  assert.match(String(planItemsOf([comment], { decisions: decided })), /needs the ticket \(ticketKey\)/);
+  assert.equal(keepRefusal('ABC-1', decided, 1), undefined);
+  // the job the Dev chat gets carries the record and the rule; the decisions are never sent as something to post
+  const goal = addressGoal({ repo: 'acme/app', number: 4, title: '[ABC-1] - x', headRef: 'feature/ABC-1-x' }, '1. Reply: ...', block);
+  assert.match(goal, /The plan I approved:\n1\. Reply: \.\.\.\n\nThe person's own decisions on ABC-1/);
+  assert.match(addressQuery('Dev - ABC-1.', goal), /check the intent record below[\s\S]*intent "keep" with the decision's number[\s\S]*Never post the record itself as a list/);
+});
+
+test('Answers that decide the work are recorded from every surface; approvals and what autonomy answered are not', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'jobs-decisions-')), 'person-decisions.json');
+  const reg = new GateRegistry();
+  const ask: AskSpec = { kind: 'decision', context: 'c', question: 'Keep the automatic download?', select: 'one', options: [{ id: 'remove', label: 'Remove it' }, { id: 'keep', label: 'Keep it' }] } as AskSpec;
+  const g = reg.register({ runId: 'r1', step: 'ask', repos: [], key: 'ABC-1', title: 't', message: 'm', ask }).gate;
+  assert.deepEqual(decisionOfAnswer(g, { action: 'choose', options: ['remove'] }), { text: 'Keep the automatic download? Remove it', source: 'answer' });
+  const t = reg.register({ runId: 'r1', step: 'tests', repos: [], key: 'ABC-1', title: 't', message: 'm' }).gate;
+  assert.deepEqual(decisionOfAnswer(t, { action: 'revise', instructions: 'just extend the timeout' }), { text: 'tests: just extend the timeout', source: 'send-back' });
+  assert.equal(decisionOfAnswer(t, { action: 'approve' }), undefined);
+  assert.equal(decisionOfAnswer(t, { action: 'approve', auto: 'autonomous' }), undefined);
+  const { setPersonDecisionsFile } = await import('./personDecisions.js');
+  setPersonDecisionsFile(file);
+  try {
+    const stop = watchGatesForDecisions(reg);
+    const opened = reg.register({ runId: 'r2', step: 'validation', repos: [], key: 'ABC-3', title: 't', message: 'm' });
+    reg.answer('r2', opened.gate.gateId, { action: 'revise', instructions: 'keep the 24 h filter on the client' }, 'the cockpit');
+    stop();
+    assert.deepEqual(readPersonDecisions('ABC-3').map((d) => d.text), ['validation: keep the 24 h filter on the client']);
+  } finally {
+    setPersonDecisionsFile(undefined);
+  }
+});
+
+// ---- The pull request description follows the branch
+import { withUpdates } from './prUpdates.js';
+import { refreshPrDescription } from './publish.js';
+import { markWrite } from '../../provenance/marker.js';
+
+test('A later push adds (then replaces) one updates section in a description J.O.B.S wrote; a person\'s description is never touched', async () => {
+  const first = markWrite('## Summary\n\nFix the timeout.\n\n## Decisions made during development\n\n- old\n\nGenerated by J.O.B.S from the verified commit abc on feature/x.', 'ABC-1-abc');
+  const once = withUpdates(first, ['b2 Remove the main workflow', 'a1 Fix the timeout'], '2026-12-11 14:19 UTC');
+  assert.match(once, /## Updates since the pull request was opened[\s\S]*- b2 Remove the main workflow[\s\S]*Generated by J\.O\.B\.S/);
+  // A decisions section an earlier version published is taken out
+  assert.doesNotMatch(once, /Decisions made during development|- old \(2026-12-01\)/);
+  const twice = withUpdates(once, ['c3 Shard the daily run', 'b2 Remove the main workflow', 'a1 Fix the timeout'], '2026-12-11 17:35 UTC');
+  assert.equal(twice.match(/## Updates since/g)?.length, 1);
+  assert.match(twice, /- c3 Shard the daily run/);
+  const calls: string[][] = [];
+  const ports = (body: string) => ({ gh: async (a: string[]) => (calls.push(a), a[1] === 'view' ? { code: 0, stdout: JSON.stringify({ number: 4, url: 'https://ghe.example.test/acme/app/pull/4', body, baseRefName: 'main', state: 'OPEN' }), stderr: '' } : { code: 0, stdout: '', stderr: '' }), git: async () => ({ code: 0, stdout: 'a1 Fix the timeout\n' }), now: () => new Date('2026-12-11T14:00:00Z') });
+  assert.match(await refreshPrDescription(ports(first), 'feature/x', 'ABC-1'), /now lists the 1 commit/);
+  assert.deepEqual(calls.at(-1)!.slice(0, 3), ['pr', 'edit', '4']);
+  calls.length = 0;
+  assert.match(await refreshPrDescription(ports('Written by a person.'), 'feature/x', 'ABC-1'), /written by a person/);
+  assert.ok(!calls.some((a) => a[1] === 'edit'));
 });

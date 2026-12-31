@@ -16,13 +16,11 @@ import * as path from 'node:path';
 import { parsePorcelain, parsePorcelainEntries, unquoteGitPath } from '../gitStatus.js';
 import { protectedBy } from './branchGuard.js';
 import { serialized } from './worktree.js';
+import { DISABLED_PUSH_URL } from '../../adhoc/chatWorktree.js';
+import { plainRef } from '../../live/refName.js';
 
-const REF_RE = /^[A-Za-z0-9._/-]+$/;
 const SHA_RE = /^[0-9a-f]{7,40}$/;
 
-function plainRef(value: string | undefined): value is string {
-  return typeof value === 'string' && REF_RE.test(value) && !value.startsWith('-') && !value.includes('..');
-}
 
 /** A path argument for the worktree and patch shapes: never an option (`--force`), never empty, no control characters. */
 function safePath(value: string | undefined): value is string {
@@ -108,8 +106,28 @@ export function pipelineGitRefusal(args: string[]): string | undefined {
     // merged in, after the person said yes, only from origin's default branch (hooks run); a merge that stops is aborted, never left half done.
     (args.length === 6 && a === 'merge-tree' && b === '--write-tree' && c === '--name-only' && d === '--no-messages' && e === 'HEAD' && plainRef(f) && f.startsWith('origin/')) ||
     (args.length === 3 && a === 'merge' && b === '--no-edit' && plainRef(c) && c.startsWith('origin/')) ||
-    (args.length === 2 && a === 'merge' && b === '--abort');
+    (args.length === 2 && a === 'merge' && b === '--abort') ||
+    // A worktree guarded for chat jobs (its push URL disabled) is pushed by the pipeline to origin's real address (read only, then the push of
+    // the branch to itself, never forced), and the branch gets the upstream `push -u` writes
+    (args.length === 4 && a === 'config' && (b === '--worktree' || b === '--local') && c === '--get-all' && d === 'remote.origin.pushurl') ||
+    (args.length === 3 && a === 'config' && b === '--get' && c === 'remote.origin.url') ||
+    (args.length === 3 && a === 'push' && pushAddress(b) && selfRefspec(c)) ||
+    (args.length === 3 && a === 'update-ref' && /^refs\/remotes\/origin\//.test(b ?? '') && plainRef(b) && SHA_RE.test(c ?? '')) ||
+    (args.length === 3 && a === 'branch' && typeof b === 'string' && b.startsWith('--set-upstream-to=origin/') && plainRef(b.slice('--set-upstream-to='.length)) && plainRef(c) && b.slice('--set-upstream-to=origin/'.length) === c) ||
+    // What the checks or the probes changed outside the change is set aside (stashed, recoverable), never discarded. Literal paths only.
+    (args.length >= 7 && a === 'stash' && b === 'push' && c === '--include-untracked' && d === '-m' && typeof e === 'string' && /^J\.O\.B\.S put back /.test(e) && f === '--' && args.slice(6).every((x) => safePath(x) && !/[*?[\]:]/.test(x)));
   return ok ? undefined : `'git ${args.slice(0, 2).join(' ')}' is not on the pipeline-commit allow-list (hooks are never bypassed and nothing is pushed or merged)`;
+}
+
+/** A remote address git may push to: a URL or scp-like address, never an option or anything with whitespace. */
+function pushAddress(x: string | undefined): boolean {
+  return typeof x === 'string' && x.length > 0 && !x.startsWith('-') && !/[\s\0]/.test(x) && (/^[a-z][a-z0-9+.-]*:\/\//i.test(x) || /^[^@\s]+@[^:\s]+:/.test(x));
+}
+
+/** `refs/heads/<b>:refs/heads/<b>`, the branch to itself, never a force (`+`) or a delete. */
+function selfRefspec(x: string | undefined): boolean {
+  const m = /^refs\/heads\/(.+):refs\/heads\/(.+)$/.exec(x ?? '');
+  return !!m && m[1] === m[2] && plainRef(m[1]);
 }
 
 /** (a) File names a pipeline commit never stages unless git already tracks them: environment files, private keys, SSH keys. */
@@ -148,7 +166,8 @@ export function branchStateFrom(r: { code: number; stdout: string; stderr: strin
 
 export { NOT_A_REPO_MESSAGE } from './gitMessages.js';
 
-export type CommitResult = { ok: true; sha: string } | { ok: false; nothing?: boolean; message: string };
+/** `timedOut`: git (with its hooks) was stopped at the time limit. */
+export type CommitResult = { ok: true; sha: string } | { ok: false; nothing?: boolean; timedOut?: true; message: string };
 
 export type GitStep = { ok: true } | { ok: false; message: string };
 
@@ -246,6 +265,8 @@ export interface WorktreeGitPort {
   applyPatch(patchFile: string): Promise<GitStep>;
   /** `restore --source=HEAD --staged --worktree -- <paths>`: only ever the files a promotion moved, and only after a yes. */
   restorePaths(paths: string[]): Promise<GitStep>;
+  /** `stash push --include-untracked -m <message> -- <paths>`: set aside, recoverable with `git stash list` / `git stash apply`. */
+  stashPaths?(paths: string[], message: string): Promise<GitStep>;
 }
 
 /** A git the worktree machinery can drive. */
@@ -317,10 +338,46 @@ export class PipelineGit implements PipelineGitPort, WorktreeGitPort {
     return branchStateFrom(await this.git(['symbolic-ref', '-q', 'HEAD']));
   }
 
+  /** The two answers a run asks for over and over (a git process each time), kept while the ref files they come from are the same. */
+  private readonly kept = new Map<'default' | 'base', { key: string; value: string }>();
+
+  /** What those answers depend on, read from the repository's own files; undefined (nothing is kept) when a file that must be there is not. */
+  private async refsKey(refs: string[], head: boolean): Promise<string | undefined> {
+    const stamp = async (p: string): Promise<string> => fs.stat(p).then((s) => `${s.mtimeMs}:${s.size}:${s.ino}`, () => '-');
+    try {
+      const dotGit = path.join(this.cwd, '.git');
+      const link = (await fs.stat(dotGit)).isFile() ? /^gitdir: (.+?)\s*$/.exec(await fs.readFile(dotGit, 'utf8'))?.[1] : undefined;
+      const own = link ? path.resolve(this.cwd, link) : dotGit;
+      const common = link ? path.resolve(own, (await fs.readFile(path.join(own, 'commondir'), 'utf8')).trim()) : own;
+      const parts = await Promise.all(['packed-refs', 'shallow', ...refs].map((f) => stamp(path.join(common, f))));
+      if (head) {
+        // the reflog grows with every commit, switch, merge, rebase and reset; a repository without one keeps nothing
+        const log = await stamp(path.join(own, 'logs', 'HEAD'));
+        if (log === '-') return undefined;
+        parts.push(await fs.readFile(path.join(own, 'HEAD'), 'utf8'), log);
+      }
+      return parts.join('|');
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async keep(what: 'default' | 'base', key: string | undefined, ask: () => Promise<string | undefined>): Promise<string | undefined> {
+    const had = this.kept.get(what);
+    if (key !== undefined && had?.key === key) return had.value;
+    const value = await ask();
+    if (key !== undefined && value !== undefined) this.kept.set(what, { key, value });
+    else this.kept.delete(what);
+    return value;
+  }
+
   async defaultBranch(): Promise<string | undefined> {
-    const head = await this.git(['symbolic-ref', 'refs/remotes/origin/HEAD']);
-    const named = head.code === 0 ? head.stdout.trim().replace(/^refs\/remotes\/origin\//, '') : '';
-    if (named && plainRef(named)) return named;
+    const named = await this.keep('default', await this.refsKey(['refs/remotes/origin/HEAD'], false), async () => {
+      const head = await this.git(['symbolic-ref', 'refs/remotes/origin/HEAD']);
+      const name = head.code === 0 ? head.stdout.trim().replace(/^refs\/remotes\/origin\//, '') : '';
+      return name && plainRef(name) ? name : undefined;
+    });
+    if (named) return named;
     for (const candidate of CONVENTIONAL_DEFAULTS) {
       for (const ref of [`refs/remotes/origin/${candidate}`, `refs/heads/${candidate}`]) {
         if ((await this.git(['rev-parse', '--verify', '--quiet', ref])).code === 0) return candidate;
@@ -338,13 +395,15 @@ export class PipelineGit implements PipelineGitPort, WorktreeGitPort {
   private async mergeBase(): Promise<string | undefined> {
     const base = await this.defaultBranch();
     if (!base) return undefined;
-    for (const ref of [`origin/${base}`, base]) {
-      if (!plainRef(ref)) continue;
-      const r = await this.git(['merge-base', ref, 'HEAD']);
-      const sha = r.stdout.trim();
-      if (r.code === 0 && SHA_RE.test(sha)) return sha;
-    }
-    return undefined;
+    return this.keep('base', await this.refsKey([`refs/remotes/origin/${base}`, `refs/heads/${base}`], true), async () => {
+      for (const ref of [`origin/${base}`, base]) {
+        if (!plainRef(ref)) continue;
+        const r = await this.git(['merge-base', ref, 'HEAD']);
+        const sha = r.stdout.trim();
+        if (r.code === 0 && SHA_RE.test(sha)) return sha;
+      }
+      return undefined;
+    });
   }
 
   async filesChanged(): Promise<string[]> {
@@ -427,9 +486,34 @@ export class PipelineGit implements PipelineGitPort, WorktreeGitPort {
     const base = await this.defaultBranch().catch(() => undefined);
     const rule = branch === base ? 'the default branch' : protectedBy(branch);
     if (rule) return { ok: false, message: `${branch} is ${rule === 'the default branch' ? rule : `a protected branch (${rule})`}, and J.O.B.S never pushes it.` };
+    // A worktree whose push URL
+    // J.O.B.S disabled for chat pushes is pushed to the real address, then given the upstream `push -u` would have written
+    const guarded = await this.git(['config', '--worktree', '--get-all', 'remote.origin.pushurl']);
+    if (guarded.code === 0 && guarded.stdout.split(/\r?\n/).includes(DISABLED_PUSH_URL)) {
+      const target = await this.realOrigin();
+      if (!target) return { ok: false, message: 'This worktree\'s push is guarded for chat jobs and J.O.B.S could not read where origin really points, so nothing was pushed.' };
+      const done = await serialized('<git-config>', async () => {
+        const r = await this.git(['push', target, `refs/heads/${branch}:refs/heads/${branch}`]);
+        if (r.code !== 0) return r;
+        const sha = (await this.git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).stdout.trim();
+        if (sha) await this.git(['update-ref', `refs/remotes/origin/${branch}`, sha]);
+        await this.git(['branch', `--set-upstream-to=origin/${branch}`, branch]);
+        return r;
+      });
+      return done.code === 0 ? { ok: true } : { ok: false, message: hookMessage(done.stdout, done.stderr) };
+    }
     // `push -u` writes the branch's tracking lines into the shared `.git/config`: pushes from runs side by side take their turn.
     const done = await serialized('<git-config>', () => this.git(pushArgs(branch)));
     return done.code === 0 ? { ok: true } : { ok: false, message: hookMessage(done.stdout, done.stderr) };
+  }
+
+  /** Where origin really pushes: its shared push URL (not the chat guard's), else its fetch URL. */
+  private async realOrigin(): Promise<string | undefined> {
+    const shared = await this.git(['config', '--local', '--get-all', 'remote.origin.pushurl']);
+    const first = shared.code === 0 ? shared.stdout.split(/\r?\n/).map((l) => l.trim()).find((l) => l && l !== DISABLED_PUSH_URL) : undefined;
+    if (first) return first;
+    const url = (await this.git(['config', '--get', 'remote.origin.url'])).stdout.trim();
+    return url && !url.startsWith('-') && !/[\0\r\n]/.test(url) ? url : undefined;
   }
 
   async localBranchExists(name: string): Promise<boolean> {
@@ -615,6 +699,11 @@ export class PipelineGit implements PipelineGitPort, WorktreeGitPort {
     return this.step(['restore', '--source=HEAD', '--staged', '--worktree', '--', ...paths]);
   }
 
+  /** Sets these files aside in a named stash (tracked changes and new files alike), which also puts them back as they were at HEAD. */
+  stashPaths(paths: string[], message: string): Promise<GitStep> {
+    return this.step(['stash', 'push', '--include-untracked', '-m', `J.O.B.S put back ${message}`.replace(/[\r\n]+/g, ' ').slice(0, 200), '--', ...paths]);
+  }
+
   async commit(message: string): Promise<CommitResult> {
     // Before anything is staged: a message with spend or budget is refused here, in words (the allow-list refuses it too).
     const spend = pipelineGitRefusal(['commit', '-m', message]);
@@ -627,7 +716,8 @@ export class PipelineGit implements PipelineGitPort, WorktreeGitPort {
     const done = await this.git(['commit', '-m', message]);
     if (done.code !== 0) {
       const text = hookMessage(done.stdout, done.stderr);
-      return { ok: false, nothing: /nothing (added )?to commit/i.test(`${done.stdout}${done.stderr}`), message: text };
+      // 124: the runner's own code for a command it stopped at the time limit
+      return { ok: false, nothing: /nothing (added )?to commit/i.test(`${done.stdout}${done.stderr}`), ...(done.code === 124 ? { timedOut: true as const } : {}), message: text };
     }
     const sha = await this.git(['rev-parse', '--short', 'HEAD']);
     return { ok: true, sha: sha.stdout.trim() };

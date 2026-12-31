@@ -5,6 +5,7 @@
 // come through a port. No `vscode` import.
 
 import { detectFromCatalog } from '../../knowledge/e2e.js';
+import type { E2eScope } from './e2eScope.js';
 import { UNIT_RUNNER_PROGRAMS, UNIT_RUNNERS } from '../../knowledge/testRunners.js';
 import { mapTestStyle } from '../../knowledge/testStyle.js';
 
@@ -33,6 +34,10 @@ export interface SuiteConfig {
   bdd?: string;
   /** The build the policy refused when this suite was saved. Named here so the suite is reported refused, never run without its build. */
   refusedBuild?: { command: string; why: string };
+  /** This suite's own time limit in seconds (an E2E suite that needs more than `timeout.checks.ms`); at least 10. */
+  timeoutSeconds?: number;
+  /** An E2E suite's way to run only the scenarios the change touches (e2eScope.ts); without it, or with nothing to target, it runs whole. */
+  scope?: E2eScope;
 }
 
 /** What is saved per repo (`jobs.checks.repos[<repo>]`) and what the pipeline runs. */
@@ -106,7 +111,7 @@ export function normalizeChecksConfig(raw: unknown): RepoChecksConfig | undefine
   if (Array.isArray(o.tests)) {
     for (const t of o.tests) {
       if (!t || typeof t !== 'object') continue;
-      const { kind, command, framework, build, device, specs, examples, bdd, refusedBuild } = t as Record<string, unknown>;
+      const { kind, command, framework, build, device, specs, examples, bdd, refusedBuild, timeoutSeconds, scope } = t as Record<string, unknown>;
       if (typeof command !== 'string' || command.trim() === '') continue;
       const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v.trim().slice(0, 600) : undefined);
       const ex = Array.isArray(examples) ? examples.map(str).filter((x): x is string => x !== undefined).slice(0, 5) : [];
@@ -119,6 +124,8 @@ export function normalizeChecksConfig(raw: unknown): RepoChecksConfig | undefine
         ...(str(specs) ? { specs: str(specs)! } : {}),
         ...(ex.length ? { examples: ex } : {}),
         ...(str(bdd) ? { bdd: str(bdd)! } : {}),
+        ...(typeof timeoutSeconds === 'number' && Number.isFinite(timeoutSeconds) && timeoutSeconds >= 10 ? { timeoutSeconds: Math.round(timeoutSeconds) } : {}),
+        ...(scopeOf(scope) ? { scope: scopeOf(scope)! } : {}),
         ...(refusedBuild && typeof refusedBuild === 'object' && str((refusedBuild as Record<string, unknown>).command) ? { refusedBuild: { command: str((refusedBuild as Record<string, unknown>).command)!, why: str((refusedBuild as Record<string, unknown>).why) ?? 'refused by the check policy' } } : {}),
       });
     }
@@ -127,6 +134,22 @@ export function normalizeChecksConfig(raw: unknown): RepoChecksConfig | undefine
 }
 
 /** The `jobs.checks.repos` entry for a repo: exact key, then case-insensitive, then by the last two path segments (`host/acme/api` = `acme/api`). */
+/** A suite's `scope` as saved: a command with `{tags}` or `{files}`, an optional path-glob to tags map, an optional join. */
+function scopeOf(v: unknown): E2eScope | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>;
+  const command = typeof o.command === 'string' ? o.command.trim().slice(0, 600) : '';
+  if (!command || !/\{(tags|files)\}/.test(command)) return undefined;
+  const map: Record<string, string[]> = {};
+  if (o.map && typeof o.map === 'object') {
+    for (const [glob, tags] of Object.entries(o.map as Record<string, unknown>)) {
+      const list = (Array.isArray(tags) ? tags : [tags]).filter((t): t is string => typeof t === 'string' && /^@?[\w.:-]+$/.test(t.trim())).map((t) => t.trim());
+      if (glob.trim() && list.length) map[glob.trim()] = list;
+    }
+  }
+  return { command, ...(Object.keys(map).length ? { map } : {}), ...(typeof o.join === 'string' && o.join.length <= 5 ? { join: o.join } : {}) };
+}
+
 export function lookupRepoChecks(map: unknown, repo: string | undefined): RepoChecksConfig | undefined {
   if (!repo || !map || typeof map !== 'object' || Array.isArray(map)) return undefined;
   const want = repo.trim().toLowerCase();

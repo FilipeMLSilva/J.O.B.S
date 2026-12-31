@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GuardedRunner, assertBranch, assertRepo, refusalFor } from './allowList.js';
+import { GuardedRunner, assertBranch, assertRepo, refusalFor, researchRefusalFor } from './allowList.js';
 import { GhCodingAgent, buildIssueBody } from './codingAgent.js';
 import { markWrite } from '../provenance/marker.js';
 import { FakeJira, restIssue } from '../jira/fakeJira.js';
@@ -41,6 +41,36 @@ test('the allow-list names gh read/issue-create commands and refuses merge and e
   assert.match(refusalFor('git', ['push']) ?? '', /allow-list/);
   // `repos/o/r` itself is a read the ticket-branch scan makes (fix 61); a repo's other routes stay refused.
   assert.match(refusalFor('gh', ['api', 'repos/o/r/hooks']) ?? '', /allow-list/);
+});
+
+test('every branch and path name git accepts is accepted; options, `..`, control characters and force refspecs are not', () => {
+  for (const b of ['fix/#123-acentua\u00e7\u00e3o', 'feature/a+b', 'user@host/x', "o'neil/fix", 'a,b=c!(d)']) {
+    assert.equal(assertBranch(b), b);
+    assert.equal(refusalFor('git', ['push', '--set-upstream', 'origin', b]), undefined, b);
+    assert.equal(refusalFor('git', ['diff', `origin/main...${b}`]), undefined, b);
+    assert.equal(refusalFor('gh', ['api', '-X', 'POST', `repos/o/r/branches/${encodeURIComponent(b)}/rename`, '-f', `new_name=${b}`]), undefined, b);
+    assert.equal(refusalFor('gh', ['api', `repos/o/r/compare/main...${encodeURIComponent(b)}`]), undefined, b);
+  }
+  for (const b of ['-x', '+main', 'a..b', 'a b', 'a\tb', 'a\nb', 'a:b', 'a~1', 'a^', 'a?', 'a*', 'a[0]', 'a\\b', '/a', 'a/', 'a//b', 'a.', 'a.lock', '.a', 'a/.b', 'a@{1}', '@']) {
+    assert.throws(() => assertBranch(b), /refused/, JSON.stringify(b));
+    assert.notEqual(refusalFor('git', ['push', '--set-upstream', 'origin', b]), undefined, JSON.stringify(b));
+  }
+  assert.notEqual(refusalFor('gh', ['api', 'repos/o/r/compare/main...%2E%2E']), undefined);
+
+  const sha = 'a'.repeat(40);
+  const dest = (d: string) => researchRefusalFor('git', ['worktree', 'add', '--detach', d, 'origin/fix/#1']);
+  for (const d of ['C:\\Users\\example-user\u00e9\\AppData\\Local\\Temp\\jobs-research-a\\api-1', "C:\\Users\\example-user'Neil\\Temp\\a b\\api-1", '/tmp/a&b (1)/api']) {
+    assert.equal(dest(d), undefined, d);
+    assert.equal(researchRefusalFor('git', ['worktree', 'remove', d]), undefined, d);
+  }
+  for (const d of ['-d', 'C:\\t\\..\\x', '../x', 'a\nb']) assert.notEqual(dest(d), undefined, JSON.stringify(d));
+  for (const f of ['src/\u00fcbersicht.ts', "docs/o'neil notes.md", 'app/[...slug]/p\u00e1gina.tsx', 'a#b/c&d.ts']) {
+    assert.equal(researchRefusalFor('git', ['show', `${sha}:${f}`]), undefined, f);
+    assert.equal(researchRefusalFor('git', ['blame', '--porcelain', '-L', '1,2', '--', f]), undefined, f);
+  }
+  for (const f of ['-x', '../x', 'a/../x', 'a\\..\\x', '/etc/x', 'C:/x', ':(top)x', 'a\u0000b']) {
+    assert.notEqual(researchRefusalFor('git', ['blame', '--porcelain', '-L', '1,2', '--', f]), undefined, JSON.stringify(f));
+  }
 });
 
 test('GuardedRunner refuses before reaching the inner runner', async () => {

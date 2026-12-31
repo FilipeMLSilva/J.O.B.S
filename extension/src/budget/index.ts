@@ -14,6 +14,8 @@ import { getBudgetHub } from './hub.js';
 import { startBudgetHub } from './vscodePortal.js';
 import { setStopReason } from '../control/stopReason.js';
 import { notifyService } from '../notify/register.js';
+import { haltChecks } from '../devagent/pipeline/checks.js';
+import { registerTokenReport } from './tokenReportCommand.js';
 
 const REFRESH_MS = 30_000;
 
@@ -40,6 +42,7 @@ export function startBudget(context: vscode.ExtensionContext, sidecar: BudgetSid
       stopAll: async (reason) => {
         setStopReason(`J.O.B.S stopped itself: ${reason}`);
         await sidecar.request('control/stopAll', {});
+        haltChecks();
         notifyService()?.raise({ type: 'run_stopped', tone: 'needs_you', text: `J.O.B.S stopped everything: ${reason}. Raise the cap in Settings (jobs.budget.creditsPer*) or wait for the period to roll over, then press Resume.` });
       },
     },
@@ -74,6 +77,7 @@ export function startBudget(context: vscode.ExtensionContext, sidecar: BudgetSid
         refresh();
       }
     }),
+    registerTokenReport(context),
     vscode.commands.registerCommand('jobs.showBudget', () => {
       engine.showBudget().catch(() => undefined);
     }),

@@ -16,7 +16,7 @@ import type { DevAgentInput, DevAgentResult, DevAgentUi } from '../engine.js';
 import { NodeCommandRunner } from '../../wizard/nodePorts.js';
 import { PipelineGit, pipelineGitRefusal } from './gitOps.js';
 import type { PublishLifecycle } from '../../jira/lifecycleFeed.js';
-import { AUTO_ALLOW_SETTING, AUTO_ALLOW_WARNING, DEFAULT_PR_TITLE, deliver, prSummaryOf, renderPrBody, renderPrTitle, writeNotReached, type PublishSettings, type VerifiedFacts } from './publish.js';
+import { AUTO_ALLOW_SETTING, AUTO_ALLOW_WARNING, DEFAULT_PR_TITLE, deliver, prSummaryOf, renderPrBody, renderPrTitle, writeNotReached, type PublishSettings, type VerifiedFacts, deliverMany } from './publish.js';
 import { PipelineSession, pipelineResultText, type PostCommitChecks } from './session.js';
 import { cloneWorld } from '../../testFixtures/gitTemplate.js';
 
@@ -100,6 +100,11 @@ interface Opts {
   scanFound?: boolean;
   verdicts?: { acc: string; met: boolean; reason: string }[];
   lifecycle?: PublishLifecycle;
+  /** A Self-Review that passes, so the run is verified (without one the change is "not verified: Self-Review not run"). */
+  reviewed?: boolean;
+  /** How many `gh pr list` / `gh pr create` calls fail first (a dropped connection, an expired sign-in). */
+  listFails?: number;
+  createDrops?: number;
 }
 
 function rig(w: World, opts: Opts = {}) {
@@ -142,6 +147,7 @@ function rig(w: World, opts: Opts = {}) {
     settings: () => ({ commitMessage: '{TICKET} {headline}', branchPattern: 'feature/{TICKET}-{slug}' }),
     trace: (line) => traces.push(line),
     checks,
+    ...(opts.reviewed ? { selfReview: { review: async () => ({ ok: true as const, verdict: 'pass' as const, findings: [], criteria: [{ n: 1, met: true }, { n: 2, met: true }], model: 'review-test' }) } } : {}),
     publish: {
       cwd: w.dir,
       repo: async () => 'ghe.example.test/acme/widget-app',
@@ -152,6 +158,8 @@ function rig(w: World, opts: Opts = {}) {
         async run(command: string, args: string[]): Promise<CommandResult> {
           assert.equal(command, 'gh');
           gh.push({ args });
+          if (args[0] === 'pr' && args[1] === 'list' && opts.listFails && opts.listFails-- > 0) return { code: 1, stdout: '', stderr: 'error connecting to ghe.example.test' };
+          if (args[0] === 'pr' && args[1] === 'create' && opts.createDrops && opts.createDrops-- > 0) return { code: 1, stdout: '', stderr: 'HTTP 401: sign in again' };
           if (args[0] === 'pr' && args[1] === 'list') return { code: 0, stdout: JSON.stringify(opts.open ?? []), stderr: '' };
           if (args[0] === 'pr' && args[1] === 'edit') return { code: 0, stdout: '', stderr: '' };
           if (args[0] === 'pr' && args[1] === 'create') {
@@ -400,10 +408,11 @@ test('gh pr create failing fails the step with gh\'s words and a breakage report
 test('opt-in auto-allow: no prompt for the push or the pull request, each is traced "auto-allowed by setting", and submission.md says so', async () => {
   const w = makeWorld();
   try {
-    const t = rig(w, { answers: [YES], settings: { allowWithoutAsking: true } });
+    // A verified run (Self-Review passed): a change that is not verified always asks for its pull request (the test below)
+    const t = rig(w, { answers: [YES], settings: { allowWithoutAsking: true }, reviewed: true });
     const r = await t.session.run({ ticketKey: 'ABC-123' });
-    assert.equal(r.kind, 'delivered');
-    // The commit-and-push question is not covered by the allow-all setting (the commit is not), so it is asked and answers the push too; the PR is auto-allowed.
+    assert.equal(r.kind, 'delivered', pipelineResultText(r));
+    // Stage M: the commit-and-push question is not covered by the allow-all setting (the commit is not), so it is asked and answers the push too; the PR is auto-allowed.
     assert.deepEqual(t.ui.asked.map((a) => a.title).filter((x) => /pull request/.test(x)), [], 'the pull request was not asked');
     assert.equal(t.ui.asked.filter((a) => /commit and push/.test(a.title)).length, 1);
     const auto = t.traces.filter((l) => /auto-allowed by setting/.test(l));
@@ -652,4 +661,85 @@ test('It says what changed and what was not verified', () => {
   assert.match(body, /## Acceptance criteria\n\n- not judged: the tests check still fails/);
   assert.match(body, /## Tests\n\n- not verified: the tests check still fails/);
   assert.doesNotMatch(body, /no test command was run|Do not rewrite/);
+});
+
+test('A guard keeps that question for the person, even with auto-allow on', async () => {
+  const w = makeWorld();
+  try {
+    const ui = new ScriptedUi([]);
+    const calls: string[] = [];
+    const result = await deliver(
+      {
+        git: new PipelineGit(new NodeCommandRunner(), w.dir),
+        ui,
+        sidecar: { request: async <T>(): Promise<T> => ({ found: false, count: 0, labels: [] }) as T },
+        storagePath: w.storage,
+        trace: () => undefined,
+        publish: { gh: { run: async (_c, a) => (calls.push(a.join(' ')), { code: 0, stdout: '[]', stderr: '' }) }, repo: async () => 'h.example.test/o/r', settings: () => ({ prTitle: DEFAULT_PR_TITLE, allowWithoutAsking: true }) },
+      },
+      { ...FACTS, unverified: 'the tests check still fails (you chose to go on)' },
+    );
+    assert.deepEqual(ui.asked.map((a) => a.title), ['J.O.B.S: open a pull request on h.example.test?'], 'the push was auto-allowed; the pull request was asked');
+    assert.equal(result.kind, 'not_delivered', JSON.stringify(result));
+    assert.ok(!calls.some((c) => c.startsWith('pr create')), 'nothing was opened without the person');
+  } finally {
+    w.done();
+  }
+});
+
+test('Commit & Push names what is already on the branch too', async () => {
+  const w = makeWorld();
+  try {
+    mkdirSync(join(w.dir, 'src'), { recursive: true });
+    writeFileSync(join(w.dir, 'src', 'manual.ts'), 'export const byHand = 1;\n');
+    git(w.dir, 'add', '-A');
+    git(w.dir, 'commit', '-q', '-m', 'ABC-123 by hand');
+    const t = rig(w, { reviewed: true });
+    await t.session.run({ ticketKey: 'ABC-123' });
+    const q = t.ui.asked.find((a) => /commit and push/.test(a.title));
+    assert.match(q?.title ?? '', /commit and push 2 files \(1 in this commit, 1 already on the branch\)/, t.ui.asked.map((a) => a.title).join('\n'));
+    assert.match(q?.detail ?? '', /1 file\(s\) in this commit:\nsrc\/health\.ts[\s\S]*Already on the branch \(committed earlier, pushed with it\), 1 file\(s\):\nsrc\/manual\.ts/);
+  } finally {
+    w.done();
+  }
+});
+
+test('J5-11: a gh step that fails after the push is put to the person, and Try again opens the pull request in the same run', async () => {
+  const w = makeWorld();
+  try {
+    const t = rig(w, { listFails: 1, createDrops: 1, answers: [YES, [/failed\. Try again/, true], [/open a pull request/, true]] });
+    const r = await t.session.run({ ticketKey: 'ABC-123' });
+    assert.equal(r.kind, 'delivered', pipelineResultText(r));
+    assert.equal(t.gh.filter((c) => c.args[1] === 'create').length, 2);
+    assert.equal(t.gh.filter((c) => c.args[1] === 'list').length, 3, 'the second create looked for the pull request first');
+    assert.equal(t.ui.asked.filter((a) => /Try again/.test(a.title)).length, 2);
+  } finally {
+    w.done();
+  }
+});
+
+test('J5-12: with several repos a rejected push is put to the person too, and the repos after it are pushed', async () => {
+  const pushes: string[] = [];
+  let rejects = 1;
+  const git = (repo: string) => ({
+    currentBranch: async () => ({ kind: 'branch', name: FACTS.branch }),
+    defaultBranch: async () => 'main',
+    remoteUrl: async () => 'origin-url',
+    branchDiff: async () => '',
+    diffStat: async () => '',
+    push: async () => (pushes.push(repo), repo === 'acme/api' && rejects-- > 0 ? { ok: false, message: 'rejected: sign in again' } : { ok: true }),
+  });
+  const ui = new ScriptedUi([[/push 2 branches/, true], [/was rejected\. Push again/, true], [/open 2 pull requests/, true]]);
+  const r = await deliverMany(
+    {
+      ui,
+      sidecar: { request: async () => ({}) as never },
+      storagePath: '<storage>',
+      trace: () => undefined,
+      publish: { cwd: '.', repo: async () => 'x', settings: () => ({ prTitle: DEFAULT_PR_TITLE, allowWithoutAsking: false }), writeFile: async () => undefined, gh: { run: async (_c: string, a: string[]) => ({ code: 0, stdout: a[1] === 'list' ? '[]' : 'https://ghe.example.test/acme/x/pull/1\n', stderr: '' }) } },
+    },
+    ['acme/api', 'acme/web'].map((repo) => ({ repo, git: git(repo) as never, ghRepo: async () => `ghe.example.test/${repo}`, facts: FACTS })),
+  );
+  assert.equal(r.kind, 'delivered', JSON.stringify(r));
+  assert.deepEqual(pushes, ['acme/api', 'acme/api', 'acme/web']);
 });

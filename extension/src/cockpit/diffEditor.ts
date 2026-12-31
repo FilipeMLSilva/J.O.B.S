@@ -11,6 +11,7 @@ import * as vscode from 'vscode';
 import { guardWorktreePush } from '../adhoc/chatWorktree.js';
 import { withRepoLock, worktreePathFor } from '../devagent/pipeline/worktree.js';
 import { parseRepoRef } from '../repoRef.js';
+import { baseRef } from './diffBase.js';
 import { parseNumstat, type WorktreeFile } from './diffFiles.js';
 import type { CommandRunner } from '../wizard/ports.js';
 
@@ -155,7 +156,7 @@ async function sides(ports: DiffEditorPorts, t: ChangeTarget, stage?: (s: DiffSt
   stage?.('opening');
   const local = prepared.path;
   if (local) {
-    const base = (await git(ports, local, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])) ?? 'origin/main';
+    const base = await baseRef((args) => git(ports, local, args));
     const mb = (await git(ports, local, ['merge-base', 'HEAD', base])) ?? base;
     return { left: (p) => uriOf({ kind: 'git', cwd: local, ref: mb, path: p }), right: (p) => vscode.Uri.file(path.join(local, p)), where: local };
   }
@@ -202,7 +203,7 @@ export type { WorktreeFile } from './diffFiles.js';
  * changed against where its branch left the default branch (committed or not, new files included), the same base the diff editor opens against.
  */
 export async function worktreeChangeFiles(ports: DiffEditorPorts, worktree: string): Promise<WorktreeFile[]> {
-  const base = (await git(ports, worktree, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])) ?? 'origin/main';
+  const base = await baseRef((args) => git(ports, worktree, args));
   const mb = (await git(ports, worktree, ['merge-base', 'HEAD', base])) ?? 'HEAD';
   const tracked = parseNumstat((await git(ports, worktree, ['diff', '--numstat', mb])) ?? '');
   const fresh = ((await git(ports, worktree, ['ls-files', '--others', '--exclude-standard'])) ?? '').split('\n').map((x) => x.trim()).filter(Boolean);
@@ -218,7 +219,7 @@ export async function worktreeChangeFiles(ports: DiffEditorPorts, worktree: stri
 }
 
 export async function openWorktreeChange(ports: DiffEditorPorts, worktree: string, file: string): Promise<void> {
-  const base = (await git(ports, worktree, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])) ?? 'origin/main';
+  const base = await baseRef((args) => git(ports, worktree, args));
   const mb = (await git(ports, worktree, ['merge-base', 'HEAD', base])) ?? 'HEAD';
   await vscode.commands.executeCommand('vscode.diff', uriOf({ kind: 'git', cwd: worktree, ref: mb, path: file }), vscode.Uri.file(path.join(worktree, file)), `${path.basename(file)} (the run's change)`, { viewColumn: vscode.ViewColumn.Beside, preview: true });
 }

@@ -101,7 +101,8 @@ test('jobs_awsLogs reads one log group in a window, keeps the latest events, one
 test('the kill switch refuses them like every other tool', async () => {
   const { cli, calls } = fakeAws(() => ({ code: 0, stdout: '{}', stderr: '' }));
   const stopped = deps({ sidecar: { request: async <T,>() => ({ stopped: true }) as T }, aws: () => cli });
-  for (const t of AWS_TOOLS) assert.match(await invokeGuarded(t, { args: ['s3', 'ls'], logGroup: 'g' }, stopped), /kill switch/);
+  // Who am I only reads the sign-in; every command (a read through the CLI too) stays refused
+  for (const t of AWS_TOOLS.filter((x) => x.name !== 'jobs_awsWhoAmI')) assert.match(await invokeGuarded(t, { args: ['s3', 'ls'], logGroup: 'g' }, stopped), /kill switch/, t.name);
   assert.equal(calls.length, 0);
 });
 

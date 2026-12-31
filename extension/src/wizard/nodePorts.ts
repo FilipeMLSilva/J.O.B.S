@@ -11,6 +11,7 @@ import type { CommandRunner, FsPort } from './ports.js';
 import type { CommandResult } from './types.js';
 import { TIMED_OUT_CODE } from '../resilience/commandPolicy.js';
 import { runWithPolicy } from '../resilience/commandRunner.js';
+import { clearOwnIndexLock, killTree } from '../resilience/stopTree.js';
 import { TOOL_NAMES, envWithToolDir, nodeResolveHost, resolveTool, type ResolveHost, type ResolvedTool, type ToolName } from './toolResolver.js';
 
 export class NodeFsPort implements FsPort {
@@ -85,18 +86,23 @@ export class NodeCommandRunner implements CommandRunner {
       baseEnv = envWithToolDir(found.path, process.env, this.host.platform);
     }
     return new Promise((resolve) => {
-      execFile(
+      const started = Date.now();
+      let stopped = false;
+      let timer: NodeJS.Timeout | undefined;
+      const child = execFile(
         file,
         args,
-        { env: opts?.env ? { ...baseEnv, ...opts.env } : baseEnv, cwd: opts?.cwd, windowsHide: true, maxBuffer: this.maxBuffer, ...(timeoutMs ? { timeout: timeoutMs } : {}) },
+        { env: opts?.env ? { ...baseEnv, ...opts.env } : baseEnv, cwd: opts?.cwd, windowsHide: true, maxBuffer: this.maxBuffer },
         (err, stdout, stderr) => {
+          clearTimeout(timer);
           if (!err) {
             resolve({ code: 0, stdout, stderr });
             return;
           }
           const errno = err as NodeJS.ErrnoException & { code?: number | string; killed?: boolean; signal?: string };
-          if (timeoutMs && errno.killed && errno.signal) {
+          if (timeoutMs && stopped) {
             // The limit passed and the command was stopped: not "not installed", and not an exit code of its own.
+            if (command === 'git') clearOwnIndexLock(args, opts?.cwd ?? process.cwd(), started);
             resolve({ code: TIMED_OUT_CODE, stdout: stdout ?? '', stderr: `${command} did not finish within ${Math.round(timeoutMs / 1000)} s and was stopped` });
             return;
           }
@@ -119,6 +125,13 @@ export class NodeCommandRunner implements CommandRunner {
           resolve({ code: 127, stdout: stdout ?? '', stderr: stderr || errno.message });
         },
       );
+      // The whole tree, not only the program: a hook's test run would work on unseen after its git is gone.
+      if (timeoutMs) {
+        timer = setTimeout(() => {
+          stopped = true;
+          killTree(child.pid);
+        }, timeoutMs);
+      }
     });
   }
 }

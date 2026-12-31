@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { sleep, waitFor } from './rig.mjs';
+import { askAny, askClick } from './cockpit-ui.mjs';
 import { cleanLayout } from './ui.mjs';
 import { pressCard } from './cards.mjs';
 
@@ -63,32 +64,6 @@ export function seedCopilot(copilot) {
 
 // Expose goes live by default and builds the source with cargo for minutes: not what this feature is about. Long lines of the details document must not wrap (a regex reads one line).
 export const K_SETTINGS = { 'jobs.expose.live': false, 'editor.wordWrap': 'off', '[markdown]': { 'editor.wordWrap': 'off' } };
-
-/** J.O.B.S's own question (one way to ask): an ask card in the cockpit when it shows, else a native modal. Whichever is up and matches `re`. */
-async function askAny(rig, re, ms = 40000) {
-  const cardExpr = String.raw`(() => { const c = document.querySelector('.askcard[data-ask]'); return c ? { text: c.innerText.replace(/\s+/g, ' '), buttons: [...c.querySelectorAll('[data-act=ask]')].map((b) => b.textContent.trim()) } : null; })()`;
-  return waitFor(async () => {
-    const d = await rig.dialogState().catch(() => null);
-    if (d && re.test(`${d.message} ${d.detail}`)) return { kind: 'native', text: `${d.message} ${d.detail}`, buttons: d.buttons };
-    for (const [sid, t] of rig.sessions) {
-      if (t.type !== 'iframe' || !/vscode-webview/.test(t.url)) continue;
-      try {
-        const c = await rig.eval(sid, cardExpr);
-        if (c && re.test(c.text) && (await rig.frameBox(sid))) return { kind: 'card', sid, ...c };
-      } catch {
-        // a webview that is gone
-      }
-    }
-    return null;
-  }, `a question matching ${re}`, ms, 300);
-}
-
-async function askClick(rig, a, labelRe) {
-  if (a.kind === 'native') return rig.clickDialog(labelRe);
-  const ok = await rig.eval(a.sid, `(() => { const b = [...document.querySelectorAll('.askcard [data-act=ask]')].find((x) => ${labelRe}.test(x.textContent.trim())); if (b) b.click(); return !!b; })()`);
-  if (!ok) throw new Error(`the card has no button matching ${labelRe}: ${a.buttons.join(' / ')}`);
-  return 'card';
-}
 
 /** The text of the active editor, read across its pages (Monaco draws only the visible lines): the lines in order, each once. */
 async function editorText(rig) {
@@ -204,12 +179,11 @@ export async function runK(ctx) {
     await rig.installObservers().catch(() => undefined); // idempotent; a workbench reload after the chat.* settings changes would have dropped window.__e2e
     await rig.runId('jobs.turnOff');
     await waitFor(() => blanketKeys().length === 0, 'the blanket settings to be removed', 30000, 500);
-    f.check(JSON.stringify(userSettings()) === JSON.stringify(settingsBefore), 'settings.json is exactly what it was before the blanket', JSON.stringify(userSettings()).slice(0, 160));
+    f.check(JSON.stringify(userSettings()) === JSON.stringify(settingsBefore), 'settings.json is exactly what it was before the blanket', [...new Set([...Object.keys(settingsBefore), ...Object.keys(userSettings())])].filter((x) => JSON.stringify(settingsBefore[x]) !== JSON.stringify(userSettings()[x])).map((x) => `${x}: ${JSON.stringify(settingsBefore[x])} -> ${JSON.stringify(userSettings()[x])}`).join(' | ') || 'same keys and values, another order');
     f.check(!fs.existsSync(path.join(home, '.jobs')), 'the mirror and the snapshot are gone');
     f.check(JSON.stringify(norm(walk(copilot))) === JSON.stringify(before), '~/.copilot is untouched');
-    const toasts = (await rig.seen('toasts', t0)).map((t) => t.msg).join(' | ');
-    const obs = /back exactly as it was/.test(toasts) ? '' : ` [diagnostic: __e2e ${await rig.wbEval('typeof window.__e2e').catch(() => '?')}; toasts now ${JSON.stringify(await rig.toastsNow().catch(() => []))}]`;
-    f.check(/back exactly as it was/.test(toasts), 'it says so', toasts.slice(0, 160) + obs);
+    const said = await waitFor(async () => (await rig.seen('toasts', t0)).find((t) => /back exactly as it was/.test(t.msg)) ?? null, 'the message', 15000, 300).catch(() => undefined);
+    f.check(said, 'it says so', said?.msg ?? '');
     report.cmd('jobs.turnOff', 'PASS', 'palette command, after the blanket was on', 'every setting back exactly; the mirror and snapshot removed');
     await rig.runId('jobs.turnOn');
     await waitFor(() => blanketKeys().length >= 4, 'the blanket to come back', 30000, 500);

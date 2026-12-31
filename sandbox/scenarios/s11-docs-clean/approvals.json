@@ -1,10 +1,20 @@
 [
   {
+    "match": "validate the acceptance criteria",
+    "answer": "y",
+    "note": "the person agrees with what the checker found"
+  },
+  {
     "match": "apply developer agent edits",
     "answer": "y"
   },
   {
-    "match": "commit \\d+ file",
+    "match": "commit and push|commit \\d+ file",
     "answer": "y"
+  },
+  {
+    "match": "open a pull request on",
+    "answer": "n",
+    "note": "not about publishing"
   }
 ]

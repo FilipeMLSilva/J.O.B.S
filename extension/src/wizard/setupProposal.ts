@@ -193,6 +193,8 @@ function repoChoice(f: SetupFacts): Choice {
   f.remotes.forEach((remote) => {
     const ref = parseRepoRef(remote.url);
     if (!ref) return;
+    // `git@github-work:org/repo` is usually an ssh alias, not a host gh can reach; `gh repo view` in the folder answers for it.
+    if (ref.explicitHost && !ref.host.includes('.') && !signed.has(ref.host)) return;
     const folderRank = Math.max(0, f.folders.findIndex((x) => x.path === remote.folder));
     const remoteRank = remote.name === 'origin' ? 0 : remote.name === 'upstream' ? 1 : 2;
     found.push({ ref, remote, folderRank, remoteRank });

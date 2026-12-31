@@ -411,7 +411,7 @@ const UI_INNER = { confirm: async () => false, info() {}, warn() {}, error() {} 
 test('B2: with the kill switch engaged the tests question is declined WITHOUT byPerson (the run stops, nobody said "go on")', async () => {
   const r = gateRig(async () => false, { suspended: 'J.O.B.S is stopped' });
   const a = await r.port.ui(UI_INNER).confirmGate!('tests?', 'd', 'Run again', TESTS_META);
-  assert.deepEqual(a, { action: 'decline' });
+  assert.deepEqual(a, { action: 'decline', dismissed: true }, 'nobody answered it');
   assert.equal(r.gates.pending().length, 0);
 });
 

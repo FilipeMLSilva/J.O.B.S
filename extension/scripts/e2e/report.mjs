@@ -90,6 +90,8 @@ export class Report {
         row.status = 'FAIL';
         row.fails.push(`threw: ${String(e && e.message ? e.message : e).slice(0, 400)}`);
         console.log(`    FAIL  threw: ${e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e}`);
+        // What the window showed when it gave up: the message alone rarely says why.
+        if (this.rig) await f.shot(this.rig, `threw-${id}.png`, 'the window when it threw').catch(() => undefined);
       }
     }
     row.ms = Date.now() - t0;

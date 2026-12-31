@@ -35,12 +35,13 @@ export async function runTopbar(ctx, { screensDir = 'screens' } = {}) {
     f.check(!/J\.O\.B\.S Notifications/.test(await tabsNow()), 'no Notifications editor tab was opened (2.2.0 cut the panel)', await tabsNow());
     await rig.clickIn(sid, '[data-act="bell"]');
     f.check(await waitFor(() => rig.eval(sid, "!document.querySelector('#trayhost .tray')"), 'the tray to close', 8000, 250).catch(() => false), 'the bell again closes the tray (it toggles)');
-    f.step('Autonomous chip opens the Agents screen on its autonomy section');
+    f.step('Autonomous chip opens the Agents page on its Autonomy section (the switches live there)');
     await rig.clickIn(sid, '[data-act="autonomous"]');
     await sleep(2500);
-    const agents = await rig.findWebview("!!document.querySelector('#autonomy')", 20000).catch(() => undefined);
-    f.check(!!agents, 'the Agents screen is open with the autonomy section (#autonomy) showing the skip switches', await tabsNow());
-    await f.shot(rig, path.join(screensDir, 'x10-settings.png'), 'Agents screen on the autonomy switches');
+    const tabs = await tabsNow();
+    const auto = await rig.findWebview("!!document.querySelector('#autonomy')", 15000).then((s) => rig.eval(s, "(() => { const c = document.getElementById('autonomy'), r = c.getBoundingClientRect(); return { seen: r.top < innerHeight && r.bottom > 0, switches: c.querySelectorAll('.setting').length }; })()")).catch(() => null);
+    f.check(auto?.seen === true && auto.switches === 7, 'the seven switches are on screen', JSON.stringify(auto));
+    await f.shot(rig, path.join(screensDir, 'x10-settings.png'), 'Settings on the skip switches');
     f.step('Stop all / Resume');
     await openCockpit(rig, { clean: false });
     const sid2 = await openCockpit(rig, { clean: false });

@@ -16,6 +16,7 @@ import { targetOf } from './target.js';
 import { chatSwitcher, chatSwitchTarget, handoffSessionOf } from '../chats/switchVscode.js';
 import { backgroundChats, backgroundDispatchOn } from '../chats/agentHostVscode.js';
 import { sessionIdOf } from '../chats/agentHost.js';
+import { poTools } from '../chats/poTools.js';
 import { admitPrompt, notePromptSent } from '../chats/chatActivityVscode.js';
 import { ticketLanes } from '../lmtools/ticketLane.js';
 import { resilience } from '../resilience/report.js';
@@ -109,12 +110,12 @@ function registerDispatch(context: vscode.ExtensionContext): void {
           ...(backgroundDispatchOn()
             ? {
                 // One chat per title: a second job for the same chat waits for the first one's session to be linked, then joins it
-                background: ({ role, title, query }: { role: Parameters<typeof chatTitle>[0]; title: string; query: string }) => CHAT_CREATION.run(title, async () => {
+                background: ({ kind, modelRole, role, title, query }) => CHAT_CREATION.run(title, async () => {
                   const sw = chatSwitcher();
                   const known = [handoffSessionOf(title), sw?.uriOf(title)].find((u) => sessionIdOf(u));
                   // an archived chat was put away by the person: the job starts a new one
                   const usable = known && (await sw?.archived(known)) !== true ? known : undefined;
-                  const out = await backgroundChats(context).start({ title, query, ...(HANDOFF_AGENT[role] ? { agent: HANDOFF_AGENT[role] } : {}), ...(usable ? { existing: usable } : {}) });
+                  const out = await backgroundChats(context).start({ title, query, ...(HANDOFF_AGENT[role] ? { agent: HANDOFF_AGENT[role] } : {}), ...(usable ? { existing: usable } : {}), role: modelRole, trigger: kind });
                   sw?.link(title, out.uri);
                   return { chat: out.created ? ('created' as const) : ('focused' as const) };
                 }),
@@ -129,6 +130,7 @@ function registerDispatch(context: vscode.ExtensionContext): void {
           open: (r) => (chatSwitcher()?.expect(chatTitle(r.role, r.key)), openHandoffChat(openPorts(), r)),
           // sent, not only typed: an unarchived chat stays read-only for a moment and keeps the job in its input otherwise.
           submit: async (query, agent) => {
+            poTools.opens({ agent });
             const open = () => Promise.resolve(vscode.commands.executeCommand('workbench.action.chat.open', { ...(agent ? { mode: agent } : {}), query, isPartialQuery: false, blockOnResponse: true }));
             const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
             if (!(await submitUntilSent(open, wait))) console.log('[jobs-dispatch] the chat did not take the job; it is in its input, press Enter to send it');

@@ -92,6 +92,15 @@ export function readSettings() {
 }
 
 export function registerNotify(context: vscode.ExtensionContext, opts: { itemState?: ItemStatePort } = {}): NotifyService {
+  const refresh = (): void => {
+    for (const l of [...changeListeners]) {
+      try {
+        l();
+      } catch {
+        // a listener never breaks the list
+      }
+    }
+  };
   const deps: NotifyDeps = {
     toasts: {
       show: (toast) => {
@@ -131,18 +140,6 @@ export function registerNotify(context: vscode.ExtensionContext, opts: { itemSta
   };
   const svc = new NotifyService(deps);
   service = svc;
-  early.attach((text, severity) => void svc.raise({ type: 'followup', tone: severity === 'info' ? 'info' : 'needs_you', text, toast: false }));
-
-  // A function declaration: `early.attach` above can raise a notice at once, which calls `onChange` before this line has run (a `const` here threw "Cannot access 'refresh' before initialization").
-  function refresh(): void {
-    for (const l of [...changeListeners]) {
-      try {
-        l();
-      } catch {
-        // a listener never breaks the list
-      }
-    }
-  }
 
   setNotifyStatusProvider(() => ({
     unread: svc.unread,
@@ -162,5 +159,7 @@ export function registerNotify(context: vscode.ExtensionContext, opts: { itemSta
   );
   void svc.load().then(refresh);
   refresh();
+  // Last, when all it uses exists: a message raised during the start must find `refresh` defined, or J.O.B.S does not start.
+  early.attach((text, severity) => void svc.raise({ type: 'followup', tone: severity === 'info' ? 'info' : 'needs_you', text, toast: false }));
   return svc;
 }

@@ -624,8 +624,19 @@ if ($sec -and '${which}' -ne 'primary') {
       return true;
     })()`);
   }
-  seen(kind, sinceMs = 0) {
-    return this.wbEval(`window.__e2e ? window.__e2e.${kind}.filter((x) => x.t >= ${sinceMs}) : []`);
+  async seen(kind, sinceMs = 0) {
+    const shown = await this.wbEval(`window.__e2e ? window.__e2e.${kind}.filter((x) => x.t >= ${sinceMs}) : []`);
+    return kind === 'toasts' ? [...shown, ...this.bell(sinceMs)] : shown;
+  }
+
+  /** What J.O.B.S said in its bell: its messages go there and not to VS Code notifications, unless switched on. */
+  bell(sinceMs = 0) {
+    try {
+      const file = path.join(this.w.data, 'User', 'globalStorage', 'filipemlsilva.jobs', 'notify-history.json');
+      return JSON.parse(fs.readFileSync(file, 'utf8')).entries.flatMap((e) => e.lines.map((msg, i) => ({ t: e.lineAts?.[i] ?? e.lastAt, msg, bell: true }))).filter((x) => x.t >= sinceMs);
+    } catch {
+      return []; // nothing said yet
+    }
   }
 
   // ---------------------------------------------------------------------------------------- input

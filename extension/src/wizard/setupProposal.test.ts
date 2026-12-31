@@ -75,6 +75,14 @@ test('repo: two folders with different origins on the same host is undecided; on
 
 // --- 32. Host ----------------------------------------------------------------------------------------------------------------
 
+test('repo: an ssh host alias (no dot, gh not signed in to it) is not proposed as a GitHub or Enterprise host', () => {
+  const f = facts({ gh: { kind: 'signed-in', hosts: ['github.com'] }, folders: [folder('api')], remotes: [remote('origin', 'git@github-work:acme/api.git')] });
+  assert.equal(choiceOf(f, 'repo')!.picked, -1);
+  assert.equal(choiceOf(f, 'githubHost')!.picked, -1);
+  const own = facts({ gh: { kind: 'signed-in', hosts: ['ghe'] }, folders: [folder('api')], remotes: [remote('origin', 'git@ghe:acme/api.git')] });
+  assert.equal(choiceOf(own, 'repo')!.candidates[0]!.value, 'ghe/acme/api', 'a dotless host gh is signed in to is real');
+});
+
 test('host: github.com is never proposed; the repository\'s Enterprise host is, decisively', () => {
   const f = facts({ gh: { kind: 'signed-in', hosts: ['github.com', 'ghe.example.test'] }, folders: [folder('api')], remotes: [remote('origin', 'https://ghe.example.test/acme/widget-api.git')] });
   const c = choiceOf(f, 'githubHost')!;

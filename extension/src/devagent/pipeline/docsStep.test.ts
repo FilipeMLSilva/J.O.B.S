@@ -353,17 +353,16 @@ test('R9: nothing documentable among the touched files skips the step at no cost
   }
 });
 
-test('Docs that could not be written stop the run before the push: no pull request, a trace line, a breakage report, and the result says so', async () => {
+test('docs that could not be written do not stop the change: it goes on marked not verified, with a trace line and a breakage report', async () => {
   const w = makeWorld();
   try {
     const t = rig(w, { docs: 'fail' });
     const r = await t.session.run({ ticketKey: 'ABC-123' });
-    assert.equal(r.kind, 'uncommitted', 'no pull request without its documentation');
-    assert.ok(!t.events.includes('gh:pr-create'));
+    assert.equal(r.kind, 'delivered', pipelineResultText(r));
+    assert.match(r.kind === 'delivered' ? (r.unverified ?? '') : '', /documentation not updated/);
     assert.ok(t.traces.some((l) => /docs failed: the docs were not generated/.test(l)));
     assert.ok(t.sidecarCalls.some((c) => c.method === 'devagent/stepFailed' && c.params.step === 'docs'), 'a breakage report was asked for');
-    assert.match(pipelineResultText(r), /The docs for the touched files could not be updated: the docs were not generated: The model is not available right now\./);
-    assert.match(pipelineResultText(r), /A breakage report was written\./);
+    assert.match(pipelineResultText(r), /The docs for the touched files could not be updated: .*The model is not available right now\./);
   } finally {
     w.done();
   }
@@ -415,7 +414,8 @@ test('R9: with no docs step wired the pipeline is exactly as before (no quote, n
 test('R9: accountable auto-allow applies to the docs approval only when the person enabled it; otherwise it asks (2.5.5: the documentation ticket\'s run)', async () => {
   const w1 = makeWorld();
   try {
-    const t = rig(w1, { establish: true, allowAll: true, answers: [[/commit and push/, true]] });
+    // This host runs no Self-Review, so the change is not verified and its pull request is asked whatever auto-allow says
+    const t = rig(w1, { establish: true, allowAll: true, answers: [[/commit and push/, true], [/open a pull request/, true]] });
     const r = await t.session.run({ ticketKey: 'ABC-123' });
     assert.equal(r.kind, 'delivered');
     assert.equal(t.ui.asked.filter((a) => /docs/.test(a.title)).length, 0, 'auto-allowed: not asked');
@@ -688,4 +688,24 @@ test('A source the docs writer saw only in part is never silent: the header reco
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('J5-8: undoing the docs after a secret finding puts an updated document back and removes only the new one', async () => {
+  const src = join('/r', 'src', 'price.ts');
+  const old = join('/r', 'docs', 'price.md');
+  const fresh = join('/r', 'docs', 'basket.md');
+  const disk = new Map([[src, 'export const price = 2;'], [join('/r', 'src', 'basket.ts'), 'export const basket = 1;'], [old, '# Price\r\n\r\nThe price is 1.\r\n']]);
+  const docs: DocsClosing = {
+    layout: async () => ({ kind: 'mirror', dir: 'docs', strip: 'src/', keepExt: false, matched: 3 }),
+    readText: async (p) => disk.get(p),
+    writeFile: async (p, t) => void disk.set(p, t),
+    removeFile: async (p) => void disk.delete(p),
+    generateEach: async (i) => ((await i.confirm({ files: i.files, modelRequests: 1, inputChars: 1 })) ? { kind: 'done', modelCalls: 1, docs: i.files.map((file) => ({ file, markdown: 'new' })) } : { kind: 'declined' }),
+    update: async () => ({ ok: true, markdown: '# Price 2' }),
+  };
+  const git = { filesChanged: async () => ['src/price.ts', 'src/basket.ts'], blockedFiles: async () => [], pendingDiff: async () => 'diff' } as unknown as DocsStepInput['git'];
+  const out = await docsForRepo({ key: 'ABC-1', git, root: '/r', docs, ui: {} as DocsStepInput['ui'], sidecar: { request: async (m: string) => (m === 'review/scanSecrets' ? { found: true, count: 1, labels: ['token'] } : {}) as never }, storagePath: '/s', commitMessage: 'm', trace: () => undefined, confirm: async () => true });
+  assert.equal(out.kind, 'failed');
+  assert.equal(disk.get(old), '# Price\r\n\r\nThe price is 1.\r\n');
+  assert.equal(disk.has(fresh), false);
 });

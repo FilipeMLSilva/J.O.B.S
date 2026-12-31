@@ -409,7 +409,7 @@ test('only the exact revise lines reset: a line that merely mentions a revision 
 });
 
 test('the session still traces the exact lines the ledger resets on', () => {
-  const src = readFileSync(join(__dirname, '..', 'devagent', 'pipeline', 'session.ts'), 'utf8');
+  const src = sessionSource();
   assert.ok(src.includes("'[jobs-devagent] pipeline sent back for a revision'"));
   assert.ok(src.includes("'[jobs-devagent] pipeline commit sent back for a revision'"));
 });
@@ -520,6 +520,7 @@ test('A takeover run starts with Checkout & Pull; its setup lines stay there unt
 });
 
 import { reviewInProgress } from './ledger.js';
+import { sessionSource } from '../testFixtures/sessionSource.js';
 
 test('A review running in its chat (heard from lately) is only switched to, never sent again; a ready, failed or stale one is dispatched', () => {
   const now = T0 + 10 * 3_600_000;

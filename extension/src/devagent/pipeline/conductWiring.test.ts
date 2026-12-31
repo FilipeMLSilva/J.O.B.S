@@ -20,6 +20,7 @@ import type { StructuredPlan, SubPlan } from './planContract.js';
 import { DEFAULT_PR_TITLE } from './publish.js';
 import { RepoMap } from './repos.js';
 import { PipelineSession, pipelineResultText, stopNeedsYou, type PipelineLocalResult, type WorktreeSupport } from './session.js';
+import { sessionSource } from '../../testFixtures/sessionSource.js';
 
 const REPOS = ['ghe.example.test/acme/svc-a', 'ghe.example.test/acme/svc-b', 'ghe.example.test/acme/svc-c'] as const;
 const DIRS = ['svc-a', 'svc-b', 'svc-c'] as const;
@@ -244,7 +245,7 @@ test('D1 (d): a failing sub-plan stops only its dependents; the independent one 
 });
 
 test('D1 wiring: Development goes through conduct() (the merge is only for the Tests step), and a writer re-entry after a lane escalation is wired', () => {
-  const s = readFileSync(join(__dirname, 'session.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const s = sessionSource();
   assert.match(s, /await conduct\(subs, \{/);
   assert.match(s, /step === 'development' \? this\.conductDevelopment\(ctx, st, extra, scoped\) : scoped\(extra\)/);
   assert.match(s, /this\.enterLane\(st, st\.memo\.planStructured, saved\)/);

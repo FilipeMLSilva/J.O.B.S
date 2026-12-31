@@ -333,8 +333,8 @@ test('GuardedRunner: a refused line never reaches the inner runner; an allowed o
 });
 
 test('assertBranch and assertRepo: plain names pass, option-looking and dotted-parent ones are refused with the name in the message', () => {
-  assert.equal(assertBranch('feature/ABC-1_x.y'), 'feature/ABC-1_x.y');
-  for (const bad of ['', '-x', 'a..b', 'a b', 'a;b', 'a\nb', 'a~1', 'é']) assert.throws(() => assertBranch(bad), { message: `refused: '${bad}' is not a plain branch name` }, JSON.stringify(bad));
+  for (const good of ['feature/ABC-1_x.y', 'fix/correção', 'fix/#42']) assert.equal(assertBranch(good), good);
+  for (const bad of ['', '-x', '+x', 'a..b', 'a b', 'a:b', 'a\nb', 'a~1', 'x.lock']) assert.throws(() => assertBranch(bad), { message: `refused: '${bad}' is not a plain branch name` }, JSON.stringify(bad));
   assert.equal(assertRepo('acme/widget-api'), 'acme/widget-api');
   assert.equal(assertRepo('https://ghe.example.test/acme/widget-api.git'), 'ghe.example.test/acme/widget-api');
 });

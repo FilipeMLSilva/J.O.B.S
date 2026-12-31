@@ -50,6 +50,13 @@ test('proveGithub: both calls succeeding is one passing GitHub proof', async () 
   assert.equal(runner.calls.length, 2);
 });
 
+test('proveGithub with no repository proves the sign-in only, whatever folder the extension host is in', async () => {
+  const runner = new FakeCommandRunner((_cmd, args) => (args[0] === 'auth' ? { code: 0, stdout: '', stderr: 'Logged in' } : { code: 1, stdout: '', stderr: 'fatal: not a git repository' }));
+  const proof = await proveGithub(runner);
+  assert.equal(proof.ok, true);
+  assert.ok(runner.calls.every((c) => c.args[0] === 'auth'));
+});
+
 const H = 'ghe.example.com';
 /** Like gh: `auth status --hostname X` answers for X only; plain `auth status` lists every signed-in host. */
 const statusFor = (hosts: string[]) => (cmd: string, args: string[]) => {

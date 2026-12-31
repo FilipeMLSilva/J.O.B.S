@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sleep, waitFor } from './rig.mjs';
 import { cleanLayout } from './ui.mjs';
-import { openCockpit, cockpitSid, clickUntil } from './cockpit-ui.mjs';
+import { openCockpit, cockpitSid, clickUntil, askAny, askClick } from './cockpit-ui.mjs';
 
 const openSheet = async (rig) => {
   let sid = await openCockpit(rig, { clean: false });
@@ -28,16 +28,14 @@ export async function runExpose(ctx, { screensDir = 'screens' } = {}) {
     const sid = await openSheet(rig);
     const pill = await rig.eval(sid, "(() => { const r = document.querySelector('.sheet [data-data=\"expose\"] .pill'); return r ? r.textContent.trim() : ''; })()");
     f.check(pill === '', 'before exposing, the Expose row has no "On" pill', pill);
-    f.step('press the Expose row: a modal warning, held open so it can be read');
-    // With the cockpit showing, the question is an in-page ask card (pageAskVscode.ts), not a native dialog.
-    await clickUntil(() => rig.clickIn(sid, '.sheet [data-data="expose"]'), async () => !!(await rig.findWebview("!!document.querySelector('.askcard[data-ask]')", 1500).catch(() => undefined)), { tries: 3, settle: 6000 });
-    const dlg = await rig.waitCard(/Expose Mechanism|test environment/i, 20000);
-    const text = dlg.text;
-    f.check(/test environment/i.test(text) && /cannot be undone/i.test(text) && /(uninstall|reinstall)/i.test(text), 'the warning says it is a test environment, cannot be undone inside J.O.B.S, and that the way back is a reinstall', text.slice(0, 220));
-    f.check(/Cancel/i.test(dlg.buttons.join(' ')) && /I understand/i.test(dlg.buttons.join(' ')), 'its buttons include Cancel and "I understand, expose the mechanism" (and "Read the full details")', dlg.buttons.join(' / '));
+    f.step('press the Expose row: the question, held open so it can be read (a card in the cockpit)');
+    rig.approverPaused = true;
+    await rig.clickIn(sid, '.sheet [data-data="expose"]');
+    const q = await askAny(rig, /Expose Mechanism/i, 30000);
+    f.check(/cannot be undone/i.test(q.text), 'the question says it cannot be undone inside J.O.B.S', q.text.slice(0, 400));
+    f.check(q.buttons.some((b) => /Cancel/i.test(b)) && q.buttons.some((b) => /I understand/i.test(b)) && q.buttons.some((b) => /full details/i.test(b)), 'its buttons are Cancel, "Read the full details" and "I understand, expose the mechanism"', q.buttons.join(' / '));
     await f.shot(rig, path.join(screensDir, 'e01-expose-warning.png'), 'the Expose Mechanism warning');
-    f.check(!!(await rig.pressCard(dlg, /^Cancel$/i)), 'Cancel pressed on the card');
-    await waitFor(async () => !(await rig.eval(dlg.sid, "!!document.querySelector('.askcard[data-ask]')").catch(() => false)), 'the declined card to close', 20000, 300);
+    await askClick(rig, q, /^Cancel/i);
     await sleep(2000);
     f.check(!fs.existsSync(root), 'Cancel writes nothing');
   });
@@ -45,9 +43,9 @@ export async function runExpose(ctx, { screensDir = 'screens' } = {}) {
   await report.feature('E02', 'Confirming exposes the mechanism: the folder, the settings mirror, the Expose pill, the Mechanism page', async (f) => {
     await cleanLayout(rig, { keepSidebar: false });
     const sid = await openSheet(rig);
-    await clickUntil(() => rig.clickIn(sid, '.sheet [data-data="expose"]'), async () => fs.existsSync(path.join(root, '.exposed')) || !!(await rig.findWebview("!!document.querySelector('.askcard[data-ask]')", 1500).catch(() => undefined)), { tries: 3, settle: 8000 });
-    const ok = await rig.answerCard(/Expose Mechanism|test environment/i, /I understand/i, 30000);
-    f.check(!!ok.pressed, 'the warning card was confirmed with "I understand"', ok.buttons.join(' / '));
+    await rig.clickIn(sid, '.sheet [data-data="expose"]');
+    await askClick(rig, await askAny(rig, /Expose Mechanism/i, 30000), /I understand/i);
+    rig.approverPaused = false;
     await waitFor(() => fs.existsSync(path.join(root, '.exposed')), 'the .exposed marker', 180000, 1000);
     await sleep(4000);
     const names = fs.readdirSync(root);

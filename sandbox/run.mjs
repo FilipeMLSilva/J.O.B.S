@@ -669,6 +669,12 @@ async function runScenario(id, opts) {
   }
   const pass = xf ? xfail : rawPass;
   const reportFile = writeReport({ id, sc, ctx, results, findings, stamp, pass, expect, tmp });
+  // What the scenario took, one JSON line per scenario (sandbox/baseline.mjs reads them).
+  if (process.env.JOBS_SANDBOX_FIGURES) {
+    const calls = journal.filter((e) => e.who === 'copilot' && typeof e.stdinLen === 'number');
+    const chars = calls.reduce((n, e) => n + e.stdinLen + ((e.argv ?? [])[(e.argv ?? []).indexOf('--prompt') + 1] ?? '').length * ((e.argv ?? []).includes('--prompt') ? 1 : 0), 0);
+    fs.appendFileSync(process.env.JOBS_SANDBOX_FIGURES, `${JSON.stringify({ id, pass, questions: prompts.length, calls: calls.length, tokens: Math.round(chars / 4), ms: totalMs })}\n`);
+  }
   if (!opts.keep) {
     try {
       fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
@@ -682,6 +688,12 @@ async function runScenario(id, opts) {
 }
 
 // ---------------------------------------------------------------------------------------------- the report
+
+/** The reports of one scenario past its newest `keep`: 86 scenarios a pass had left 10,000 files here. The time in the name sorts by itself. */
+export function staleReports(names, id, keep = 5) {
+  const own = names.filter((n) => n.startsWith(`${id}-`) && /^\d{4}-\d\d-\d\dT[\d-]+Z\.md$/.test(n.slice(id.length + 1)));
+  return own.sort().slice(0, Math.max(0, own.length - keep));
+}
 
 function writeReport({ id, sc, ctx, results, findings, stamp, pass, expect, tmp }) {
   const { w, journal, steps, prompts } = ctx;
@@ -731,6 +743,7 @@ function writeReport({ id, sc, ctx, results, findings, stamp, pass, expect, tmp 
   const file = path.join(dirOut, `${id}-${stamp}.md`);
   fs.writeFileSync(file, L.join('\n'));
   fs.writeFileSync(path.join(dirOut, `${id}-latest.md`), L.join('\n'));
+  for (const old of staleReports(fs.readdirSync(dirOut), id)) fs.rmSync(path.join(dirOut, old), { force: true });
   return file;
 }
 

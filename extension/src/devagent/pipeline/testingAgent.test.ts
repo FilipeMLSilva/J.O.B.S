@@ -210,3 +210,19 @@ test('Inspect & Adapt (review): a refusal is a wall to climb past: the next atte
   assert.match(r.prompts[1]!, /attempt 1, cloud: `aws s3 ls` \(`aws s3 ls` refused: /);
   assert.equal(out.verdicts[0]!.status, 'proven');
 });
+
+test('With no load-test runner allowed it is "cannot" up front, and the agent is not asked about it', async () => {
+  const input: TestingInput = { ...INPUT, criteria: ['ACC-1: 50 parallel requests do not take the service down', 'ACC-2: GET /health answers 200'] };
+  const refusesAll = rig([JSON.stringify({ plan: [{ acc: 'ACC-2', status: 'cannot', how: 'n/a', commands: [] }] })], { policy: () => 'not an allowed program' });
+  const out = await runTestingAgent(refusesAll.ports, input);
+  assert.ok(!('error' in out));
+  const acc1 = !('error' in out) ? out.verdicts.find((v) => v.acc === 'ACC-1') : undefined;
+  assert.equal(acc1?.status, 'cannot');
+  assert.match(acc1?.how ?? '', /^a load criterion: .*no load-test runner/);
+  assert.equal(acc1?.attempts, undefined, 'no attempt was spent on it');
+  assert.doesNotMatch(refusesAll.prompts[0] ?? '', /ACC-1: 50 parallel requests/, 'the agent plans only for the others');
+  // a machine that allows a load-test runner keeps it for the agent to try
+  const allows = rig([JSON.stringify({ plan: [] })], { policy: (c) => (c.startsWith('npx --no-install autocannon') ? undefined : 'not an allowed program') });
+  await runTestingAgent(allows.ports, input);
+  assert.match(allows.prompts[0] ?? '', /ACC-1: 50 parallel requests/);
+});

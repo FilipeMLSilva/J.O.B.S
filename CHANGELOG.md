@@ -2,6 +2,52 @@
 
 All notable changes to J.O.B.S are recorded here. Versions follow Major.Minor.Patch.
 
+## 2.5.9 — 2026-12-31
+
+A run that goes on. What J.O.B.S cannot check on this machine (a suite longer than the limit, a missing tool or install, tests that already fail on the base branch) no longer stops the work. It is recorded as **not verified**, said in the pull request, and the push stays your own answer.
+
+### At a glance
+- No spending limit you did not set: the daily limits and the guessed monthly one are gone by default. The settings are still there, and one you already set stays. Once your developer portal budget has been read, J.O.B.S still stops when it is used up.
+- Opus plans, tests and runs Self-Review; every other step and every background job uses Sonnet. Each step's model can still be changed.
+- New command: **J.O.B.S: Token Report** (tokens per ticket, step and model).
+- The PO tools are offered only in PO chats, which takes about 10,000 tokens off every message of a Dev chat. The AWS and ServiceNow tools are offered only when that service is set up.
+- New settings: `jobs.worktree.copyIgnored`, and `timeoutSeconds` on a suite in `jobs.checks.repos`.
+
+### Checks that cannot run
+- A check that hits its time limit, lacks its tool or lacks the project's install is "not verified", with the tool named. It is never a failing test and never sent to a writer to "fix".
+- A suite whose every failing test also fails on the base branch adds no failure, and the pull request says so. Failing test names are read from Jest, Vitest, pytest, Go, node:test, TAP, Mocha, Playwright, PHPUnit, RSpec, Cargo, Gradle, .NET and Xcode output.
+- "Proven by the tests" is said only when a test ran.
+- An import that was already broken, sits in a comment or points at a git-ignored file no longer stops a change.
+
+### Runs that used to stop
+- A failed install, a failed documentation step, a round limit, a refused plan and a writer that errors become a warning or a question with a way on.
+- A rejected push or a failed `gh pr create` asks to try again, and looks for an existing pull request first.
+- Going on past a failing check is your own answer at any point; the pull request names the check that still fails.
+- Branch and file names with accents, `#`, `@` or brackets work everywhere, through one rule.
+
+### Stopping
+- Stop all ends the commands J.O.B.S started, and following a run that just ended never starts a new one.
+- A git command that reaches its time limit is stopped together with everything it started, and the `index.lock` it leaves is removed. A lock from another program is never touched.
+- Closing the push or pull request question without answering is no longer reported as "You declined".
+
+### Writers, reviews and decisions
+- Writers get the files their plan names; a malformed answer is asked again once; "already implemented" is an outcome; a review that saw no code cannot pass.
+- Test weakening is caught in the loop: removed mock resets, deleted snapshots, a spec mostly rewritten.
+- The decisions you make in the chat or on a card travel with the ticket, to the next plan, the review and the pull request.
+
+### Setup, feeds and headless
+- The pull request feed goes past 30; a repository whose default branch is not `main` is found; ssh aliases and partial clones are read.
+- The headless runner reads `jobs.checks.repos` and settings that are objects.
+- The credit ledger is shared between windows.
+
+### Working on J.O.B.S
+- `npm run test:changed` picks tests by the functions a change touches.
+- The pipeline's largest file is ten: `session.ts` holds the flow, and each step has its own layer.
+- `sandbox/baseline.mjs` records what every scenario costs, so a change that makes runs dearer shows.
+
+### Documentation
+- A shorter README with a real recording. The clone address in CONTRIBUTING and the links in the package now point at this repository.
+
 ## 2.5.7 — 2026-12-11
 
 The public repository now carries J.O.B.S's own version number. The first public release was tagged 1.0.0 in its files; it was the 2.5 line, and 2.5.7 continues from there.

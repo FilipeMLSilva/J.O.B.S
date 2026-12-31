@@ -10,7 +10,7 @@ import type { PrDiffPort } from './ports.js';
 import type { PrOwnership } from './prSession.js';
 import { NodeCommandRunner } from '../wizard/nodePorts.js';
 import { discoverCheckouts } from '../devagent/pipeline/repoDiscover.js';
-import { DEFAULT_CHECK_TIMEOUT_MS, ProcessCheckRunner, resolveRepoCommands, runConfiguredChecks } from '../devagent/pipeline/checks.js';
+import { checkTimeoutMs, ProcessCheckRunner, resolveRepoCommands, runConfiguredChecks } from '../devagent/pipeline/checks.js';
 import { makeInstaller } from '../devagent/pipeline/install.js';
 import { readRouting } from '../live/settings.js';
 import { TICKET_KEY_RE } from '../live/ticketSource.js';
@@ -55,7 +55,7 @@ export function reviewIntegration(w: IntegrationWiring): (pr: { repo: string; nu
     tmpRoot: () => tmp,
     install: makeInstaller({ runner: checks, commands: (root) => commandsFor(repo, root), trace }),
     commands: commandsFor,
-    runChecks: (cmds, root) => runConfiguredChecks(cmds, root, checks, DEFAULT_CHECK_TIMEOUT_MS, { at: 'the review worktree', trace }),
+    runChecks: (cmds, root) => runConfiguredChecks(cmds, root, checks, checkTimeoutMs(), { at: 'the review worktree', trace }),
     readerFor: (root) => new CheckoutReader([root]),
     removeDir: async (path) => {
       if (!path.startsWith(join(tmp, WORKTREE_PREFIX))) return; // only a folder J.O.B.S made

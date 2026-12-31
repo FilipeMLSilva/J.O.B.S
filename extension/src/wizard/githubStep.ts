@@ -77,6 +77,8 @@ ${all.stderr}`).hosts.filter((h) => h.ok).map((h) => h.host)])];
     const view = await proveGhRepoView(runner, repo, ref.host);
     return { stepId: 'github', proofId: 'github', label: 'GitHub', ok: view.ok, detail: view.ok ? `signed in to ${ref.host}; ${view.detail}` : view.detail };
   }
+  // With no repository named, `gh repo view` would read the extension host's own folder: the sign-in is all there is to prove.
+  if (!repo) return { stepId: 'github', proofId: 'github', label: 'GitHub', ok: true, detail: `signed in to ${state.host} as ${state.account}; no repository chosen yet` };
   const view = await proveGhRepoView(runner, repo, state.host);
   return {
     stepId: 'github',

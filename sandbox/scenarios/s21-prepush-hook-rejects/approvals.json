@@ -1,6 +1,27 @@
 [
-  { "match": "edit|apply|change", "answer": "y", "note": "the engine's own approval before it writes the edits into the working tree" },
-  { "match": "commit", "answer": "y", "note": "the pipeline's commit approval" },
-  { "match": "push", "answer": "y", "note": "the push is approved; the repo pre-push hook then rejects it" },
-  { "match": "pull request", "answer": "y", "note": "would approve the PR if it were ever asked; the scenario asserts it is not" }
+  {
+    "match": "edit|apply|change",
+    "answer": "y",
+    "note": "the engine's own approval before it writes the edits into the working tree"
+  },
+  {
+    "match": "commit",
+    "answer": "y",
+    "note": "the pipeline's commit approval"
+  },
+  {
+    "match": "was rejected. Push again",
+    "answer": "n",
+    "note": "the person does not push again: the hook would refuse the same commit"
+  },
+  {
+    "match": "push",
+    "answer": "y",
+    "note": "the push is approved; the repo pre-push hook then rejects it"
+  },
+  {
+    "match": "pull request",
+    "answer": "y",
+    "note": "would approve the PR if it were ever asked; the scenario asserts it is not"
+  }
 ]

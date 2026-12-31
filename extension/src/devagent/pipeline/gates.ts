@@ -61,8 +61,9 @@ export type GateAnswer =
   /** `byPerson`: the person's own decline, from the cockpit card or the chat. On the `tests` question ONLY this means "Go on, not verified";
    * a decline from a closed window, the kill switch, a missing gate UI or the end of a run is not consent (the run stops: Needs you). */
   | { action: 'decline'; byPerson?: true }
-  /** Only the named repos proceed; the others keep their commits on their own branch and are reported as not pushed. */
-  | { action: 'approve-subset'; repos: string[] }
+  /** Only the named repos proceed; the others keep their commits on their own branch and are reported as not pushed. On Validation's checklist the
+   * ticked criteria are `criteria` (and `repos` is empty): they were stored as `repos` before, criterion ids in the repos field. */
+  | { action: 'approve-subset'; repos: string[]; criteria?: string[] }
   /** The instructions go to the writer as a fix round; checks and the checker run again, then the SAME step is asked again. */
   | { action: 'revise'; instructions: string }
   /** B6: the person's own pick on a `dispute` question (the cockpit card's buttons). `other` carries their words. Not a chat action: the chat's approve means "the proposal", revise means Other. */
@@ -89,6 +90,8 @@ export interface GateAsk {
   ask?: AskSpec;
   /** Only on Validation: the acceptance criteria, each ticked when the tests proved it; the person ticks the ones they validated. */
   checklist?: ChecklistItem[];
+  /** The send-back J.O.B.S proposes for a loop (the writer's instructions, pre-filled): the question leads with "Approve re-development" (or re-plan). */
+  suggested?: string;
 }
 
 /** One acceptance criterion on the Validation checklist. */
@@ -117,7 +120,9 @@ export type AnswerOutcome = { ok: true; answer: GateAnswer; gate: PendingGate } 
 /** Turns the tool's raw input into a typed answer, or says what is wrong with it. Pure. */
 export function parseAnswerInput(input: Record<string, unknown>): { ok: true; answer: GateAnswer } | { ok: false; message: string } {
   const action = typeof input.action === 'string' ? input.action.trim() : '';
-  const repos = Array.isArray(input.repos) ? input.repos.filter((r): r is string => typeof r === 'string' && r.trim().length > 0).map((r) => r.trim()) : [];
+  const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((r): r is string => typeof r === 'string' && r.trim().length > 0).map((r) => r.trim()) : []);
+  const repos = list(input.repos);
+  const criteria = list(input.criteria);
   const instructions = typeof input.instructions === 'string' ? input.instructions.trim() : '';
   switch (action) {
     case 'approve':
@@ -125,7 +130,8 @@ export function parseAnswerInput(input: Record<string, unknown>): { ok: true; an
     case 'decline':
       return { ok: true, answer: { action: 'decline' } };
     case 'approve-subset':
-      return repos.length > 0 ? { ok: true, answer: { action: 'approve-subset', repos: [...new Set(repos)] } } : { ok: false, message: 'approve-subset needs repos: the names of the repos that may proceed.' };
+      if (criteria.length > 0) return { ok: true, answer: { action: 'approve-subset', repos: [], criteria: [...new Set(criteria)] } };
+      return repos.length > 0 ? { ok: true, answer: { action: 'approve-subset', repos: [...new Set(repos)] } } : { ok: false, message: 'approve-subset needs repos (the repos that may proceed) or, on the Validation checklist, criteria (the ones the person validated).' };
     case 'revise':
       return instructions ? { ok: true, answer: { action: 'revise', instructions } } : { ok: false, message: 'revise needs instructions: what the writer should change.' };
     case 'recheck':
@@ -211,7 +217,7 @@ export class GateRegistry {
   /** Registers a question as pending. Each call is a NEW gate id, also for the same step asked again after a revise. */
   register(ask: GateAsk & { key: string; title: string; message: string }): OpenedGate {
     const gateId = `g${this.prefix}${++this.seq}`;
-    const gate: PendingGate = { gateId, runId: ask.runId, step: ask.step, repos: ask.repos, key: ask.key, title: ask.title, message: ask.message, openedAt: this.now(), ...(ask.dispute ? { dispute: ask.dispute } : {}), ...(ask.ask ? { ask: ask.ask } : {}), ...(ask.checklist?.length ? { checklist: ask.checklist } : {}) };
+    const gate: PendingGate = { gateId, runId: ask.runId, step: ask.step, repos: ask.repos, key: ask.key, title: ask.title, message: ask.message, openedAt: this.now(), ...(ask.dispute ? { dispute: ask.dispute } : {}), ...(ask.ask ? { ask: ask.ask } : {}), ...(ask.checklist?.length ? { checklist: ask.checklist } : {}), ...(ask.suggested?.trim() ? { suggested: ask.suggested.trim() } : {}) };
     let resolve!: (a: GateAnswer) => void;
     const promise = new Promise<GateAnswer>((r) => (resolve = r));
     this.open.set(gateId, { gate, resolve, promise });
@@ -240,8 +246,8 @@ export class GateRegistry {
   answer(runId: string, gateId: string, inAnswer: GateAnswer, via: string = 'the chat'): AnswerOutcome {
     const entry = this.open.get(gateId);
     // A decline that comes from a person's own surface is marked, so the tests question can tell "Go on, not verified" from a closed question.
-    // B6: the same for a pick: `byPerson` is stamped here, by the surface it came from, never trusted from the caller (a RLCD label is made only from it).
-    const answer: GateAnswer =
+    // The same for a pick: `byPerson` is stamped here, by the surface it came from, never trusted from the caller (a RLCD label is made only from it).
+    let answer: GateAnswer =
       inAnswer.action === 'decline' && entry?.gate.step === 'tests' && PERSON_SURFACES.has(via)
         ? { action: 'decline', byPerson: true }
         : inAnswer.action === 'pick'
@@ -258,10 +264,15 @@ export class GateRegistry {
     if (entry.gate.runId !== runId) return { ok: false, reason: 'stale', message: `Gate ${gateId} belongs to another run than ${runId}. Read the pending question again.` };
     if (answer.action === 'approve-subset') {
       // On Validation's checklist the items are the criteria the person validated
-      const known = entry.gate.checklist?.length ? entry.gate.checklist.map((c) => c.id) : entry.gate.repos.map((r) => r.repo);
-      if (answer.repos.length === 0) return { ok: false, reason: 'invalid', message: `approve-subset needs at least one repo. This question lists: ${known.join(', ')}.` };
-      const unknown = answer.repos.filter((r) => !known.includes(r));
-      if (unknown.length > 0) return { ok: false, reason: 'unknown-repo', message: `Unknown repo ${unknown.map((r) => `\`${r}\``).join(', ')}. This question lists: ${known.join(', ')}. Nothing was changed.` };
+      const checklist = !!entry.gate.checklist?.length;
+      const known = checklist ? entry.gate.checklist!.map((c) => c.id) : entry.gate.repos.map((r) => r.repo);
+      const named = checklist ? (answer.criteria?.length ? answer.criteria : answer.repos) : answer.repos;
+      const what = checklist ? 'criterion' : 'repo';
+      if (named.length === 0) return { ok: false, reason: 'invalid', message: `approve-subset needs at least one ${what}. This question lists: ${known.join(', ')}.` };
+      const unknown = named.filter((r) => !known.includes(r));
+      if (unknown.length > 0) return { ok: false, reason: 'unknown-repo', message: `Unknown ${what} ${unknown.map((r) => `\`${r}\``).join(', ')}. This question lists: ${known.join(', ')}. Nothing was changed.` };
+      // The checklist's ticks are kept as criteria
+      if (checklist) answer = { action: 'approve-subset', repos: [], criteria: [...new Set(named)] };
     }
     // The repo question (C1) is a choice: "approve" takes the first candidate; a revision means nothing before any repo is chosen.
     if (entry.gate.step === 'planning' && answer.action === 'revise') {
@@ -338,7 +349,7 @@ function describeShort(a: GateAnswer): string {
     case 'decline':
       return 'declined';
     case 'approve-subset':
-      return `approved for ${a.repos.join(', ')} only`;
+      return a.criteria?.length ? `validated ${a.criteria.join(', ')}` : `approved for ${a.repos.join(', ')} only`;
     case 'revise':
       return 'sent back for a revision';
     case 'pick':
@@ -413,6 +424,7 @@ export function describeAnswer(registry: GateRegistry | undefined, input: Record
     case 'decline':
       return { title: `Decline ${verb.noun}${where}?`, message: `J.O.B.S will not ${verb.do} anything. Allow?${stale}` };
     case 'approve-subset': {
+      if (a.criteria?.length) return { title: `Validate ${a.criteria.join(', ')}${where}?`, message: `J.O.B.S records ${a.criteria.join(', ')} as validated by the person; a criterion not named goes on marked not verified. Allow?${stale}` };
       const rest = all.filter((r) => !a.repos.includes(r));
       const tail = rest.length > 0 ? ` ${names(rest)} ${rest.length === 1 ? 'stays' : 'stay'} committed on ${rest.length === 1 ? 'its' : 'their'} branch and ${rest.length === 1 ? 'is' : 'are'} not ${gate?.step === 'push' ? 'pushed' : 'taken further'}.` : '';
       return { title: `Approve ${verb.noun} for some repos${where}?`, message: `J.O.B.S will ${verb.do} only ${names(a.repos)}.${tail} Allow?${stale}` };

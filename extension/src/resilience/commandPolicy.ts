@@ -7,6 +7,7 @@
 // are safe because gh itself refuses a second pull request for the same head. A comment, a review, an issue or an API write
 // is never repeated: a 502 may have arrived after the write was applied.
 
+import { splitGitGlobals } from '../live/gitCommandLine.js';
 import { isTransientText } from './retry.js';
 import type { TunableKey } from './tunables.js';
 
@@ -32,6 +33,8 @@ const GH_READS = new Set(['pr list', 'pr view', 'pr diff', 'pr status', 'pr chec
 const GH_IDEMPOTENT_WRITES = new Set(['pr create', 'pr edit', 'pr ready']);
 const GIT_NETWORK = new Set(['fetch', 'pull', 'ls-remote', 'clone']);
 const GIT_HOOK = new Set(['commit', 'push']);
+/** Verbs that write a working tree or move history: hooks, LFS and antivirus run inside them and a large repository is slow, so they get the long limit. Reads keep the short one. */
+const GIT_LONG = new Set(['commit', 'push', 'fetch', 'pull', 'clone', 'switch', 'checkout', 'merge', 'worktree add']);
 
 function words(args: string[]): string[] {
   return args.filter((a) => !a.startsWith('-')).slice(0, 2);
@@ -55,7 +58,9 @@ export function planFor(command: string, args: string[]): CommandPlan | undefine
     return { program: 'gh', subject: isApi ? 'api' : two || 'gh', repeatable, verb: 'gh', attemptsKey: 'retry.gh.attempts', timeoutKey: 'timeout.gh.ms' };
   }
   if (command === 'git') {
-    const verb = args.find((a) => !a.startsWith('-')) ?? 'git';
+    const rest = splitGitGlobals(args).args;
+    const verb = rest.find((a) => !a.startsWith('-')) ?? 'git';
+    const long = GIT_LONG.has(verb) || GIT_LONG.has(words(rest).join(' '));
     const hook = GIT_HOOK.has(verb);
     const network = GIT_NETWORK.has(verb) || verb === 'push';
     return {
@@ -65,7 +70,7 @@ export function planFor(command: string, args: string[]): CommandPlan | undefine
       repeatable: true,
       verb: hook ? 'hook' : network ? 'network' : 'local',
       attemptsKey: 'retry.git.attempts',
-      timeoutKey: hook ? 'timeout.git.hookMs' : network ? 'timeout.git.networkMs' : 'timeout.git.localMs',
+      timeoutKey: long ? 'timeout.git.hookMs' : network ? 'timeout.git.networkMs' : 'timeout.git.localMs',
     };
   }
   return undefined;
@@ -90,7 +95,8 @@ export function isTransientResult(plan: CommandPlan, result: CommandOutcome): bo
     return isTransientText(result.stderr) || result.code === TIMED_OUT_CODE;
   }
   if (isGitLock(result)) return true;
-  if (plan.verb === 'network') return GIT_NETWORK_TEXT.test(result.stderr) || result.code === TIMED_OUT_CODE;
+  // Only a short network read is repeated after a time limit: repeating a 30 minute one would be an hour's wait.
+  if (plan.verb === 'network') return GIT_NETWORK_TEXT.test(result.stderr) || (result.code === TIMED_OUT_CODE && plan.timeoutKey === 'timeout.git.networkMs');
   if (plan.verb === 'hook') return plan.subject === 'push' && GIT_NETWORK_TEXT.test(result.stderr) && !/pre-push|hook/i.test(result.stderr);
   return false;
 }
@@ -122,9 +128,12 @@ export function nextStep(plan: CommandPlan, cls: FailureClass, tries: number, ti
     case 'rate-limit':
       return 'Next step: wait for the rate limit to reset (GitHub\'s message says when), then try again. J.O.B.S does not retry this one.';
     case 'timeout':
+      if (plan.program === 'git' && plan.verb === 'local') {
+        return `Next step: run the command by hand to see where it waits. The repository's hooks or a large repository can be the reason. It was stopped after ${secs} s (tunable ${plan.timeoutKey}).`;
+      }
       return `Next step: check the network and the host's status, then try again. The command was stopped after ${secs} s (tunable ${plan.timeoutKey}); it was tried ${tries} time${tries === 1 ? '' : 's'}.`;
     case 'hook-timeout':
-      return `Next step: run the repository's hook by hand to see where it hangs. The command was stopped after ${secs} s (tunable ${plan.timeoutKey}); nothing was repeated, because a hook that hangs once will hang again.`;
+      return `Next step: run the repository's hook by hand to see where it hangs; a large repository can be the reason too. The command was stopped after ${secs} s (tunable ${plan.timeoutKey}); nothing was repeated, because a hook that hangs once will hang again.`;
     case 'lock':
       return 'Next step: another git process holds a lock (an editor\'s git sync is the usual one); close it and try again. If none is running, delete the .lock file the message names.';
     case 'transient':

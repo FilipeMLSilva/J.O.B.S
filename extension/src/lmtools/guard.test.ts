@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { invokeGuarded, LM_TOOLS, type LmToolDeps } from './core.js';
+import { invokeGuarded, KILL_SWITCH_EXEMPT, LM_TOOLS, type LmToolDeps } from './core.js';
 
 function deps(opts: { mode: string; stopped?: boolean; degraded?: string }): { deps: LmToolDeps; methods: string[] } {
   const methods: string[] = [];
@@ -52,12 +52,19 @@ test('Dev-only tools are refused in PO mode, and the PO-only tool in Dev mode', 
   assert.ok(LM_TOOLS.some((t) => t.mode === 'dev') && LM_TOOLS.some((t) => t.mode === 'po'));
 });
 
-test('the kill switch refuses every tool before anything else runs', async () => {
-  for (const def of LM_TOOLS) {
+test('the kill switch refuses every tool before anything else runs, except those that only read, ask the person or write a note', async () => {
+  for (const def of LM_TOOLS.filter((d) => !KILL_SWITCH_EXEMPT.has(d.name))) {
     const h = deps({ mode: 'dev', stopped: true });
     assert.match(await invokeGuarded(def, INPUT, h.deps), /kill switch/, def.name);
     assert.deepEqual(h.methods, ['control/status'], def.name);
   }
+  for (const name of ['jobs_ask', 'jobs_handoffNote', 'jobs_docsSearch']) {
+    const def = LM_TOOLS.find((d) => d.name === name)!;
+    const h = deps({ mode: 'dev', stopped: true });
+    assert.doesNotMatch(await invokeGuarded(def, INPUT, h.deps), /kill switch/, name);
+    assert.ok(!h.methods.includes('control/status'), `${name} does not even ask the switch`);
+  }
+  for (const name of ['jobs_startPipeline', 'jobs_syncPipeline', 'jobs_pushChatJob', 'jobs_answerGate', 'jobs_awsWrite']) assert.ok(!KILL_SWITCH_EXEMPT.has(name), `${name} runs or writes outward: never exempt`);
 });
 
 test('degraded mode refuses every tool', async () => {

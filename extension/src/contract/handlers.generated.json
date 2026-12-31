@@ -125,6 +125,7 @@
     "jobs.toggleKillSwitch": "control/panel.ts",
     "jobs.toggleLiveMode": "expose/index.ts",
     "jobs.toggleMode": "extension.ts",
+    "jobs.tokenReport": "budget/tokenReportCommand.ts",
     "jobs.turnOff": "roster/register.ts",
     "jobs.turnOn": "roster/register.ts",
     "jobs.undoLastAutomaticDecision": "rlcd/index.ts"
@@ -182,6 +183,7 @@
     "jobs_setupSecret": "lmtools/setupTools.ts",
     "jobs_setupVerify": "lmtools/setupTools.ts",
     "jobs_startPipeline": "lmtools/core.ts",
+    "jobs_stopPipeline": "lmtools/core.ts",
     "jobs_storyCheck": "lmtools/core.ts",
     "jobs_syncPipeline": "lmtools/core.ts",
     "jobs_techRefinement": "lmtools/core.ts",

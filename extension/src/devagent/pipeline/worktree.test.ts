@@ -287,6 +287,32 @@ test('a diverged branch is a "Needs you" stop that names the files and changes n
   }
 });
 
+test('J5-9: a pull refused for another reason than divergence (an uncommitted edit the incoming commit touches) is a warning, and the edit stays', async () => {
+  const w = makeWorld();
+  try {
+    const first = await ensure(w).run();
+    assert.ok(first.ok);
+    if (!first.ok) return;
+    writeFileSync(join(first.path, 'a.txt'), 'a\n');
+    git(first.path, 'add', '-A');
+    git(first.path, 'commit', '-q', '-m', 'ABC-123 a');
+    git(first.path, 'push', '-q', '-u', 'origin', BRANCH);
+    git(w.mate, 'fetch', '-q', 'origin');
+    git(w.mate, 'switch', '-q', BRANCH);
+    writeFileSync(join(w.mate, 'a.txt'), 'theirs\n');
+    git(w.mate, 'commit', '-q', '-am', 'ABC-123 b');
+    git(w.mate, 'push', '-q', 'origin', BRANCH);
+    writeFileSync(join(first.path, 'a.txt'), 'mine, not committed\n');
+    const t = ensure(w, { recorded: { branch: BRANCH, path: first.path } });
+    const r = await t.run();
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.ok(t.traces.some((l) => /not brought up to date.*continuing from local/s.test(l)), t.traces.join('\n'));
+    assert.equal(git(first.path, 'status', '--porcelain'), 'M a.txt');
+  } finally {
+    w.done();
+  }
+});
+
 // ---- offline and no origin
 
 test('no network: a warning, and the run carries on from the local default branch', async () => {
@@ -356,29 +382,40 @@ test('A reused worktree with a package.json and no node_modules is installed; wi
     assert.equal(installs.length, 1, 'installed already: not again');
     rmSync(join(first.path, 'node_modules'), { recursive: true });
     ok = false;
+    // J5-10: a failing install is a warning and the run goes on
     const failed = await ensure(w, { install, recorded: { branch: BRANCH, path: first.path } }).run();
-    assert.equal(failed.ok, false);
-    assert.equal(!failed.ok && failed.kind, 'install');
-    assert.match(!failed.ok ? failed.reason : '', /yarn install.*exited with code 1.*was kept as it is/s);
+    assert.equal(failed.ok && failed.how, 'reused');
+    assert.equal(installs.length, 2);
     assert.ok(existsSync(join(first.path, 'package.json')), 'the worktree is kept');
+    // Yarn Plug'n'Play: installed with no node_modules
+    writeFileSync(join(first.path, '.pnp.cjs'), '\n');
+    await ensure(w, { install, recorded: { branch: BRANCH, path: first.path } }).run();
+    assert.equal(installs.length, 2);
   } finally {
     w.done();
   }
 });
 
-test('W3: a failing install is an install stop, the empty worktree is taken away so the next run installs again, and the branch stays', async () => {
+test('J5-10: a failing install in a new worktree keeps it and goes on; a half filled node_modules is installed again; a stop still stops', async () => {
   const w = makeWorld();
   try {
-    const r = await ensure(w, { install: async () => ({ ok: false as const, reason: 'The install command `npm ci` exited with code 1.' }) }).run();
-    assert.equal(r.ok, false);
-    if (r.ok) return;
-    assert.equal(r.kind, 'install');
-    assert.match(r.reason, /npm ci.*exited with code 1.*removed so the next run installs again/s);
-    assert.ok(!existsSync(join(w.root, 'widget-app-worktrees', 'feature-ABC-123-add-a-check')));
-    assert.equal(git(w.main, 'branch', '--list', BRANCH).trim(), BRANCH, 'the branch the worktree made stays');
-    // Again, with a working install: the worktree is made from that existing branch.
-    const ok = await ensure(w, { install: async () => ({ ok: true as const }) }).run();
-    assert.equal(ok.ok && ok.how, 'created');
+    let installs = 0;
+    const half = async (path: string) => {
+      installs++;
+      writeFileSync(join(path, 'package.json'), '{}\n');
+      mkdirSync(join(path, 'node_modules'), { recursive: true });
+      return { ok: false as const, reason: 'The install command `npm ci` exited with code 1.' };
+    };
+    const t = ensure(w, { install: half });
+    const r = await t.run();
+    assert.equal(r.ok && r.how, 'created');
+    if (!r.ok) return;
+    assert.ok(existsSync(r.path));
+    assert.ok(t.traces.some((l) => /setup warning: The install command/.test(l)));
+    await ensure(w, { install: half, recorded: { branch: BRANCH, path: r.path } }).run();
+    assert.equal(installs, 2, 'installed again');
+    const stopped = await ensure(w, { install: async () => ({ ok: false as const, reason: 'stopped', stopped: true }), recorded: { branch: BRANCH, path: r.path } }).run();
+    assert.equal(!stopped.ok && stopped.kind, 'install');
   } finally {
     w.done();
   }
@@ -505,4 +542,41 @@ test('the branch\'s own files are measured against origin/<default>: a local mai
   } finally {
     w.done();
   }
+});
+
+import { readFileSync as readFileNow } from 'node:fs';
+import { copyLocalFiles } from './worktree.js';
+
+test('The listed git-ignored local files are copied into a worktree that lacks them, never over one it has, never from outside the checkout', async () => {
+  const from = mkdtempSync(join(tmpdir(), 'jobs-copy-from-'));
+  const to = mkdtempSync(join(tmpdir(), 'jobs-copy-to-'));
+  try {
+    writeFileSync(join(from, 'secrets.js'), 'module.exports = {};\n');
+    mkdirSync(join(from, 'config'));
+    writeFileSync(join(from, 'config', 'env.config.ts'), 'export default {};\n');
+    mkdirSync(join(to, 'config'));
+    writeFileSync(join(to, 'config', 'env.config.ts'), 'mine\n');
+    const lines: string[] = [];
+    const copied = await copyLocalFiles(from, to, ['secrets.js', 'config/env.config.ts', '../outside.txt', '/etc/hosts', 'missing.json'], (l) => lines.push(l));
+    assert.deepEqual(copied, ['secrets.js']);
+    assert.ok(existsSync(join(to, 'secrets.js')));
+    assert.equal(readFileNow(join(to, 'config', 'env.config.ts'), 'utf8'), 'mine\n', 'not overwritten');
+    assert.ok(lines.some((l) => /missing\.json .* not in/.test(l)));
+  } finally {
+    rmSync(from, { recursive: true, force: true });
+    rmSync(to, { recursive: true, force: true });
+  }
+});
+
+test('The pipeline may push a chat-guarded worktree to origin\'s real address and set its upstream; never a force, a delete or another branch', () => {
+  assert.equal(pipelineGitRefusal(['config', '--worktree', '--get-all', 'remote.origin.pushurl']), undefined);
+  assert.equal(pipelineGitRefusal(['push', 'https://git.example.test/acme/app.git', 'refs/heads/feature/ABC-1:refs/heads/feature/ABC-1']), undefined);
+  assert.equal(pipelineGitRefusal(['push', 'git@git.example.test:acme/app.git', 'refs/heads/feature/ABC-1:refs/heads/feature/ABC-1']), undefined);
+  assert.notEqual(pipelineGitRefusal(['push', 'https://git.example.test/acme/app.git', '+refs/heads/feature/ABC-1:refs/heads/feature/ABC-1']), undefined, 'a force');
+  assert.notEqual(pipelineGitRefusal(['push', 'https://git.example.test/acme/app.git', 'refs/heads/feature/ABC-1:refs/heads/main']), undefined, 'another branch');
+  assert.notEqual(pipelineGitRefusal(['push', '--delete', 'refs/heads/feature/ABC-1:refs/heads/feature/ABC-1']), undefined);
+  assert.equal(pipelineGitRefusal(['branch', '--set-upstream-to=origin/feature/ABC-1', 'feature/ABC-1']), undefined);
+  assert.notEqual(pipelineGitRefusal(['branch', '--set-upstream-to=origin/main', 'feature/ABC-1']), undefined);
+  assert.equal(pipelineGitRefusal(['stash', 'push', '--include-untracked', '-m', 'J.O.B.S put back run-1', '--', 'e2e/new.feature']), undefined);
+  assert.notEqual(pipelineGitRefusal(['stash', 'drop']), undefined);
 });

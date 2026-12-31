@@ -74,8 +74,13 @@ const phaseOf = (i: WorkItem, status: 'queued' | 'running' | 'done' | 'failed' |
   ...(extra.round ? { round: extra.round } : {}),
 });
 
-/** Is this write call the first Development write or the Tests write (the two the team handles)? A revise or a fix round carries its own task and stays one writer. */
+/**
+ * Is this write call the first Development write or the Tests write (the two the team handles)? A revise or a fix round carries its own task and stays one writer.
+ * A Tests FIX round (`extra.fix`) too. The team split the plan into items again
+ * and each item's task left out the failure, so no writer ever saw the expected/received output it was meant to fix.
+ */
 export function teamApplies(req: Pick<WriterRequest, 'step' | 'extra'>): boolean {
+  if (req.extra.fix) return false;
   return req.step === 'tests' || !req.extra.task;
 }
 

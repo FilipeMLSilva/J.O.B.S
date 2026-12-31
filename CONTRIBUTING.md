@@ -16,8 +16,8 @@ help of any size is welcome: a typo, a clearer error message, a test, a bug fix,
 You need Node 20 or newer, a stable Rust toolchain and git. No Jira, GitHub, ServiceNow or Copilot account is needed for the tests.
 
 ```
-git clone https://github.com/FilipeMLSilva/jobs.git
-cd jobs
+git clone https://github.com/FilipeMLSilva/J.O.B.S.git
+cd J.O.B.S
 cargo build --workspace
 cargo test --workspace            # Rust crates, including the sidecar
 (cd extension && npm ci)          # extension dependencies

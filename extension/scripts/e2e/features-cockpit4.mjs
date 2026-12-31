@@ -1,7 +1,7 @@
 // X04 of the 2.0.0 cockpit E2E: chat switching from a row click (T11 and the focus-in-place fix).
 import path from 'node:path';
 import { sleep, waitFor } from './rig.mjs';
-import { openCockpit, cockpitSid, selectRowDom, allTabs, rowsOf, clickUntil } from './cockpit-ui.mjs';
+import { openCockpit, cockpitSid, selectRowDom, allTabs, rowsOf, clickUntil, askAny, askClick } from './cockpit-ui.mjs';
 
 const shotTo = (f, rig, dir, name, label) => f.shot(rig, path.join(dir, name), label);
 
@@ -49,10 +49,11 @@ export async function runCockpit4(ctx, { screensDir = 'screens' } = {}) {
 
     // From here the person has turned the switch on (Settings > Autonomous: "a click also opens the chat").
     // (A switch written by hand is asked about once, in the accountable warning; the person accepts it.)
-    // With the cockpit showing the warning is an in-page ask card, not a native dialog: answer the card.
+    // The question is a card in the cockpit while it shows, else a native modal.
+    rig.approverPaused = true;
     rig.writeSettings({ 'jobs.autonomous.skip.openOnClick': true });
-    const warn = await rig.answerCard(/Turn on autonomous mode/i, /I am accountable/i, 30000);
-    f.check(!!warn.pressed, 'the accountable warning was accepted', `${warn.text.slice(0, 160)} [${warn.buttons.join(' / ')}]`);
+    await askClick(rig, await askAny(rig, /accountable/i, 30000), /I am accountable/i);
+    rig.approverPaused = false;
     await sleep(2500);
     f.step('T11 a (openOnClick on): a click on an item with no chat creates its chat, once');
     await selectRowDom(rig, /ABC-105/);

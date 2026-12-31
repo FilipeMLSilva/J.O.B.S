@@ -270,7 +270,7 @@ export async function docsForRepo(input: DocsStepInput): Promise<DocsOutcome> {
 
     const write = docs.writeFile ?? (async (p: string, t: string) => (await fsp.mkdir(dirname(p), { recursive: true }), void (await fsp.writeFile(p, t, 'utf8'))));
     const remove = docs.removeFile ?? ((p: string) => fsp.rm(p, { force: true }));
-    const written: { file: string; abs: string; docPath: string }[] = [];
+    const written: { file: string; abs: string; docPath: string; /** The text the document had before, undefined for a new one: what an undo puts back. */ before?: string }[] = [];
     const failed: string[] = [];
     const partial: string[] = [];
     for (const d of generated) {
@@ -285,8 +285,9 @@ export async function docsForRepo(input: DocsStepInput): Promise<DocsOutcome> {
         continue;
       }
       const abs = join(input.root, ...docPath.split('/'));
+      const before = await read(abs);
       await write(abs, `${headerOf(d.file, src, d.cut)}\n\n${d.markdown.trim()}\n`);
-      written.push({ file: d.file, abs, docPath });
+      written.push({ file: d.file, abs, docPath, before });
       if (d.cut) partial.push(describeCut(d.file, d.cut));
     }
     for (const u of update) {
@@ -299,12 +300,14 @@ export async function docsForRepo(input: DocsStepInput): Promise<DocsOutcome> {
       }
       const abs = join(input.root, ...u.docPath.split('/'));
       const cut = out.ok ? out.cut : undefined;
+      const before = await read(abs);
       await write(abs, `${headerOf(u.file, u.source, cut)}\n\n${body}\n`);
-      written.push({ file: u.file, abs, docPath: u.docPath });
+      written.push({ file: u.file, abs, docPath: u.docPath, before });
       if (cut) partial.push(describeCut(u.file, cut));
     }
     const undo = async (): Promise<void> => {
-      for (const w of written) await remove(w.abs).catch(() => undefined);
+      // an updated document gets its old text back; only a new one is removed (a tracked document deleted here would be committed by a later run)
+      for (const w of written) await (w.before === undefined ? remove(w.abs) : write(w.abs, w.before)).catch(() => undefined);
     };
     if (written.length === 0) return await fail(`the docs were not generated: ${failed.join('; ')}`);
 

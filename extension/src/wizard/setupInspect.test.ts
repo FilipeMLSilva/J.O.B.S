@@ -19,6 +19,8 @@ test('parseRemotes keeps only the (fetch) lines, with the folder', () => {
     { folder: '/work/api', name: 'upstream', url: 'git@ghe.example.test:acme/widget-api.git' },
   ]);
   assert.deepEqual(parseRemotes('/x', 'origin\thttps://a/b (push)\r\n'), []);
+  // A partial clone prints its filter after `(fetch)`.
+  assert.deepEqual(parseRemotes('/x', 'origin\thttps://a/b.git (fetch) [blob:none]\n').map((r) => r.url), ['https://a/b.git']);
 });
 
 test('ticketKeysIn counts a key once per line, per key, and ignores UTF-8, ISO-8601 and SHA-256', () => {

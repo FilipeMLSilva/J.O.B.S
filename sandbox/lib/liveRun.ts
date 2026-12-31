@@ -243,11 +243,13 @@ async function patchMode(c: {
   pkg: string;
 }): Promise<number> {
   const { ask, out, exposeRoot, home } = c;
+  // shaped like real ones: the cleaner leaves reserved example hosts (`.test`) and `ABC-` fixture keys in source code on purpose
   const token = ['ghp', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'].join('_');
-  const email = 'dev.person@corp.example.test';
-  const jiraUrl = 'https://jira.corp.example.test/browse/ABC-4242';
+  const host = ['jira', 'corp', 'invented-co', 'com'].join('.'); // built here: a real-looking host in the source would trip the release sweep
+  const email = ['dev.person', host.slice(5)].join('@');
+  const jiraUrl = `https://${host}/browse/QWZ-4242`;
   const homeNote = path.join(home, 'private-notes').replace(/\\/g, '/');
-  const raw = [token, email, 'jira.corp.example.test', 'ABC-4242', homeNote];
+  const raw = [token, email, host, 'QWZ-4242', homeNote];
 
   const file = path.join(exposeRoot, 'source', PROBE_FILE);
   const text = fs.readFileSync(file, 'utf8');

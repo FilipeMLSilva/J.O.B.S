@@ -189,9 +189,9 @@ export const HARDLINES: readonly Hardline[] = [
     kind: 'rule',
     mode: 'enforce',
     description: 'A change that imports a file that does not exist (relative, or through a tsconfig paths alias) stops at the Checks step with the import named; Warn lets the repository’s own checks run anyway.',
-    owners: ['devagent/pipeline/imports.ts', 'devagent/pipeline/session.ts'],
+    owners: ['devagent/pipeline/imports.ts', 'devagent/pipeline/sessionChecks.ts'],
     symbol: 'missingImports (resolves ESM ./x.js to x.ts and tsconfig paths), applied before the repository’s checks',
-    sites: [{ file: 'devagent/pipeline/session.ts', call: "hardlines.check('missing-imports'" }],
+    sites: [{ file: 'devagent/pipeline/sessionChecks.ts', call: "hardlines.check('missing-imports'" }],
   },
   {
     id: 'itsm-create-asks',

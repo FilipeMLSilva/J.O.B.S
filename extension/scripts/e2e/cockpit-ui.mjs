@@ -204,3 +204,29 @@ export async function readFocus(rig, { settle = 300 } = {}) {
   const sid = await cockpitSid(rig);
   return { sid, text: await focusText(rig, sid), buttons: await focusButtons(rig, sid) };
 }
+
+/** J.O.B.S's own question (one way to ask): an ask card in the cockpit when it shows, else a native modal. Whichever is up and matches `re`. */
+export async function askAny(rig, re, ms = 40000) {
+  const cardExpr = String.raw`(() => { const c = document.querySelector('.askcard[data-ask]'); return c ? { text: c.innerText.replace(/\s+/g, ' '), buttons: [...c.querySelectorAll('[data-act=ask]')].map((b) => b.textContent.trim()) } : null; })()`;
+  return waitFor(async () => {
+    const d = await rig.dialogState().catch(() => null);
+    if (d && re.test(`${d.message} ${d.detail}`)) return { kind: 'native', text: `${d.message} ${d.detail}`, buttons: d.buttons };
+    for (const [sid, t] of rig.sessions) {
+      if (t.type !== 'iframe' || !/vscode-webview/.test(t.url)) continue;
+      try {
+        const c = await rig.eval(sid, cardExpr);
+        if (c && re.test(c.text) && (await rig.frameBox(sid))) return { kind: 'card', sid, ...c };
+      } catch {
+        // a webview that is gone
+      }
+    }
+    return null;
+  }, `a question matching ${re}`, ms, 300);
+}
+
+export async function askClick(rig, a, labelRe) {
+  if (a.kind === 'native') return rig.clickDialog(labelRe);
+  const ok = await rig.eval(a.sid, `(() => { const b = [...document.querySelectorAll('.askcard [data-act=ask]')].find((x) => ${labelRe}.test(x.textContent.trim())); if (b) b.click(); return !!b; })()`);
+  if (!ok) throw new Error(`the card has no button matching ${labelRe}: ${a.buttons.join(' / ')}`);
+  return 'card';
+}

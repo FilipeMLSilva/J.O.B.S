@@ -367,8 +367,10 @@ test('roster: the Self-Reviewer is merged into J.O.B.S Review (self mode), J.O.B
   for (const f of fs.readdirSync(path.join(root, 'agents'))) assert.doesNotMatch(read(`agents/${f}`), /J\.O\.B\.S (Reviewer|Setup\b(?! Wizard))/, f);
 });
 
-const OPUS_AGENTS = new Set(['jobs-dev.agent.md', 'jobs-po.agent.md', 'jobs-planner.agent.md']);
-test('models: Dev, PO and the Planner prefer Claude Opus (Sonnet as backup), every other agent Claude Sonnet (qualified `<model> (copilot)` names)', () => {
+// Opus costs the most: only the agents that plan (the Planner) or judge tests (Testing) ask for it. The chats the person opens (Dev, PO) conduct
+// and run on Sonnet; the pipeline they call picks its own model per step.
+const OPUS_AGENTS = new Set(['jobs-planner.agent.md', 'jobs-testing.agent.md']);
+test('models: the Planner and Testing prefer Claude Opus (Sonnet as backup), every other agent Claude Sonnet (qualified `<model> (copilot)` names)', () => {
   for (const f of fs.readdirSync(path.join(root, 'agents'))) {
     const m = /^model:\s*(.*)$/m.exec(frontMatter(read(`agents/${f}`)))?.[1];
     assert.equal(m, OPUS_AGENTS.has(f) ? "['Claude Opus 5.5 (copilot)', 'Claude Sonnet 5.5 (copilot)']" : "['Claude Sonnet 5.5 (copilot)']", f);

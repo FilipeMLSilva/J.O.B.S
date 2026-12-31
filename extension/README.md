@@ -7,7 +7,7 @@ J.O.B.S is a cockpit inside VS Code for developers and product owners. A small R
 - **Dev mode.** Takes a Jira ticket through Research, Planning, Development, Self-Review, Validation, Tests, Checks, Documentation, Commit & Push and a pull request. Each run works in its own git worktree, so your open folder is never switched. It also reviews pull requests in depth and drafts one batched review for you to approve.
 - **PO mode.** Finds ambiguity in stories, proposes findings and cited gap-fills, turns gaps into questions, and creates or refines stories once you approve.
 - **ITSM.** Reads and updates ServiceNow records through its own REST client: a queue, a focus view, SLA cards, routing rules and chat tools.
-- **Budget.** Counts model requests and tokens per run and per day, shows an estimate in Copilot credits, and stops a run that goes over its limit.
+- **Budget.** Counts model requests and tokens per run and per day, shows an estimate in Copilot credits, and stops a run that goes over its limit. **J.O.B.S: Token Report** shows where the tokens went (by ticket, step, model and day, and every turn that ran on another model than asked), on your screen only.
 - **Headless.** The same sidecar and pipelines run from a terminal without VS Code (`headless/`), with gates answered in the terminal.
 - **Also.** A local activity record with an on-open briefing, a standup summary with proposed Jira worklogs, docs generation and search, multi-repository routing, and a health report.
 

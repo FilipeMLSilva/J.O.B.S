@@ -68,7 +68,8 @@ export function makeInstaller(deps: InstallerDeps): (root: string) => Promise<In
     const how = r.timedOut ? `did not finish within ${Math.round(timeoutMs / 1000)} s and was stopped` : `exited with code ${r.code}`;
     return {
       ok: false,
-      reason: `The install command \`${found.command}\` ${how} in the new worktree ${root}, so nothing was written. Fix the install (registry, sign-in, lockfile), then run the ticket again; the worktree is kept.\n${tailOf(r.output, 1500)}`,
+      reason: `The install command \`${found.command}\` ${how} in the worktree ${root}. Fix the install (registry, sign-in, lockfile) and the next run installs again.\n${tailOf(r.output, 1500)}`,
+      ...(r.stopped ? { stopped: true } : {}),
     };
   };
 }

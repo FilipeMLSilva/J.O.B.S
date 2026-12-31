@@ -1,8 +1,40 @@
 [
-  { "match": "apply developer agent edits", "answer": "y" },
-  { "match": "commit and push", "answer": "y", "note": "run 1: killed right after the commit" },
-  { "match": "open a pull request on", "answer": "n", "note": "not about publishing" },
-  { "match": "apply developer agent edits", "answer": "y" },
-  { "match": "commit and push", "answer": "y", "note": "run 2 (the resume), if it asks again" },
-  { "match": "open a pull request on", "answer": "n", "note": "not about publishing" }
+  {
+    "match": "validate the acceptance criteria",
+    "answer": "y",
+    "note": "the person agrees with what the checker found"
+  },
+  {
+    "match": "validate the acceptance criteria",
+    "answer": "y",
+    "note": "run 2 asks it again: the change is the same, the run is new"
+  },
+  {
+    "match": "apply developer agent edits",
+    "answer": "y"
+  },
+  {
+    "match": "commit and push",
+    "answer": "y",
+    "note": "run 1: killed right after the commit"
+  },
+  {
+    "match": "open a pull request on",
+    "answer": "n",
+    "note": "not about publishing"
+  },
+  {
+    "match": "apply developer agent edits",
+    "answer": "y"
+  },
+  {
+    "match": "commit and push",
+    "answer": "y",
+    "note": "run 2 (the resume), if it asks again"
+  },
+  {
+    "match": "open a pull request on",
+    "answer": "n",
+    "note": "not about publishing"
+  }
 ]

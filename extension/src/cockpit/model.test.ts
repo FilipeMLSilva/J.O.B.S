@@ -802,3 +802,12 @@ test('A long log line is clipped in the row and whole in its hover', () => {
   assert.equal(e.full, long);
   assert.equal(logEvent('11:36 short line', 0).full, undefined);
 });
+
+test('A ticket\'s dev run, waiting at the PR stage, joins its pull requests\' group instead of being a second row of the same ticket', () => {
+  const runs: RunInput[] = [{ key: 'ABC-1', title: 'ABC-1: three repos', status: 'waiting', gate: 'decision' }];
+  const items = groupByTicket(buildQueue({ now: G_NOW, me: { github: 'alice-dev' }, prs: [gpr('h.example.test/acme/api', 1, '[ABC-1] api part'), gpr('h.example.test/acme/web', 2, '[ABC-1] web part'), gpr('h.example.test/acme/ios', 3, '[ABC-1] ios part')], runs }).items, gkeys);
+  const abc = items.filter((i) => i.key === 'ABC-1' || i.ref.key === 'ABC-1');
+  assert.equal(abc.length, 1, abc.map((i) => `${i.kind}:${i.key}`).join(', '));
+  assert.equal(abc[0]!.kind, 'prgroup');
+  assert.ok(abc[0]!.children?.some((c) => c.kind === 'run'), 'the run is a row inside the group');
+});

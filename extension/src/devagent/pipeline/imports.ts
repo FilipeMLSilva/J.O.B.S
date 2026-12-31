@@ -3,7 +3,9 @@
 // and Python. Read only; no `vscode` import.
 
 import { promises as fsp } from 'node:fs';
-import { dirname, join, normalize, relative } from 'node:path';
+import { builtinModules } from 'node:module';
+import { dirname, extname, join, normalize, relative } from 'node:path';
+import { gitIgnored } from './checks.js';
 
 const JS_FILE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/;
 // Any quoted specifier is read; a relative one is always checked, a bare one only when a tsconfig `paths` pattern claims it.
@@ -33,6 +35,27 @@ export interface MissingImport {
   target: string;
   /** Files with the same name elsewhere in the folder above, the likely meaning. */
   near: string[];
+}
+
+/**
+ * Node's own modules are never files of the repository.
+ */
+const BUILTINS = new Set(builtinModules.flatMap((m) => [m, m.replace(/^node:/, '')]));
+export function isNodeBuiltin(spec: string): boolean {
+  if (spec.startsWith('node:')) return true;
+  return BUILTINS.has(spec) || BUILTINS.has(spec.split('/')[0]!);
+}
+
+/** The package a bare specifier names: `lodash/fp` is `lodash`, `@scope/pkg/x` is `@scope/pkg`. */
+const packageOf = (spec: string): string => spec.split('/').slice(0, spec.startsWith('@') ? 2 : 1).join('/');
+
+/** A bare specifier installed in a `node_modules` at or above `fromDir` (up to `root`): TypeScript falls back to it when no paths target resolves. */
+async function installedPackage(root: string, fromDir: string, spec: string): Promise<boolean> {
+  const stop = normalize(root);
+  for (let dir = normalize(fromDir); ; dir = dirname(dir)) {
+    if (await exists(join(dir, 'node_modules', packageOf(spec)))) return true;
+    if (dir === stop || dirname(dir) === dir) return false;
+  }
 }
 
 const exists = (p: string): Promise<boolean> => fsp.access(p).then(() => true, () => false);
@@ -149,8 +172,90 @@ function pathsTargets(cfg: PathsConfig, spec: string): string[] | undefined {
   return best?.targets;
 }
 
-/** The relative imports in `files` (repository-relative, changed by the run) that resolve to no file. Never throws. */
-export async function missingImports(root: string, files: readonly string[]): Promise<MissingImport[]> {
+/** The text with JS comments blanked, line breaks kept: a commented-out import is not an import. A quote ends at its line, so a stray one spoils one line only. */
+function withoutComments(text: string): string {
+  let out = '';
+  let quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (quote) {
+      if (c === '\\') {
+        out += c + (text[i + 1] ?? '');
+        i++;
+        continue;
+      }
+      if (c === quote || (c === '\n' && quote !== '`')) quote = '';
+    } else if (c === '/' && text[i + 1] === '/') {
+      while (i + 1 < text.length && text[i + 1] !== '\n') i++;
+      continue;
+    } else if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end >= 0) {
+        out += text.slice(i, end + 2).replace(/[^\n]/g, '');
+        i = end + 1;
+        continue;
+      }
+    } else if (c === "'" || c === '"' || c === '`') quote = c;
+    out += c;
+  }
+  return out;
+}
+
+/** What a unified diff did: the lines each file gained (trimmed text, since line numbers differ between its committed and pending halves) and the files it removed. */
+function readDiff(diff: string): { added: Map<string, Set<string>>; removed: string[] } {
+  const added = new Map<string, Set<string>>();
+  const removed: string[] = [];
+  let lines: Set<string> | undefined;
+  let from = '';
+  let header = false;
+  for (const l of diff.split(/\r?\n/)) {
+    if (l.startsWith('diff --git ')) {
+      header = true;
+      lines = undefined;
+    } else if (header && l.startsWith('rename from ')) removed.push(l.slice(12));
+    else if (header && l.startsWith('rename to ')) {
+      const to = l.slice(10);
+      lines = added.get(to) ?? new Set();
+      added.set(to, lines);
+    } else if (header && l.startsWith('--- ')) from = l.slice(4).replace(/^[aciw]\//, '');
+    else if (header && l.startsWith('+++ ')) {
+      const to = l.slice(4).replace(/\t$/, '').replace(/^[bciw]\//, '');
+      if (to === '/dev/null') removed.push(from);
+      else {
+        lines = added.get(to) ?? new Set();
+        added.set(to, lines);
+      }
+    } else if (l.startsWith('@@')) header = false;
+    else if (!header && l.startsWith('+')) lines?.add(l.slice(1).trim());
+  }
+  return { added, removed };
+}
+
+/**
+ * Does git ignore what an import points at (a generated file, absent from a fresh worktree)? A rule that also ignores any other name with that extension
+ * (`*.js` in a TypeScript repository) says nothing about this target. Not a git checkout, or no git: no.
+ */
+async function gitIgnores(root: string, base: string): Promise<boolean> {
+  const rel = relative(root, base).replace(/\\/g, '/');
+  const probe = join(dirname(rel), 'jobs-probe-name').replace(/\\/g, '/');
+  const pairs: [string, string][] = [];
+  const own = extname(rel);
+  pairs.push([rel, `${probe}${own}`]);
+  for (const e of [...JS_EXTS.slice(1), '.py']) pairs.push([`${rel}${e}`, `${probe}${e}`]);
+  // the folders above it: a whole ignored folder (the control beside the target is ignored there too, so it is asked apart)
+  const folders: string[] = [];
+  for (let d = dirname(rel); d !== '.' && d !== dirname(d); d = dirname(d)) folders.push(`${d.replace(/\\/g, '/')}/`);
+  const ignored = await gitIgnored(root, [...pairs.flat(), ...folders]);
+  return folders.some((f) => ignored.has(f)) || pairs.some(([target, control]) => ignored.has(target) && !ignored.has(control));
+}
+
+/** The relative imports in `files` (repository-relative, changed by the run) that resolve to no file. Never throws.
+ * With the change's unified `diff`, only the import lines it adds are judged (and older ones pointing at a file it removes): the rest was so before the run.
+ * A file the diff does not show is judged whole. Comments and targets git ignores are never reported.
+ */
+export async function missingImports(root: string, files: readonly string[], options: { diff?: string } = {}): Promise<MissingImport[]> {
+  const change = options.diff ? readDiff(options.diff) : undefined;
+  const gone = (change?.removed ?? []).map((p) => p.replace(/(\.d)?\.[^./]+$/, ''));
   const out: MissingImport[] = [];
   const pathsCache = new Map<string, PathsConfig | null>();
   for (const file of files) {
@@ -158,7 +263,9 @@ export async function missingImports(root: string, files: readonly string[]): Pr
     if (!JS_FILE.test(file) && !py) continue;
     const text = await fsp.readFile(join(root, file), 'utf8').catch(() => undefined);
     if (text === undefined) continue;
-    const lines = text.split(/\r?\n/);
+    const lines = (py ? text : withoutComments(text)).split(/\r?\n/);
+    const raw = text.split(/\r?\n/);
+    const added = change?.added.get(file.replace(/\\/g, '/'));
     const seen = new Set<string>();
     lines.forEach((l, i) => {
       if (py) {
@@ -168,6 +275,13 @@ export async function missingImports(root: string, files: readonly string[]): Pr
       }
       for (const re of JS_SPEC) for (const m of l.matchAll(re)) seen.add(`${i}\u0000${m[1]}`);
     });
+    const report = async (i: number, spec: string, base: string): Promise<void> => {
+      const target = relative(root, base).replace(/\\/g, '/');
+      const stem = target.replace(/\.(?:js|jsx|mjs|cjs|ts|tsx)$/, '');
+      if (added && !added.has(raw[i]!.trim()) && !gone.some((g) => g === stem || g === `${stem}/index`)) return;
+      if (await gitIgnores(root, base)) return;
+      out.push({ file, line: i + 1, spec, target, near: await nearby(root, base) });
+    };
     for (const entry of seen) {
       const [i, a, b] = entry.split('\u0000') as [string, string, string?];
       let base: string;
@@ -182,6 +296,7 @@ export async function missingImports(root: string, files: readonly string[]): Pr
         base = normalize(join(root, dirname(file), a.replace(/[?#].*$/, '')));
       } else {
         // A bare specifier is judged only when a tsconfig `paths` pattern claims it (an alias into the repository's own files).
+        if (isNodeBuiltin(a)) continue;
         const cfg = await pathsConfigFor(root, join(root, dirname(file)), pathsCache);
         const targets = cfg ? pathsTargets(cfg, a) : undefined;
         if (!cfg || !targets?.length) continue;
@@ -189,14 +304,15 @@ export async function missingImports(root: string, files: readonly string[]): Pr
         let ok = false;
         for (const b2 of bases) if (b2.startsWith(normalize(root)) && (await resolvesJs(b2))) ok = true;
         if (ok || bases.some((b2) => !b2.startsWith(normalize(root)))) continue;
+        if (await installedPackage(root, join(root, dirname(file)), a)) continue;
         spec = a;
         base = bases[0]!;
-        out.push({ file, line: Number(i) + 1, spec, target: relative(root, base).replace(/\\/g, '/'), near: await nearby(root, base) });
+        await report(Number(i), spec, base);
         continue;
       }
       if (!base.startsWith(normalize(root))) continue; // outside the checkout: not ours to judge
       if (py ? await resolvesPy(base) : await resolvesJs(base)) continue;
-      out.push({ file, line: Number(i) + 1, spec, target: relative(root, base).replace(/\\/g, '/'), near: await nearby(root, base) });
+      await report(Number(i), spec, base);
     }
   }
   return out;

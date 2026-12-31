@@ -4,7 +4,9 @@ import * as vscode from 'vscode';
 import { modeChanges } from '../mode/modeChanges.js';
 import { currentMode } from '../mode/statusBar.js';
 import type { ExecMode } from '../wizard/types.js';
+import { PO_TOOLS_KEY } from './agents.js';
 import { DEFAULT_MODE_SETTING, defaultAgentWrite } from './defaultAgent.js';
+import { poTools } from './poTools.js';
 
 async function apply(mode: ExecMode | undefined): Promise<void> {
   const cfg = vscode.workspace.getConfiguration();
@@ -17,5 +19,7 @@ async function apply(mode: ExecMode | undefined): Promise<void> {
 export function registerDefaultAgent(context: vscode.ExtensionContext): void {
   const run = (mode: ExecMode | undefined): void => void apply(mode).catch((err: unknown) => console.log(`[jobs-agents] default agent not set: ${err instanceof Error ? err.message : String(err)}`));
   context.subscriptions.push(modeChanges.on(run));
+  poTools.wire({ mode: currentMode, set: (v) => void vscode.commands.executeCommand('setContext', PO_TOOLS_KEY, v) });
+  context.subscriptions.push(modeChanges.on(() => poTools.update()));
   run(currentMode());
 }

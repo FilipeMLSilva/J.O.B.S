@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { sessionSource } from '../../testFixtures/sessionSource.js';
 
 const pkg = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'package.json'), 'utf8')) as { contributes: { configuration: { properties?: Record<string, Record<string, unknown>> }[] | { properties?: Record<string, Record<string, unknown>> } } };
 const sections = Array.isArray(pkg.contributes.configuration) ? pkg.contributes.configuration : [pkg.contributes.configuration];
@@ -28,6 +29,6 @@ test('D4 (8): the code reads both settings (host.ts), and the conductor cap is t
   const host = readFileSync(join(__dirname, 'host.ts'), 'utf8');
   assert.match(host, /getConfiguration\('jobs\.pipeline'\)\.get<boolean>\('directLane'\)/);
   assert.match(host, /getConfiguration\('jobs\.pipeline'\)\.get<number>\('agentsAtOnce'\)/);
-  const session = readFileSync(join(__dirname, 'session.ts'), 'utf8');
+  const session = sessionSource();
   assert.match(session, /agentsAtOnce\?\.\(\)/);
 });

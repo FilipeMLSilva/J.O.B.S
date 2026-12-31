@@ -21,7 +21,8 @@ export function budgetParams(read?: () => BudgetLimits): BudgetParams {
 
 /** Defaults of `jobs.budget.*`; shared by the extension's settings reader and the headless config. */
 export const DEFAULT_MAX_REQUESTS_PER_RUN = 25;
-export const DEFAULT_MAX_REQUESTS_PER_DAY = 300;
+/** None unless the person sets one (budgets differ by person and month). */
+export const DEFAULT_MAX_REQUESTS_PER_DAY = 0;
 
 function nonNegative(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : fallback;

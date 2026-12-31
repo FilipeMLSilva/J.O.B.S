@@ -40,6 +40,9 @@ export function parseAuthStatus(text: string): { hosts: HostLine[]; invalidToken
 const NOT_LOGGED_IN = /not logged in|no accounts?\b|not authenticated|You are not logged|not found among authenticated|gh auth login/i;
 const UNSUPPORTED_FLAG = /unknown flag|unknown shorthand|flag provided but not defined/i;
 
+/** The environment variables gh reads a token from before its own sign-in file. */
+export const STALE_ENV_TOKENS = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'] as const;
+
 function plainStderr(text: string): string {
   const line = text
     .split(/\r?\n/)
@@ -82,6 +85,15 @@ export async function detectGh(runner: CommandRunner, platform?: Platform): Prom
   if (other) return { kind: 'signed-in', host: other.host, account: other.account, enterprise: other.host !== 'github.com', hosts: hostsFirst(other.host, allParsed.hosts) };
 
   if (parsed.invalidToken || allParsed.invalidToken) {
+    // Gh prefers a token in the environment, and VS Code keeps the
+    // environment it started with. When an old one is there, check gh's own sign-in without it.
+    const stale = STALE_ENV_TOKENS.filter((k) => process.env[k]);
+    if (stale.length) {
+      const clean = await runner.run('gh', ['auth', 'status'], { env: Object.fromEntries(stale.map((k) => [k, ''])) });
+      const cleanParsed = parseAuthStatus(`${clean.stdout}\n${clean.stderr}`);
+      const fresh = cleanParsed.hosts.find((h) => h.ok);
+      if (fresh) return { kind: 'not-signed-in', reason: `gh is signed in to ${fresh.host} as ${fresh.account}, but VS Code still has an old token in ${stale.join(', ')} (from when it started), which gh uses first`, command: 'Developer: Reload Window (or remove the variable from your shell profile, then reload)' };
+    }
     return { kind: 'not-signed-in', reason: 'the saved GitHub sign-in is no longer valid', command: GH_LOGIN_COMMAND };
   }
   if (NOT_LOGGED_IN.test(combined) || NOT_LOGGED_IN.test(`${all.stdout}\n${all.stderr}`)) {

@@ -135,6 +135,7 @@ import { TICKET_KEY_RE } from '../live/ticketSource.js';
 import { countsOf, draftsToRestore, readStoredDrafts, reviewDecisionOf, staleReviewDecisions } from './reviewDecisions.js';
 import { inProgressCandidates, inReviewCandidates } from './inReviewOffer.js';
 import { addressGoal, checksGoal, commentsBlock, openThreads, prBlock, reviewNotes } from './addressPlan.js';
+import { intentBlock, readPersonDecisions } from '../devagent/pipeline/personDecisions.js';
 import { restartForChecksFlow } from './fixChecksRestart.js';
 import { DOCS_RULE } from '../handoff/dispatch.js';
 import { docsGapOfPr, gapMessage } from '../devagent/pipeline/docsGateVscode.js';
@@ -174,6 +175,7 @@ import { setFlag } from '../jira/flag.js';
 import { PageAsks } from './pageAsk.js';
 import { askButtons, askNative, askPerson, askPick, askPickMany, askText, askYes, setPageAsks } from './pageAskVscode.js';
 import { JobPlans } from '../adhoc/jobPlans.js';
+import { stopRun } from '../devagent/pipeline/runStop.js';
 
 /** the start control's phases a click acts on. */
 const CLICKABLE: ReadonlySet<StartPhase> = new Set<StartPhase>(['assign', 'start', 'takeover', 'continue']);
@@ -2171,7 +2173,9 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
       const threads = openThreads(arr(inline.body), me);
       const notes = reviewNotes(arr(reviews.body), me);
       if (!threads.length && !notes.length) return { ok: false, text: 'No review comment is waiting on you on this pull request.' };
-      const answer = await roleAsk.ask('address-plan', { PR_BLOCK: prBlock(pr), COMMENTS_BLOCK: commentsBlock(threads, notes) });
+      // The intent behind the change goes with the pull request, so a comment against the person's own decision is planned as a Reply with their reason
+      const tk = ticketKeyOfPr(pr.title, pr.headRef);
+      const answer = await roleAsk.ask('address-plan', { PR_BLOCK: `${prBlock(pr)}${tk ? `\n\n${intentBlock(tk, readPersonDecisions(tk))}` : ''}`, COMMENTS_BLOCK: commentsBlock(threads, notes) });
       return answer.ok ? { ok: true, text: answer.text.trim() } : { ok: false, text: answer.message };
     })().then(
       (out) => {
@@ -2202,7 +2206,8 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
     if (!pr) return;
     const k = `${pr.repo}#${pr.number}`;
     const key = addressKey(pr);
-    const goal = addressGoal({ repo: pr.repo, number: pr.number, title: pr.title, headRef: pr.headRef, ...(pr.url ? { url: pr.url } : {}) }, plan);
+    const tk = ticketKeyOfPr(pr.title, pr.headRef);
+    const goal = addressGoal({ repo: pr.repo, number: pr.number, title: pr.title, headRef: pr.headRef, ...(pr.url ? { url: pr.url } : {}) }, plan, tk ? intentBlock(tk, readPersonDecisions(tk)) : undefined);
     follow = { repo: pr.repo, number: pr.number };
     const withYou = plan === undefined;
     const drafted = plans.get(k);
@@ -2433,8 +2438,8 @@ ${why}` : ''}`;
     const reviewRow = !!pr || item.kind === 'prgroup';
     const run = !reviewRow && !!key && pipelineRuns.running().includes(key);
     if (run) {
-      stopItem(key!, why, 'dev');
-      for (const g of gateRegistry().pendingFor(key!)) if (g.step !== 'live') gateRegistry().closeRun(g.runId, 'Stop on its row');
+      // Its running commands end now too (devagent/pipeline/runStop.ts), not when the step reaches its next question
+      stopRun(key!, why, gateRegistry());
     }
     const review = !!reviewKey && deepReviewHub()?.stop(reviewKey, why) === true;
     if (run || review) return `Stopping ${run ? `the run of ${key}` : `the review of ${reviewKey}`} at its next step. The other runs go on.`;
@@ -3704,9 +3709,21 @@ ${why}` : ''}`;
   const focusEntry = async (entryId: string | undefined): Promise<void> => {
     const svc = notifyService();
     const e = entryId ? svc?.entry(entryId) : undefined;
-    if (!svc || !e) return;
+    if (!svc || !e) {
+      // A line the tray drew from an entry that has gone meanwhile: the tray closes and the page is drawn again, never a silent click
+      schedule();
+      return;
+    }
     rebuildQueue();
     const item = itemFor(e, drawnItems());
+    // An entry whose item is not in the queue
+    // goes where the notification itself points (its ticket, its run, the setup step), as the toast's own button does
+    if (!item && e.target?.command && e.target.command !== 'jobs.cockpit.select') {
+      svc.markRead([e.id]);
+      schedule();
+      await Promise.resolve(vscode.commands.executeCommand(e.target.command, e.target.args)).catch(() => undefined);
+      return;
+    }
     const mine = new Set<string>([e.id, ...(item ? unreadIdsFor(item, entriesNow()) : [])]);
     const unreadBefore = [...mine].filter((id) => svc.entry(id)?.read === false).length;
     config = false;
@@ -3719,7 +3736,10 @@ ${why}` : ''}`;
     svc.markRead(mine);
     if (item) await select(item.id, { keepNotifFocus: true });
     else {
+      // What happened is only drawn in the notifications view, so an entry
+      // with no item in the queue opens that view on it, instead of a blank page
       selected = undefined;
+      whole = true;
       schedule({ resetScroll: true });
     }
   };

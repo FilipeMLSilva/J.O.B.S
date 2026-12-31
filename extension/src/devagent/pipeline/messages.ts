@@ -174,7 +174,8 @@ export function fitBranchName(rules: readonly RegExp[], key: string, title: stri
  * What a rejecting commit hook is about. A hook about the branch's name or the commit message is not the code's to fix: the writer
  * cannot change either, so a writer round there only edits code at random and runs every check again. Anything else (lint, tests, a formatter): `code`.
  */
-export function hookKind(output: string): 'branch' | 'message' | 'code' {
+export function hookKind(output: string): 'branch' | 'message' | 'code' | 'timeout' {
+  if (/^git did not finish within \d+ s and was stopped/m.test(output)) return 'timeout';
   if (/invalid branch|branch name|branch must|not allowed on this branch|should not be committing in this branch|protected branch|branches? ['"]?(main|master|develop)['"]? (are|is) protected/i.test(output)) return 'branch';
   if (/commit message|commit-msg|commitlint|subject[- ](may not|must|empty|case)|header[- ]max[- ]length|type[- ](enum|empty)|conventional commit|message (must|should|does not)/i.test(output)) return 'message';
   return 'code';

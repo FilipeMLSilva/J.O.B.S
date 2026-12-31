@@ -104,12 +104,13 @@ export async function runV240(ctx, { screensDir = 'screens', itsm } = {}) {
     await shotTo(f, 'i03-routing-card.png', 'the routing card');
   });
 
-  await report.feature('I04', 'The budget bar: along the bottom, the hover says only "Remaining Budget: $x" (2.4.0)', async (f) => {
+  await report.feature('I04', 'The budget bar: only real figures; with no portal, no amount is shown', async (f) => {
     const sid = await frame();
     const bar = await rig.eval(sid, "(() => { const b = document.querySelector('footer.budget'); if (!b) return null; const r = b.getBoundingClientRect(); const t = b.querySelector('.btrack'); return { source: b.dataset.source, tone: (t.className.match(/tone-([a-z]+)/) || [])[1], bottom: Math.round(innerHeight - r.bottom), h: Math.round(r.height), tip: b.querySelector('.bt1').textContent.trim(), note: (b.querySelector('.bt2') || {}).textContent || '' }; })()");
     f.ev(JSON.stringify(bar));
-    // The bar is drawn only when there is something to wait for (a portal source or a problem to name); with no developer portal set it is absent (src/budget/source.ts, cockpit/render.ts).
-    f.check(!bar, 'no budget bar is drawn while no developer portal is set (nothing to wait for)', JSON.stringify(bar));
+    // Only the portal's real figures are drawn. This world has no portal, so no bar, or a grey one that says it is not validated; never an estimate in $.
+    f.check(!bar || (bar.source === 'pending' && !/\$/.test(`${bar.tip} ${bar.note}`)), 'with no portal there is no made-up budget figure', JSON.stringify(bar));
+    await sleep(600);
     await shotTo(f, 'i04-budget-bar.png', 'the budget bar and its hover');
   });
 
@@ -131,7 +132,7 @@ export async function runV240(ctx, { screensDir = 'screens', itsm } = {}) {
     f.ev(JSON.stringify(startEst));
     f.check(!!startEst, 'a ticket with a Start button was found in the queue', keys.join(', '));
     f.check(!!startEst?.est && shape.test(startEst.est.text), 'Start: the note line reads "Estimate $x · y% of the $z left", or, with fewer than 5 runs recorded, "No estimate yet: n of 5 past ... recorded"', startEst?.est?.text ?? '');
-    f.check(/past pipeline runs|delivered tickets/i.test(startEst?.est?.text ?? '') || /^Estimate/.test(startEst?.est?.text ?? ''), 'it counts runs of that kind (a Start is a "pipeline run")', startEst?.est?.text ?? '');
+    f.check(/delivered tickets/i.test(startEst?.est?.text ?? '') || /^Estimate/.test(startEst?.est?.text ?? ''), 'a Start is estimated per delivered ticket', startEst?.est?.text ?? '');
     await shotTo(f, 'i05-estimate-start.png', 'Start with its estimate line');
     await selectRowDom(rig, new RegExp(N.toTriage));
     await sleep(1200);

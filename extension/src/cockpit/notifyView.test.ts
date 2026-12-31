@@ -165,3 +165,9 @@ test('small words: ages, away text and the time of day', () => {
   assert.equal(awayText(50 * 60 * MIN), '2d 2h');
   assert.match(whenOf(DEMO_NOW - 30 * 60 * MIN * 2 * 24, DEMO_NOW), /^\d\d:\d\d$/);
 });
+
+test('An entry about a row with no ticket key or pull request (ad-hoc work) finds that row by its id, so a click on it opens it', () => {
+  const adhoc = { ...items[0]!, id: 'adhoc:chat-7', kind: 'adhoc', key: 'Ad-hoc', ref: {} } as QueueItem;
+  assert.equal(itemFor({ item: 'adhoc:chat-7' }, [...items, adhoc])?.id, 'adhoc:chat-7');
+  assert.equal(itemFor({ item: 'nothing-like-it' }, items), undefined);
+});

@@ -150,13 +150,18 @@ export function registerViewers(context: vscode.ExtensionContext, sidecar: Sidec
       const first = prs[0];
       const ref = /^PR-\d+$/.test(key) && first ? { repo: first.repo, number: first.number } : { key };
       const open = 'key' in ref ? L?.openReview(key) : undefined;
+      const goal = unifiedGoal(prs);
+      let resent = false;
       if (open && reviewInProgress(open, Date.now())) {
-        const shown = (await vscode.commands.executeCommand('jobs.openItemChat', { role: 'review', key, focusOnly: true })) as { ok?: boolean } | undefined;
-        if (shown?.ok) return;
-        L?.finishDispatch(open.id, 'Its chat could not be shown, so the review was started again in a new chat.', false);
+        // A click on a review that is
+        // running pulls nothing to the front, like Dev: the dispatch holds the job its chat already has. Only a chat that is gone (archived, closed)
+        // gets the review again, in the background; Open in chat shows it.
+        const out = (await vscode.commands.executeCommand('jobs.dispatchInChat', { kind: 'review', key, goal, chat: true, ...(first ? { repo: first.repo, number: first.number } : {}) })) as { status?: string } | undefined;
+        if (out?.status === 'held') return;
+        L?.finishDispatch(open.id, 'Its chat no longer held the review, so the review was started again in the background.', false);
+        resent = out?.status === 'ok';
       }
       const id = L?.dispatch('review', ref, reviewRowTitle(key, prs));
-      const goal = unifiedGoal(prs);
       try {
         // A review chat that already exists for this ticket keeps its handoff: widen the goal so its context lists every PR.
         masterSession()?.store.update((s) => {
@@ -164,8 +169,8 @@ export function registerViewers(context: vscode.ExtensionContext, sidecar: Sidec
           if (h) h.goal = goal.slice(0, GOAL_MAX_CHARS);
         });
         // M-5: the chat opens (or is focused) and the review runs INSIDE it; direct drafting is the fallback (handoff/dispatch.ts).
-        await vscode.commands.executeCommand('jobs.dispatchInChat', { kind: 'review', key, goal, chat: true, ...(first ? { repo: first.repo, number: first.number } : {}) });
-        // the review runs in the chat, so it stays Running (the ticket's group with it) until the chat's verdict is out
+        if (!resent) await vscode.commands.executeCommand('jobs.dispatchInChat', { kind: 'review', key, goal, chat: true, ...(first ? { repo: first.repo, number: first.number } : {}) });
+        // The review runs in the chat, so it stays Running (the ticket's group with it) until the chat's verdict is out
         // (WorkLedger.noteReviewStep), then Needs you to validate and post; every PR posted clears it (Watching).
         if (id && 'key' in ref) L?.noteReviewStep(key, 0, `reviewing ${prs.length} pull request${prs.length === 1 ? '' : 's'} in the chat Review - ${key}: ${shortPrList(prs)}`);
         else if (id) L?.finishDispatch(id, `The review of ${prs.length} pull request${prs.length === 1 ? '' : 's'} (${shortPrList(prs)}) is in the chat Review - ${key}. Read the verdict there, then approve or request changes on each.`, true);
@@ -181,7 +186,7 @@ export function registerViewers(context: vscode.ExtensionContext, sidecar: Sidec
       if (!L) return;
       const agent = p.kind === 'recheck-post' ? 'check' : 'review';
       L.respondMatching({ repo: p.repo, number: p.number }, agent);
-      // the ticket's one review is answered once every PR of the ticket has its review posted, not at the first post.
+      // The ticket's one review is answered once every PR of the ticket has its review posted, not at the first post.
       if (p.key) {
         const left = (actions.listing?.groups ?? []).flatMap((g) => g.rows).filter((r) => ticketKeyOfPr(r.title, r.headRef) === p.key && actions.needsMyReview(r.repo, r.number) === true);
         if (left.length === 0) L.respondMatching({ key: p.key }, agent);
@@ -191,7 +196,7 @@ export function registerViewers(context: vscode.ExtensionContext, sidecar: Sidec
   });
   const actions: PrActions = services.actions;
   contributeReload({ prServices: services });
-  // ---- the in-depth review (review/deepReview.ts), one per ticket, run in the background --------------------------------------
+  // ---- The in-depth review (review/deepReview.ts), one per ticket, run in the background --------------------------------------
   const deep = buildDeepReviews(storagePath, sidecar, actions, integration, new GhPrDiff(shared.runner, shared.cwd), (key) => shared.tickets.getTicket(key), join(context.extensionPath, 'agents'));
   setDeepReviewHub(deep);
   const backgroundReview = async (key: string, prs: PrCandidate[]): Promise<{ message: string }> => {
@@ -254,11 +259,11 @@ export function registerViewers(context: vscode.ExtensionContext, sidecar: Sidec
     budget: () => vsCodeBudgetSettings.read(),
     maxContextChars: readContextMaxChars,
     onQueued: (message) => void vscode.window.showInformationMessage(`J.O.B.S: ${message}`),
-    // The refine profile's research goes to the PO checker's model prompts.
+    // Stage R (M5): the refine profile's research goes to the PO checker's model prompts.
     research: { sources: () => researchSourcesFor(sidecar, storagePath, trace)('refine') },
   });
   registerBacklog(context, refiner);
-  // The story, its acceptance criteria and the double-check. The commands are registered by registerAcceptance (extension.ts).
+  // Stage A: the story, its acceptance criteria and the double-check. The commands are registered by registerAcceptance (extension.ts).
   const acceptance: AcceptanceRuntime = initAcceptance({
     context,
     sidecar,
@@ -298,7 +303,7 @@ export function registerViewers(context: vscode.ExtensionContext, sidecar: Sidec
     // The direct background draft of one PR: the headless path and the fallback of the review chat (M-5).
     vscode.commands.registerCommand('jobs.prs.draftDirect', async (arg?: { repo?: string; number?: number }) => {
       if (!arg?.repo || !arg.number) return { status: 'error', message: 'Needs {repo, number}.' };
-      getBudgetHub()?.beginOnce('review', `${arg.repo}#${arg.number}`, arg.repo, true); // B4: a direct draft is recorded too (once: the review dispatch may have begun it)
+      getBudgetHub()?.beginOnce('review', `${arg.repo}#${arg.number}`, arg.repo, true); // A direct draft is recorded too (once: the review dispatch may have begun it)
       return actions.dispatchReview(arg.repo, arg.number, { single: true }).catch((err: unknown) => ({ status: 'error', message: msg(err) }));
     }),
     vscode.commands.registerCommand('jobs.prs.recheck', async (arg?: { repo?: string; number?: number }) => {
@@ -335,7 +340,7 @@ function buildDeepReviews(storagePath: string, sidecar: SidecarManager, actions:
   return new DeepReviews({
     ticket: async (key, prs) => (isPr(key) && prs[0] ? actions.implicitTicketFor(prs[0].repo, prs[0].number) : ticketOf(key)),
     criteria: async (key, ticket) => {
-      // B1 M5: the one assembly the pipeline's checker uses (devagent/pipeline/session.ts `acceptanceFor`); a keyless PR has no service list, and no invented title criterion here.
+      // The one assembly the pipeline's checker uses (devagent/pipeline/session.ts `acceptanceFor`); a keyless PR has no service list, and no invented title criterion here.
       const rt = isPr(key) ? undefined : acceptanceRuntime();
       const lines = await acceptanceFor({ criteria: rt ? (k) => rt.service.criteriaFor(k) : undefined }, key, ticket, { titleFallback: false });
       if (lines.length) return lines;
@@ -343,7 +348,7 @@ function buildDeepReviews(storagePath: string, sidecar: SidecarManager, actions:
       return [...implied.matchAll(/^- (.+)$/gm)].map((m, n) => `ACC-${n + 1}: ${m[1]}`);
     },
     research: (t) => research(t),
-    // B8a M3: the approved plan of J.O.B.S work (run storage); a foreign pull request, or one the listing cannot show to be yours or J.O.B.S's, gets none.
+    // The approved plan of J.O.B.S work (run storage); a foreign pull request, or one the listing cannot show to be yours or J.O.B.S's, gets none.
     plan: (key, pr) => planForReview(new FilePlanStore(storagePath), key, pr ? actions.reviewFacts(pr.repo, pr.number).ownership : 'foreign'),
     siblings: async (key) => (await actions.siblingsOfKey(key, { searchMs: tunable('review.siblingSearchMs') }).catch(() => [])).filter((p) => actions.needsMyReview(p.repo, p.number) !== false),
     // The ticket's pull requests already reviewed by the person (no commit since) or theirs: named in the review, not read again
@@ -360,10 +365,10 @@ function buildDeepReviews(storagePath: string, sidecar: SidecarManager, actions:
     describe: async (pr) => (actions.listing?.groups ?? []).flatMap((g) => g.rows).find((r) => r.repo === pr.repo && r.number === pr.number)?.body,
     diff: (repo, number) => diffs.diff(repo, number),
     integration,
-    // B5b: PR mode, a read-only session over the kept worktree (review/prSession.ts). The model is the person's Copilot pick; each turn is guarded by, and counted in, the credit budget.
+    // PR mode, a read-only session over the kept worktree (review/prSession.ts). The model is the person's Copilot pick; each turn is guarded by, and counted in, the credit budget.
     sessionReview: createPrSessionReviewer({
       model: async ({ repo }) => {
-        // S2: Review's step pick (repo > All > Default, the Agents screen's select) decides the session's model; `Default` is the person's own Copilot pick, as in 2.5.0. A model that cannot
+        // Review's step pick (repo > All > Default, the Agents screen's select) decides the session's model; `Default` is the person's own Copilot pick. A model that cannot
         // use tools falls back by the same-family rule and the step is said in the Activity (review/sessionModel.ts), never silent.
         const concrete = (await vscode.lm.selectChatModels({ vendor: 'copilot' })).filter((m) => !isAutoModel(m));
         const own = (await selectConcreteModel())?.model;
@@ -438,7 +443,7 @@ function buildDeepReviews(storagePath: string, sidecar: SidecarManager, actions:
         if (!L || !id) return;
         if (isPr(key)) L.finishDispatch(id, result, true);
         else L.noteReviewStep(key, 4, `[jobs-review] ${line}`, result);
-        // the background review finished: the person is told, as the old path did ("Review draft ready ... approve to post"); autonomous, the post below says it was sent
+        // The background review finished: the person is told, as the old path did ("Review draft ready ... approve to post"); autonomous, the post below says it was sent
         const notice = reviewDoneNotice(key, { automatic: actions.postAutomatic(), keyless: isPr(key) });
         if (notice) notifyService()?.raise(notice);
       },

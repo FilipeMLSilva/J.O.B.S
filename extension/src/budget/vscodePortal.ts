@@ -6,10 +6,11 @@ import * as vscode from 'vscode';
 import { nodeBrowserLauncher } from '../servicenow/browserLaunch.js';
 import { currentBootTime } from '../servicenow/bootStamp.js';
 import { vscodeEmbeddedSignIn } from '../browser/vscodeEmbeddedBrowser.js';
+import { registerSsoSibling } from '../browser/ssoSiblings.js';
 import { resilience } from '../resilience/report.js';
 import { tunable } from '../resilience/tunables.js';
 import { PortalClient, makePortalTransport, secretPortalStore, type PortalSettings } from './portal.js';
-import { portalEmbeddedLogin, portalFailureText, runPortalLogin } from './portalLogin.js';
+import { PORTAL_SERVICE, portalEmbeddedLogin, portalFailureText, runPortalLogin } from './portalLogin.js';
 import { runPortalDiscovery, setPortalDiscoverer } from './portalDiscovery.js';
 import { BudgetHub, setBudgetHub } from './hub.js';
 import { budgetPathIsPage } from './portalDiscovery.js';
@@ -158,6 +159,19 @@ export function startBudgetHub(context: vscode.ExtensionContext, credits: Credit
       } else {
         void vscode.window.showWarningMessage(`J.O.B.S: ${portalFailureText(out)}`);
       }
+    }),
+  );
+  // The person signed in to another service through the company SSO (ServiceNow): without a live portal sign-in, the portal is
+  // signed in quietly with it; when that does not work, nothing is shown
+  context.subscriptions.push(
+    registerSsoSibling(PORTAL_SERVICE, async () => {
+      const held = await store.get().catch(() => undefined);
+      if (held && (held.refreshToken || held.expiresAt > Date.now())) return;
+      const out = await portalEmbeddedLogin(ports, Date.now, { quietOnly: true });
+      console.log(`[jobs-budget] quiet portal sign-in with the SSO of another service's sign-in: ${out === undefined ? 'no integrated browser' : out.ok ? 'signed in' : out.reason}`);
+      if (!out?.ok) return;
+      await store.set(out.tokens);
+      await hub.refresh();
     }),
   );
   return hub;
