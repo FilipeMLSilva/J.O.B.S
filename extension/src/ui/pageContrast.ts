@@ -120,7 +120,8 @@ export function measureTextContrast(views: readonly HarnessView[], themes: reado
   );
   const host = [
     // The listener first: a frame that reports before it is in place would never be counted.
-    '<!doctype html><html><body>',
+    // The encoding is said, not guessed: a browser that guesses from the first bytes it gets read the quotes wrong on a busy CI machine.
+    '<!doctype html><html><head><meta charset="utf-8"></head><body>',
     '<pre id="out"></pre><pre id="prog"></pre>',
     '<script>',
     `const results = []; let got = 0; const want = ${frames.length};`,
