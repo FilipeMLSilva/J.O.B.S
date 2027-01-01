@@ -98,6 +98,11 @@ const AUDIT = `(function () { try {
 
 const attr = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
+/** The page's check, started once what it must show is there. A right-click menu is drawn on the next animation frame, and a busy machine gives a frame
+ * that is off the screen none for a while (a CI run measured the page before its menu opened). After ten seconds it measures anyway, and the test says the menu is missing. */
+const measureWhenReady = (view: HarnessView): string =>
+  `const measure = (left) => { if (${JSON.stringify(view.messages.some((m) => (m as { type?: unknown }).type === 'row-menu'))} && left > 0 && !document.querySelector('.wmenu')) { setTimeout(() => measure(left - 1), 100); return; } ${AUDIT} }; setTimeout(() => measure(100), 300);`;
+
 /** Every text of `views` in every theme, measured. `extraCss` is added to the page (a test-only wider font). Returns all of them; the caller filters on `ratio < min`. */
 export function measureTextContrast(views: readonly HarnessView[], themes: readonly PageTheme[] = PAGE_THEMES, size = { width: 1200, height: 900 }, extraCss = ''): TextContrast[] {
   const browser = findBrowser();
@@ -109,7 +114,7 @@ export function measureTextContrast(views: readonly HarnessView[], themes: reado
       const doc = harnessPage(view, theme.kind)
         .replace(/@font-face \{[^}]*\}/g, '')
         .replace('<head>', `<head><style>html { ${vars} }${extraCss}</style>`)
-        .replace('</body>', `<script nonce="harness">setTimeout(() => { ${AUDIT} }, 300);</script></body>`);
+        .replace('</body>', `<script nonce="harness">${measureWhenReady(view)}</script></body>`);
       return { name: `${view.id}\n${theme.name}`, doc };
     }),
   );

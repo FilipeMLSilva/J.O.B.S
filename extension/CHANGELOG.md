@@ -30,6 +30,10 @@ A run that goes on. What J.O.B.S cannot check on this machine (a suite longer th
 - A git command that reaches its time limit is stopped together with everything it started, and the `index.lock` it leaves is removed. A lock from another program is never touched.
 - Closing the push or pull request question without answering is no longer reported as "You declined".
 
+### The cockpit
+- A click is never lost when the page redraws between the press and the release.
+- Ctrl+K always puts the cursor in the command box. It sometimes only opened the cockpit.
+
 ### Writers, reviews and decisions
 - Writers get the files their plan names; a malformed answer is asked again once; "already implemented" is an outcome; a review that saw no code cannot pass.
 - Test weakening is caught in the loop: removed mock resets, deleted snapshots, a spec mostly rewritten.
