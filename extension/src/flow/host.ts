@@ -2,7 +2,7 @@
 // buttons call (the ports); the keeper works from here, also while the page is closed. `vscode`-free, so the whole mode is tested without an editor.
 
 import type { Service } from '../pace/pace.js';
-import { AT_ONCE_DEFAULT, AT_ONCE_MAX, TRIES, WITH_PEOPLE_DEFAULT, flowOpen, hold, lanes, moveId, nextTickets, failedFlow, plainTitle, noteMerged, noteRound, stoppedShort, NO_MEMORY, pausedBecause, PLACES, repairOf, retry, CIRCLES, reviewLanes, reviewMove, type FlowInput, type FlowsNow, type FlowMemory, type FlowSettings, type Lane, type Move } from './core.js';
+import { AT_ONCE_DEFAULT, AT_ONCE_MAX, TRIES, WITH_PEOPLE_DEFAULT, flowOpen, hold, lanes, moveId, nextTickets, failedFlow, plainTitle, noteHand, noteMerged, noteRound, stoppedShort, NO_MEMORY, pausedBecause, PLACES, repairOf, retry, CIRCLES, reviewLanes, reviewMove, type FlowInput, type FlowsNow, type FlowMemory, type FlowSettings, type Lane, type Move } from './core.js';
 import { Keeper, LOOK_MS, type Carried } from './keeper.js';
 import { askLabel, type FlowPane, type FlowView, WorkBook } from './render.js';
 import type { FlowStore } from './store.js';
@@ -127,6 +127,10 @@ export class FlowHost {
   /** A flow began a review, or the answer to one. */
   async began(m: Move): Promise<void> {
     await this.change((mem) => noteRound(mem, m));
+  }
+  /** The person started a flow of theirs on a ticket or a pull request. */
+  async handed(key: string, tags: readonly string[], id: string): Promise<void> {
+    await this.change((mem) => noteHand(mem, tags, key, id, this.now()));
   }
   /** How many more tickets may begin now; the one that asks does not count itself. Work a flow begins keeps to the same number as Flow's own. */
   room(ticket: string): number {

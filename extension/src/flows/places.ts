@@ -4,7 +4,7 @@
 import type { Lane, LaneState } from '../flow/core.js';
 import { iconOf, nameOf } from './draw.js';
 import { waysOf } from './facts.js';
-import { isPart } from './lines.js';
+import { partDef, isPart } from './lines.js';
 import { stepDef } from './steps.js';
 import type { FlowFile, Link } from './types.js';
 
@@ -43,6 +43,12 @@ export interface WorkRow {
 /** The places of Flow's own line (flow/core.ts PLACES), as steps. Committing and opening the pull request are one place. */
 export const PLACE_USE = ['start', 'dev.research', 'dev.planning', 'dev.development', 'dev.tests', 'dev.self-review', 'dev.checks', 'dev.docs', 'dev.pr', 'dev.people', 'dev.merge'] as const;
 const SHORT: Readonly<Record<string, string>> = { 'dev.merge': 'Merge', 'dev.pr': 'Pull request', 'review.read': 'Read', 'review.verdict': 'Verdict', 'address.push': 'Push', 'refine.write': 'Write it', 'refine.stage': 'Stage' };
+
+/** Does this flow develop a ticket, itself or in a flow it runs? */
+export function develops(f: FlowFile, find: Find, seen: readonly string[] = []): boolean {
+  if (seen.includes(f.id)) return false;
+  return Object.values(f.steps).some((s) => partDef(s.use)?.line === 'dev' || (s.use === 'do.flow' && ((d) => !!d && develops(d.flow, find, [...seen, f.id]))(find(String(s.with?.['flow'])))));
+}
 
 /** The usual way through a flow, from its start: an If and a Split are passed, not stood on. */
 export function placesOf(d: Drawn, find: Find, seen: readonly string[] = []): Place[] {

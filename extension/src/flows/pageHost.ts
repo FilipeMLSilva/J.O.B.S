@@ -4,14 +4,14 @@
 
 import type { Recipe } from '../automations/model.js';
 import { addStep, connect, copyOf, flowId, removeStep, setLimits, setStep, setValue, startId, stays, stepsFor, swap, toFlow, twin, whyNot, type Place } from './edit.js';
-import { conditionLine, conditionOf, FIELDS, SPLIT_BY, START_TAGS, startsWith, tagDef, walk, wayName, waysOf, type Facts } from './facts.js';
+import { conditionLine, conditionOf, FIELDS, mainOf, SPLIT_BY, START_TAGS, startFits, startsWith, tagDef, walk, wayName, waysOf, type Facts } from './facts.js';
 import { iconOf, layout, nameOf } from './draw.js';
 import { checkFlow, consentMark, DEFAULT_LIMITS, FLOW_VERSION, parseFlow, writeFlow } from './file.js';
 import { added, BASIC_IDS, BASICS, isBasic, isLocked, isPart, leftOut, type BasicId, type DevExtra } from './lines.js';
 import { recipeToFlow } from './migrate.js';
 import { asSet, overlays, pickItem, READY_MADE, renderFlowAsk, renderPage, tagsOf, TOUR_FLOW, type MenuItem, type OneView, type Options, type PageView, type RunRow, type Side, type StepMark, type Thing } from './page.js';
 import type { SeenFlow } from './agentTools.js';
-import { placeKey, placesOf, type Drawn, type WorkRow } from './places.js';
+import { develops, placeKey, placesOf, type Drawn, type WorkRow } from './places.js';
 import type { FlowRunner } from './runner.js';
 import { startOf, type KeptRun, type RunStore } from './runs.js';
 import type { FlowShelf, ShelfFlow } from './shelf.js';
@@ -24,7 +24,7 @@ import type { Field, FlowFile, FlowStep, Value, StepDef } from './types.js';
 export interface FlowsDesk {
   shelf: FlowShelf;
   runs: RunStore;
-  runner: Pick<FlowRunner, 'runNow' | 'answer' | 'stop' | 'heldBecause' | 'carryOn' | 'onTags' | 'startOn' | 'onEvent'>;
+  runner: Pick<FlowRunner, 'runNow' | 'answer' | 'stop' | 'heldBecause' | 'carryOn' | 'onTags' | 'startOn' | 'onEvent' | 'byHand'>;
   tryOut: TryPorts;
   notYet: ReadonlySet<string>;
   /** A notice or a feed line of a development, between two of its steps. */
@@ -40,6 +40,8 @@ export interface FlowsDesk {
 /** A ticket or a pull request J.O.B.S knows now, with the tags it has and what a condition may ask of it. */
 export interface Known extends Thing {
   about: 'ticket' | 'pr';
+  /** The ticket a pull request belongs to. */
+  ticket?: string;
   tags: readonly string[];
   facts: Facts;
 }
@@ -53,6 +55,8 @@ const NO_WORLD: World = { things: [], rows: [], options: { agents: [], models: [
 
 export interface PagePorts {
   desk(): FlowsDesk | undefined;
+  /** The person started a flow of theirs on it, which has these tags: Flow gives it to no other. */
+  handed?(key: string, tags: readonly string[], flow: string): Promise<void>;
   /** Undefined: this window has not read Jira and GitHub yet. */
   world?(): World | undefined;
   /** Opens the chat of J.O.B.S Flow, about this flow when there is one. */
@@ -292,6 +296,40 @@ export class FlowsPage {
     const { links } = this.check(f);
     return this.startsOn(f).filter((t) => walk(f, links, t.facts, stepDef).does);
   }
+  /**
+   * What is missing for this flow to be run on it by hand. Undefined: nothing. The same conditions that start it alone, looked at when the list is shown and again at
+   * the click. A flow of the person's has to be on, or open on the page (`here`): what it does was agreed to there, or is in front of them.
+   */
+  private notOn(r: ShelfFlow, t: Known, here = false): string | undefined {
+    const f = r.flow;
+    const name = this.nameOf(r.id) ?? r.id;
+    const s = f?.steps[startId(f) ?? ''];
+    const c = f && this.check(f);
+    if (!f || !s || c!.problems.length) return `Something is missing in "${name}".`;
+    if (!r.on && !isBasic(r.id) && !here) return `"${name}" is off.`;
+    const need = mainOf(s, stepDef(s.use)!);
+    if (!need || !startFits(s, stepDef(s.use)!, t) || (need === 'ticket' && t.about === 'pr' && !t.ticket)) return `"${name}" does not start on ${t.key} as it is now.`;
+    if (this.kept.some((k) => k.flow.id === r.id && startOf(k).subject === t.key && !k.lines.some((l) => l.t === 'over'))) return `"${name}" is at work on it already.`;
+    if (t.about === 'ticket' && develops(f, this.find) && this.world().rows.some((x) => x.key === t.key)) return `${t.key} is being worked on already.`;
+    return walk(f, c!.links, t.facts, stepDef).does ? undefined : `${t.key} does not meet the conditions of "${name}".`;
+  }
+  /** The flows a ticket could go through now, with those for its pull requests. */
+  private flowsFor(key: string): { r: ShelfFlow; t: Known }[] {
+    const all = this.world().things;
+    const on = [...all.filter((t) => t.key === key), ...all.filter((t) => t.about === 'pr' && t.ticket === key)];
+    return on.flatMap((t) => this.rows.filter((r) => !this.notOn(r, t)).map((r) => ({ r, t })));
+  }
+  private async runOn(d: FlowsDesk, id: string, key: string): Promise<void> {
+    const r = this.row(id);
+    const t = this.world().things.find((x) => x.key === key);
+    if (!r?.flow) return;
+    if (!t) return this.say(`It did not start. J.O.B.S does not see ${key} in your lists now.`);
+    const ticket = t.about === 'ticket' ? t.key : t.ticket;
+    const no = this.notOn(r, t, this.view === 'one' && this.row()?.id === id) ?? (await d.runner.runNow(id, { ...(ticket ? { ticket } : {}), ...(t.about === 'pr' ? { pr: t.key } : {}), title: t.title }));
+    if (no) return this.say(`It did not start. ${no}`);
+    if (!isBasic(id)) await this.p.handed?.(t.key, t.tags, id);
+    this.say(`"${this.nameOf(id)}" has ${t.key}. It goes before new tickets.`, { act: 'flows-show', data: `${id}|${t.key}`, label: 'Show it' });
+  }
   /** Of those, the ones a flow of the person's above this one takes first. */
   private takenBefore(f: FlowFile): Map<string, string> {
     const out = new Map<string, string>();
@@ -361,8 +399,10 @@ export class FlowsPage {
     const names = f && step?.use === 'on.tag';
     this.learn();
     const marks = look ? this.marksOfRun(look) : this.marks?.of === r.id ? this.marks.marks : undefined;
+    const first = f?.steps[startId(f) ?? ''];
+    const main = first && mainOf(first, stepDef(first.use)!);
     return {
-      id: r.id, ...(f ? { flow: f } : {}), links: c.links, at: f ? layout(f, c.links, this.width) : {}, problems: look ? [] : c.problems, on: r.on,
+      id: r.id, ...(f ? { flow: f } : {}), ...(main ? { fits: { about: main, n: w.things.filter((t) => !this.notOn(r, t, true)).length } } : {}), links: c.links, at: f ? layout(f, c.links, this.width) : {}, problems: look ? [] : c.problems, on: r.on,
       changed: !!own && !offer && this.isChanged(r, own), own: r.own === true, ...(f?.from ? { from: f.from } : {}),
       undo: !!past?.back.length, redo: !!past?.on.length, trail: this.trail.map((id) => ({ key: id, title: this.nameOf(id) ?? id })),
       sel, ...(this.side && !offer && (this.side !== 'block' || sel.length === 1) ? { side: this.side } : {}), here,
@@ -454,7 +494,13 @@ export class FlowsPage {
         const t = this.world().things.find((x) => x.key === a);
         const row = this.world().rows.find((x) => x.key === a);
         const by = row?.flow ?? (t && this.rows.find((x) => x.on && x.flow && this.goesIn(x.flow).some((q) => q.key === a))?.id);
-        return { title: a, items: [...(by ? [go(`Show it in ${this.nameOf(by) ?? by}`, 'flows-show', `${by}|${a}`)] : []), go('Make a flow for ones like this', 'flows-like', a, t ? {} : { off: 'J.O.B.S does not see it in your lists now' })] };
+        return { title: a, items: [go('Run a flow', 'flows-menu', `run|${a}`, this.flowsFor(a).length ? {} : { off: t ? 'It meets the conditions of no flow now' : 'J.O.B.S does not see it in your lists now' }), undefined, ...(by ? [go(`Show it in ${this.nameOf(by) ?? by}`, 'flows-show', `${by}|${a}`)] : []), go('Make a flow for ones like this', 'flows-like', a, t ? {} : { off: 'J.O.B.S does not see it in your lists now' })] };
+      }
+      case 'run':
+        return { title: `Run on ${a}`, items: this.flowsFor(a).map(({ r: x, t }) => go(`${this.nameOf(x.id)}${t.key === a ? '' : `, on #${t.key.split('#').pop()}`}`, 'flows-run-on', `${x.id}|${t.key}`)) };
+      case 'on': {
+        const x = this.row(a);
+        return x && { title: 'Run it on', items: this.world().things.filter((t) => !this.notOn(x, t, true)).slice(0, 30).map((t) => go(`${t.key} ${t.title.length > 48 ? `${t.title.slice(0, 47).trimEnd()}…` : t.title}`, 'flows-run-on', `${a}|${t.key}`)) };
       }
       case 'block': {
         const s = f?.steps[a];
@@ -631,6 +677,8 @@ export class FlowsPage {
         this.menu = { kind: d1, data: data.slice(d1.length + 1) };
         if (d1 === 'block' && !this.sel.includes(d2)) [this.sel, this.side] = [[d2], undefined];
         return;
+      case 'flows-run-on':
+        return this.runOn(d, d1, d2);
       case 'flows-find':
         this.q = data.slice(0, 80);
         return;

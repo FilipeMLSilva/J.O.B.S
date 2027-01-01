@@ -12,6 +12,9 @@ import { openCockpit, cockpitSid, clickUntil, askAny, askClick, setWindowBox, in
 
 const GATES = ['planning', 'validation', 'docs', 'commitPush', 'pr', 'reviews', 'decisions', 'openOnClick'];
 const READY = { key: 'ABC-401', summary: 'Use fetch in the client', status: 'To Do', assignee: 'alice-dev', sprint: true, issuetype: 'Story', priority: 'High', updatedDaysAgo: 1, createdDaysAgo: 10, description: 'Move the client to fetch.\n\n## Acceptance Criteria\n- src/client.js no longer requires `request`\n- src/client.js uses the built-in fetch\n- the test suite passes\n' };
+// two more that are ready: with one place, the second of them goes first only because the person ran it by hand
+const LATER = { ...READY, key: 'ABC-402', summary: 'Show the version in the footer', priority: 'Medium' };
+const LAST = { ...READY, key: 'ABC-403', summary: 'Sort the list by date', priority: 'Low' };
 const switches = (on) => Object.fromEntries(GATES.map((g) => [`jobs.autonomous.skip.${g}`, on]));
 
 export async function runFlow(ctx, { screensDir = 'screens' } = {}) {
@@ -25,7 +28,7 @@ export async function runFlow(ctx, { screensDir = 'screens' } = {}) {
     const mark = journalLines(w.journal).length;
     const writes = () => journalLines(w.journal).slice(mark).filter((e) => e.write);
 
-    W.setBoard(w, [...W.BOARD_BASE, READY]);
+    W.setBoard(w, [...W.BOARD_BASE, READY, LATER, LAST]);
     mergeWorld(w);
     // GitHub answers how far each branch is behind: without it a merge is rightly refused
     const vw = path.join(w.world, 'viewer-world.json');
@@ -33,7 +36,7 @@ export async function runFlow(ctx, { screensDir = 'screens' } = {}) {
     // the agent's own choice of repository: the ticket names a file both have, and the answer names the one whose package uses it
     const pick = { match: 'You make one decision J.O.B.S would otherwise ask the developer', answer: JSON.stringify({ pick: ['ghe.example.test/acme/widget-api'], human: false, why: 'src/client.js and its package.json are there' }), label: 'decide-choice' };
     W.setModel(w, [pick, ...TICKET_MODEL, ...W.MODEL_BASE, { match: '.', answer: 'ok, noted.', label: 'any' }]);
-    await rig.putSettings({ ...switches(false), 'jobs.flow.atOnce': 5 });
+    await rig.putSettings({ ...switches(false), 'jobs.flow.atOnce': 1 });
     await cleanLayout(rig, { keepSidebar: false });
     await openCockpit(rig, { clean: false });
 
@@ -60,6 +63,19 @@ export async function runFlow(ctx, { screensDir = 'screens' } = {}) {
     const at = () => ev(`(() => { const l = document.querySelector('.lane[data-t="ABC-401"]'); return l ? l.getAttribute('aria-label') : ''; })()`);
     f.check(await sees(`!!document.querySelector('.lane[data-t="ABC-401"]')`, 'the lane of ABC-401', 90000), 'ABC-401 has its line, and nobody clicked', await at());
     await shot('x11-flow.png', 'Flow with a ticket under way');
+    f.step('by hand: a ticket is offered only the flows it meets, and what was run by hand goes before the others');
+    const menuOn = (key) => clickUntil(
+      () => ev(`(() => { const e = document.querySelector('[data-t="${key}"]'); if (!e) return; const r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 30, clientY: r.top + 10 })); })()`),
+      () => ev(`!!document.querySelector('.cm [data-data="run|${key}"]')`), { tries: 3, settle: 4000 });
+    f.check((await menuOn('ABC-401')) && (await ev(`document.querySelector('.cm [data-data="run|ABC-401"]').disabled`)), 'one that is being worked on meets the conditions of no flow');
+    await ev(`document.querySelector('[data-act="flows-shut"]')?.click()`);
+    f.check((await menuOn('ABC-403')) && !(await ev(`document.querySelector('.cm [data-data="run|ABC-403"]').disabled`)), 'the last of the ready ones can be run');
+    f.check(await clickUntil(() => click('.cm [data-data="run|ABC-403"]'), () => ev(`!!document.querySelector('.cm [data-act="flows-run-on"]')`), { tries: 1, settle: 6000 }), 'the flows it meets are listed', (await text('.cm')).replace(/\s+/g, ' '));
+    f.check((await ev(`[...document.querySelectorAll('.cm .mi')].map((b) => b.dataset.data).join(' ')`)) === 'development|ABC-403', 'and only those: Development');
+    await shot('x11-by-hand.png', 'the flows a ticket meets');
+    await click('.cm [data-data="development|ABC-403"]');
+    f.check(await sees(`/has ABC-403/.test((document.querySelector('.tst') || {}).innerText || '')`, 'the words that it was taken', 10000), 'it says the flow has it', (await text('.tst')).replace(/\s+/g, ' '));
+    f.check(await sees(`!!document.querySelector('.lane[data-t="ABC-403"]')`, 'the line of ABC-403', 15000), 'it has its line while it waits', await ev(`document.querySelector('.lane[data-t="ABC-403"]')?.getAttribute('aria-label') || ''`));
     const seen = new Set();
     const end = Date.now() + ((await at().catch(() => '')) ? 300000 : 0); // nothing began: there is nothing to follow
     while (Date.now() < end) {
@@ -73,6 +89,10 @@ export async function runFlow(ctx, { screensDir = 'screens' } = {}) {
     f.ev(`asks: ${(await text('.fl-ask')).replace(/\s+/g, ' ').slice(0, 500) || 'nothing'}`);
     f.ev(`page: ${(await text('.fl')).replace(/\s+/g, ' ').slice(0, 1500)}`);
     f.check(!(await ev(`!!document.querySelector('.fl-ask, .askcard')`)), 'nothing stopped it to ask something it can settle itself');
+
+    const line = (key) => ev(`document.querySelector('.lane[data-t="${key}"]')?.getAttribute('aria-label') || ''`);
+    f.check(await waitFor(async () => (/Waits for its turn/.test(await line('ABC-403')) ? null : (await line('ABC-403')) || null), 'ABC-403 begins', 60000, 1000).catch(() => false), 'with the place free, the one run by hand began', await line('ABC-403'));
+    f.check(!(await line('ABC-402')), 'and the other ready one still waits behind it', await line('ABC-402'));
 
     f.step('a pull request waits for the click: nothing was merged before it');
     f.check(await sees(`!!document.querySelector('.fl-merge [data-act="flow-merge"]')`, 'the merge card', 60000), 'PR #20 is offered to merge', (await text('.fl-merge')).replace(/\s+/g, ' '));

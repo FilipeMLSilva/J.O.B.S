@@ -99,6 +99,8 @@ export interface OneView {
   /** "Learn by doing" on this flow: how many of its steps are done. */
   tour?: number;
   by?: string;
+  /** Its start is about a ticket or a pull request: how many it could be run on by hand now. */
+  fits?: { about: 'ticket' | 'pr'; n: number };
 }
 export interface PickItem {
   data: string;
@@ -375,7 +377,7 @@ function oneFlow(v: PageView, o: OneView): string {
   };
   return [
     `<div class="on1"><div class="bar"><nav class="crs" aria-label="Where you are">${crumbs}<span class="sl">/</span>${basic ? `<b class="nmb">${esc(f.name)}</b><span class="bsc">${icon('lock', 11)}Basic</span>` : `<input class="nmi" data-act-change="flows-name" data-k="fw-nm" aria-label="Name" maxlength="120" size="${Math.max(8, Math.min(40, f.name.length))}" value="${esc(f.name)}">`}</nav>`,
-    `<span class="bt"><span class="ud">${ico('flows-undo', '', 'undo', 'Undo, Ctrl+Z', o.undo ? '' : ' disabled')}${ico('flows-redo', '', 'redo', 'Redo, Ctrl+Y', o.redo ? '' : ' disabled')}</span>${btn('flows-side', 'details', 'Details', 'ghost')}${basic ? btn('flows-dup', f.id, 'Make a copy') : ''}${has ? btn('flows-try', '', o.trying ? 'Trying' : 'Try it', '', ready && !o.trying ? ' title="Nothing is written and no credits are used"' : ' disabled title="Something is missing in it"') : ''}${hand ? btn('flows-run', '', 'Run it now', '', ready && !o.changed ? '' : ' disabled') : ''}${has ? `<span class="onw"><span>${o.on ? 'On' : 'Off'}</span>${tog(f.id, o.on, 'On or off')}</span>` : ''}</span></div>`,
+    `<span class="bt"><span class="ud">${ico('flows-undo', '', 'undo', 'Undo, Ctrl+Z', o.undo ? '' : ' disabled')}${ico('flows-redo', '', 'redo', 'Redo, Ctrl+Y', o.redo ? '' : ' disabled')}</span>${btn('flows-side', 'details', 'Details', 'ghost')}${basic ? btn('flows-dup', f.id, 'Make a copy') : ''}${has ? btn('flows-try', '', o.trying ? 'Trying' : 'Try it', '', ready && !o.trying ? ' title="Nothing is written and no credits are used"' : ' disabled title="Something is missing in it"') : ''}${hand ? btn('flows-run', '', 'Run it now', '', ready && !o.changed ? '' : ' disabled') : o.fits && has ? btn('flows-menu', `on|${f.id}`, 'Run it now', '', ready && !o.changed && o.fits.n ? '' : ` disabled title="${!ready ? 'Something is missing in it' : o.changed ? 'Use your version first, or go back' : `No ${o.fits.about === 'pr' ? 'pull request' : 'ticket'} meets its conditions now`}"`) : ''}${has ? `<span class="onw"><span>${o.on ? 'On' : 'Off'}</span>${tog(f.id, o.on, 'On or off')}</span>` : ''}</span></div>`,
     `<div class="cv" data-k="cv" data-flow="${esc(f.id)}" tabindex="-1" aria-label="The flow, drawn">${has ? drawCanvas(view) : ''}<i class="bx"></i>${has ? '' : empty()}${top}`,
     loose.length && !top ? `<section class="pp decision tone-yellow" role="status"><i class="dot" aria-hidden="true"></i><span class="tx">${esc(loose[0]!.replace(/ \([a-z]\w*\)/g, ''))}</span></section>` : '',
     has ? `<div class="cz">${ico('flows-zoom', 'out', 'minus', 'Smaller')}<span class="zn">100%</span>${ico('flows-zoom', 'in', 'plus', 'Larger')}${ico('flows-zoom', 'fit', 'fit', 'Show all of it')}${ico('flows-tidy', '', 'tidy', 'Tidy up')}</div>` : '',

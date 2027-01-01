@@ -11,7 +11,7 @@ import type { FlowFile } from '../flows/types.js';
 import { selfMatcher } from '../queue/identity.js';
 import { buildQueue, type PrInput, type TicketInput } from '../queue/states.js';
 import { tagDef } from '../flows/facts.js';
-import { CIRCLES, lanes, moveId, nextMoves, noteRound, noteTry, NO_MEMORY, retry, ROUNDS, PLACES, PR_LANE, settle, type FlowInput, type Move } from './core.js';
+import { CIRCLES, lanes, moveId, nextMoves, noteHand, noteRound, noteTry, NO_MEMORY, retry, ROUNDS, PLACES, PR_LANE, settle, type FlowInput, type Move } from './core.js';
 import { rowsOf, seenIn, StepClock, thingsOf } from './world.js';
 
 const NOW = Date.parse('2027-01-04T10:00:00Z');
@@ -160,4 +160,26 @@ test('needs refinement goes to the basic refinement, and to a flow with steps of
   assert.deepEqual(nextMoves(more).map((m) => [m.do, 'flow' in m ? m.flow : '']), [['flow', 'refinement']]);
   const off = input({ tickets: t, refines: () => true, flows: { own: [], off: ['refinement'], more: [] } as unknown as FlowInput['flows'] });
   assert.deepEqual(nextMoves(off), [], 'switched off: it waits for the person');
+});
+
+test('what the person started by hand goes before the new tickets, and nothing else starts on it', () => {
+  const four = [1, 2, 3, 4, 5].map((n) => ticket(`ABC-${n}`, { priorityPos: n }));
+  const starts = (hand: NonNullable<FlowInput['flows']>['hand']): string[] => nextMoves(input({ tickets: four, flows: flowsNow({ hand }) })).filter((m) => m.do === 'start').map((m) => m.key);
+  assert.deepEqual(starts([]), ['ABC-1', 'ABC-2', 'ABC-3']);
+  assert.deepEqual(starts([{ key: 'ABC-5', place: true }]), ['ABC-1', 'ABC-2'], 'one of the three places is kept for it');
+  assert.deepEqual(starts([{ key: 'ABC-1', place: false }]), ['ABC-2', 'ABC-3', 'ABC-4'], 'a flow that develops nothing takes no place');
+  assert.deepEqual(starts([1, 2, 3].map((n) => ({ key: `ABC-${n}`, place: true }))), [], 'never more than the limit');
+  const red = (hand: NonNullable<FlowInput['flows']>['hand']): string[] => nextMoves(input({ prs: [pr(7, 'ABC-3', { ci: 'failing' })], flows: flowsNow({ hand }) })).map((m) => m.do);
+  assert.deepEqual([red([]), red([{ key: 'acme/widget-app#7', place: false }])], [['fix'], []]);
+  // after it ended it is not developed on top of that
+  const mem = noteHand(NO_MEMORY, ['ready'], 'ABC-1', 'spikes', NOW - 3_600_000);
+  assert.ok(!nextMoves(input({ tickets: four, memory: mem })).some((m) => m.key === 'ABC-1'));
+});
+
+test('a basic flow started by hand is on the screen while it waits for its turn', () => {
+  const start = { t: 'start' as const, at: NOW, run: 'r', flow: 'development', mark: '', why: 'hand' as const, subject: 'ABC-5', given: { ticket: 'ABC-5', title: 'Wait' } };
+  const ports = { sub: () => [], since: () => undefined, credits: () => undefined };
+  const [row] = rowsOf({ lanes: [], asked: [] } as never, [{ run: 'r', flow: BASICS.development, lines: [start] }], ports);
+  assert.deepEqual([row?.key, row?.flow, row?.title], ['ABC-5', 'development', 'Wait']);
+  assert.deepEqual(rowsOf({ lanes: [], asked: [] } as never, [{ run: 'r', flow: BASICS.development, lines: [{ ...start, why: 'event' }] }], ports), []);
 });

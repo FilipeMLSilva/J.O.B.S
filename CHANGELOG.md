@@ -28,6 +28,7 @@ Flow: you supervise, J.O.B.S carries the work. And what it does by itself is now
 
 ### Flows
 - Start a flow with a J.O.B.S tag, a change on the board, a time, or your hand. **If** and **Split** go by title, label, type, priority, status, who has it, repository or tag: "title contains [SPIKE]", "priority is Low and assigned to nobody".
+- **Run one by hand**: right-click a ticket and choose **Run a flow**, or press **Run it now** on a flow and choose the ticket. Only what meets the conditions of the flow is offered, and they are looked at again at the click. It goes before the new tickets, within the same number at a time, and it never merges.
 - Your flows choose first, from the top of the list down. What none of them takes goes to the basic ones. The page shows what happens at each tag.
 - Any flow can be a block in another one. Drag blocks, pull a line from one to the next, right-click for the rest, undo with Ctrl+Z.
 - Ready-made ones to start with, and **Learn by doing**: four steps on a flow of your own. Every flow arrives switched off.

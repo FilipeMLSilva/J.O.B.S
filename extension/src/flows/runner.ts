@@ -171,6 +171,11 @@ export class FlowRunner {
     return no;
   }
 
+  /** The runs a person started on a ticket or a pull request that did not end yet. */
+  async byHand(): Promise<KeptRun[]> {
+    return (await this.p.runs.all(this.over)).filter((r) => startOf(r).why === 'hand' && startOf(r).subject !== undefined && !r.lines.some((l) => l.t === 'over'));
+  }
+
   async tick(): Promise<void> {
     if (this.busy) return;
     this.busy = true;

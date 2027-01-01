@@ -173,6 +173,8 @@ import { pace } from '../pace/shared.js';
 import { FlowsPage, type World } from '../flows/pageHost.js';
 import { renderFlowTabs } from '../flows/page.js';
 import { setFlowAgentPort } from '../flows/agentTools.js';
+import { develops } from '../flows/places.js';
+import { startOf } from '../flows/runs.js';
 import { rowsOf, seenIn, StepClock, thingsOf, type RowPorts } from '../flow/world.js';
 import { clock as paceClock, SERVICE_NAME } from '../pace/pace.js';
 import { buildPlanRoster } from '../devagent/pipeline/host.js';
@@ -2777,6 +2779,7 @@ ${why}` : ''}`;
   const flowsPage: FlowsPage = new FlowsPage({
     desk: flowsDesk,
     world: () => (flow.shown() ? flowWorld() : undefined),
+    handed: (key, tags, id) => flow.handed(key, tags, id),
     chat: async (id) => void (await vscode.commands.executeCommand('jobs.flowInChat', id)),
     copy: async (t) => void (await vscode.env.clipboard.writeText(t)),
     saveAs: async (name, t) => {
@@ -2856,7 +2859,8 @@ ${why}` : ''}`;
       const own = (await flowsDesk()?.runner.onTags()) ?? [];
       const basics = await flowShelf.basics();
       flowWorking = await flowShelf.working();
-      return { own: own.map((f) => ({ id: f.id, name: f.flow.name, flow: f.flow, links: f.links })), off: basics.filter((b) => !b.on).map((b) => b.id as BasicId), more: basics.filter((b) => added(b.flow).length > 0).map((b) => b.id as BasicId) };
+      const hand = ((await flowsDesk()?.runner.byHand()) ?? []).map((r) => ({ key: startOf(r).subject!, place: !startOf(r).subject!.includes('#') && develops(r.flow, flowsPage.find) }));
+      return { hand, own: own.map((f) => ({ id: f.id, name: f.flow.name, flow: f.flow, links: f.links })), off: basics.filter((b) => !b.on).map((b) => b.id as BasicId), more: basics.filter((b) => added(b.flow).length > 0).map((b) => b.id as BasicId) };
     },
     fresh: () => flowFresh(prsRefresh) && flowFresh(ticketsRefresh),
     read: () => (void prsRefresh.trigger('timer'), void ticketsRefresh.trigger('timer')),

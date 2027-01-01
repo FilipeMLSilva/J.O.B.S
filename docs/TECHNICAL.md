@@ -56,6 +56,7 @@ file on your PC.
 | Basic flows | Development, Review, Address comments and Refinement. Their own steps are locked. You choose the agent and the model of each step, and add steps before the first or after the last. |
 | Your flows | A copy of a basic one, or one you build. They choose tickets first, from the top of the list down; the basic ones take the rest. |
 | Starts | A J.O.B.S tag (Ready, Changes requested, Needs review and so on), a change on the board, a time, or your hand |
+| By hand | Right-click a ticket, **Run a flow**, or **Run it now** on the flow. Only what meets the conditions of the flow is offered, and they are checked again at the click. It goes before new tickets, within the same number at a time. Nothing else starts on that ticket meanwhile. |
 | Conditions | **If** and **Split** on title, label, type, priority, status, assignee, repository or tag |
 | Try it | Runs the flow on what is there now. It reads for real, and writes, spends and tells nothing. |
 | The yes | Switching a flow on lists what it may do and what its pull requests go without. A later change waits until you agree to it; until then the earlier version works. |

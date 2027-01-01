@@ -171,5 +171,17 @@ export function walk(f: FlowFile, links: readonly Link[], facts: Facts, catalogu
   }
   return { ids, does };
 }
+/**
+ * Could this flow start on it now, by what its first step asks? For a start by hand: a ticket for a flow that works on tickets, with the tag, the status or the label
+ * it waits for. What its conditions say is `walk`'s to tell. `main`: what the flow cannot do without.
+ */
+export function startFits(step: FlowStep, def: StepDef, t: { about: 'ticket' | 'pr'; tags: readonly string[]; facts: Facts }): boolean {
+  if (step.use === 'on.tag') return list(step.with?.['tags']).some((x) => t.tags.includes(x));
+  if (mainOf(step, def) !== t.about) return false;
+  if (step.use === 'on.ticket-assigned') return t.facts.who === 'me';
+  if (step.use !== 'on.ticket') return true;
+  const value = String(step.with?.['value'] ?? '');
+  return step.with?.['when'] === 'moves to a status' ? eq(t.facts.status ?? '', value) : step.with?.['when'] === 'gets a label' ? !!t.facts.labels?.some((l) => eq(l, value)) : true;
+}
 /** Does this flow start with this tag? */
 export const startsWith = (f: FlowFile, tagId: string): boolean => Object.values(f.steps).some((s) => s.use === 'on.tag' && list(s.with?.['tags']).includes(tagId));

@@ -15,7 +15,7 @@ import { FlowShelf } from './shelf.js';
 import { stepDef } from './steps.js';
 
 /** The page over the real shelf, runs and runner, on a folder of its own. */
-async function desk(old?: FlowsDesk['old'], world?: () => World | undefined) {
+async function desk(old?: FlowsDesk['old'], world?: () => World | undefined, more: Partial<ConstructorParameters<typeof FlowsPage>[0]> = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'flows-page-'));
   const w = { now: Date.UTC(2027, 0, 4, 12), did: [] as string[], copied: '', saved: '', file: undefined as string | undefined, stop: undefined as string | undefined };
   const shelf = new FlowShelf(dir, () => w.now, new Set(['write.comment']));
@@ -27,7 +27,7 @@ async function desk(old?: FlowsDesk['old'], world?: () => World | undefined) {
   });
   const tried: string[] = [];
   const d: FlowsDesk = { ...(old ? { old } : {}), shelf, runs, runner, notYet: new Set(['write.comment']), cost: () => 'No estimate yet: 2 of 5 past reviews recorded', tryOut: { now: () => w.now, hold: async () => w.stop, read: async (def) => (tried.push(def.id), { way: 'done', given: { text: 'ABC-7 waits <b>for you</b>' } }) } };
-  const page = new FlowsPage({ desk: () => d, ...(world ? { world } : {}), copy: async (t) => void (w.copied = t), saveAs: async (n, t) => ((w.saved = t), `C:/x/${n}`), choose: async () => w.file, openFile: async () => undefined, changed: () => undefined, now: () => w.now });
+  const page = new FlowsPage({ desk: () => d, ...(world ? { world } : {}), copy: async (t) => void (w.copied = t), saveAs: async (n, t) => ((w.saved = t), `C:/x/${n}`), choose: async () => w.file, openFile: async () => undefined, changed: () => undefined, now: () => w.now, ...more });
   await page.act('flows-open');
   const row = async (id: string) => (await shelf.all()).find((r) => r.id === id)!;
   return { w, dir, shelf, runs, runner, page, row, tried };
@@ -451,4 +451,61 @@ test('from a tag and from a ticket a flow begins with its start filled in', asyn
   assert.deepEqual(Object.values(f.steps).map((s) => s.with), [{ tags: ['ready'] }, { if: ['label is spike'] }]);
   await x.page.act('flows-when', 'needs-decision');
   assert.equal((await x.shelf.all()).length, 2, 'what is always the person\'s starts no flow');
+});
+
+test('by hand: a ticket is offered only the flows whose conditions it meets, for itself and for its pull request', async () => {
+  const pr = (key: string, of: string, tags: string[]): Known => ({ key, title: 'Its change', about: 'pr', ticket: of, tags, facts: { title: 'Its change', who: 'me' } });
+  const things = [ticket('ABC-1', 'A small one', { priority: 'Low', who: 'nobody' }), ticket('ABC-2', '[SPIKE] Look', { priority: 'High', who: 'me' }), { ...ticket('ABC-3', 'Refine me'), tags: ['needs-refinement'] }, { ...ticket('ABC-4', 'In work'), tags: [] }, pr('acme/shop#7', 'ABC-4', ['changes-requested']), { ...ticket('ABC-5', 'Done'), tags: [] }];
+  const x = await desk(undefined, () => world(things, [{ key: 'ABC-4', title: 'In work', sub: [], flow: 'development', place: 'dev.people', state: 'run', caption: 'x' }]));
+  const menu = () => [...(x.page.html().split('class="menu cm"')[1] ?? '').matchAll(/data-act="(flows-[a-z-]+)" data-data="([^"]*)"( disabled)?/g)].map((m) => `${m[1]} ${m[2]}${m[3] ?? ''}`);
+  const offered = async (key: string) => (await x.page.act('flows-menu', `run|${key}`), menu().map((m) => m.replace('flows-run-on ', '')));
+  await x.page.act('flows-start-with', 'spikes');
+  assert.deepEqual(await offered('ABC-2'), ['development|ABC-2'], 'a flow of the person\'s that is off was not agreed to');
+  await x.page.act('flows-on', 'spikes');
+  await x.page.act('flows-agree');
+  assert.deepEqual((await offered('ABC-2')).sort(), ['development|ABC-2', 'spikes|ABC-2']);
+  assert.deepEqual(await offered('ABC-1'), ['development|ABC-1'], 'its title has no [SPIKE]');
+  assert.deepEqual(await offered('ABC-3'), ['refinement|ABC-3']);
+  assert.deepEqual(await offered('ABC-4'), ['address|acme/shop#7'], 'from the ticket, for what was asked on its pull request');
+  await x.page.act('flows-menu', 'ticket|ABC-4');
+  assert.equal(menu()[0], 'flows-menu run|ABC-4');
+  await x.page.act('flows-menu', 'ticket|ABC-5');
+  assert.equal(menu()[0], 'flows-menu run|ABC-5 disabled');
+  assert.match(x.page.html(), /It meets the conditions of no flow now/);
+  // the button of the flow asks which one, with the same conditions
+  await x.page.act('flows-pick', 'spikes');
+  assert.match(x.page.html(), /data-data="on\|spikes"[^>]*>Run it now/);
+  await x.page.act('flows-menu', 'on|spikes');
+  assert.deepEqual(menu(), ['flows-run-on spikes|ABC-2']);
+  await x.page.act('flows-pick', 'address');
+  assert.match(x.page.html(), /data-data="on\|address"[^>]*>Run it now/);
+});
+
+test('by hand: what changed since the menu opened is looked at again, and one that began is given to no other flow', async () => {
+  const spike = ticket('ABC-2', '[SPIKE] Look', { who: 'me' });
+  let now: Known[] = [spike];
+  const handed: unknown[] = [];
+  const x = await desk(undefined, () => world(now), { handed: async (...a) => void handed.push(a) });
+  await x.page.act('flows-start-with', 'spikes');
+  await x.page.act('flows-on', 'spikes');
+  await x.page.act('flows-agree');
+  const refused = async (words: RegExp, id = 'spikes') => {
+    await x.page.act('flows-run-on', `${id}|ABC-2`);
+    assert.match(x.page.html(), words);
+    assert.deepEqual([await x.runs.all(), handed], [[], []]);
+  };
+  now = [{ ...spike, title: 'Look', facts: { ...spike.facts, title: 'Look' } }];
+  await refused(/It did not start\. ABC-2 does not meet the conditions of &quot;Spikes&quot;|It did not start\. ABC-2 does not meet the conditions of "Spikes"/);
+  now = [{ ...spike, tags: [] }];
+  await refused(/does not start on ABC-2 as it is now/);
+  now = [];
+  await refused(/does not see ABC-2 in your lists now/);
+  now = [spike];
+  await x.page.act('flows-run-on', 'spikes|ABC-2');
+  const [run] = await x.runs.all();
+  const start = run!.lines[0] as { why: string; subject?: string; given: object };
+  assert.deepEqual([start.why, start.subject, start.given], ['hand', 'ABC-2', { ticket: 'ABC-2', title: '[SPIKE] Look' }]);
+  assert.deepEqual(handed, [['ABC-2', ['ready'], 'spikes']]);
+  assert.match(x.page.html(), /has ABC-2\. It goes before new tickets\.[\s\S]*Show it/);
+  await x.runner.idle();
 });

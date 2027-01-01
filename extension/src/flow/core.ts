@@ -136,7 +136,11 @@ export interface FlowsNow {
   off: readonly BasicId[];
   /** Basic flows with steps the person added: the run of the flow carries them. */
   more: readonly BasicId[];
+  /** What a person started a flow on by hand, while it goes: Flow starts nothing else on it. `place`: a ticket that is to be developed, so it has the next free place. */
+  hand?: readonly { key: string; place: boolean }[];
 }
+/** The ticket or pull request goes through a flow the person started on it. */
+const byHand = (i: Pick<FlowInput, 'flows'>, key: string | undefined): boolean => !!key && !!i.flows?.hand?.some((h) => h.key.toUpperCase() === key.toUpperCase());
 const isOff = (i: Pick<FlowInput, 'flows'>, id: BasicId): boolean => i.flows?.off.includes(id) === true;
 
 
@@ -171,7 +175,7 @@ export function nextTickets(i: FlowInput): NextTicket[] {
   for (const it of i.items) {
     const key = it.ref.key?.toUpperCase();
     const t = key ? byKey.get(key) : undefined;
-    if (!key || !t || it.kind !== 'ticket' || it.ignored || i.memory.took?.[`ready:${key}`] || !READY.has(it.stateId) || starting(i.memory, key, i.now) || i.delivered?.(key) !== undefined) continue;
+    if (!key || !t || it.kind !== 'ticket' || it.ignored || i.memory.took?.[`ready:${key}`] || byHand(i, key) || !READY.has(it.stateId) || starting(i.memory, key, i.now) || i.delivered?.(key) !== undefined) continue;
     // a chat or a branch means somebody began it by hand; what Flow began itself and nothing came of is its own to begin again
     if ((t.chat || it.branchRepos?.length) && !i.memory.taken[key]) continue;
     const yours = i.me(t.assignee);
@@ -446,7 +450,7 @@ export const failedFlow = (it: QueueItem, i: Pick<FlowInput, 'keyOf' | 'memory'>
   return Object.entries(i.memory.tries).find(([k, t]) => k.startsWith(id) && t.n >= TRIES)?.[1];
 };
 /** Is it with a flow of the person's, or will the next look give it to one? */
-const takenByOwn = (i: FlowInput, it: QueueItem): boolean => !!tookBy(i, it) || !!ownTaker(i, tagOf(it.stateId)?.id ?? '', factsOf(it, i));
+const takenByOwn = (i: FlowInput, it: QueueItem): boolean => !!tookBy(i, it) || (it.kind === 'pr' && byHand(i, subjectOf(it, i))) || !!ownTaker(i, tagOf(it.stateId)?.id ?? '', factsOf(it, i));
 
 /** What the tags of today start: the person's flows first, then a basic flow that has steps of theirs, then the refinement. "ready" goes with the new tickets. */
 function tagMoves(i: FlowInput, items: Iterable<QueueItem>): Move[] {
@@ -454,7 +458,7 @@ function tagMoves(i: FlowInput, items: Iterable<QueueItem>): Move[] {
   for (const it of items) {
     const tag = it.ignored ? undefined : tagOf(it.stateId);
     const s = tag && subjectOf(it, i);
-    if (!tag || tag.alone === 'always' || !s || (tag.about === 'pr') !== (it.kind === 'pr') || i.memory.took?.[`${tag.id}:${s}`]) continue;
+    if (!tag || tag.alone === 'always' || !s || (tag.about === 'pr') !== (it.kind === 'pr') || i.memory.took?.[`${tag.id}:${s}`] || byHand(i, s)) continue;
     const own = ownTaker(i, tag.id, factsOf(it, i));
     // back and forth too often: the next round is the person's, whichever flow would have begun it
     const key = i.keyOf(it)?.toUpperCase();
@@ -513,7 +517,7 @@ export function nextMoves(i: FlowInput): Move[] {
     const rit = items.get(l.itemId)!;
     const m = reviewMove(rit);
     if (taken.size >= REVIEWS_AT_ONCE) break;
-    if (isOff(i, 'review') || hasMore(i, 'review') || tookBy(i, rit) || ownTaker(i, tagOf(rit.stateId)?.id ?? '', factsOf(rit, i))) continue;
+    if (isOff(i, 'review') || hasMore(i, 'review') || tookBy(i, rit) || byHand(i, subjectOf(rit, i)) || ownTaker(i, tagOf(rit.stateId)?.id ?? '', factsOf(rit, i))) continue;
     if (taken.has(about(l)) || !due(i.memory, m, i.now)) continue;
     out.push(m);
     taken.add(about(l));
@@ -521,6 +525,8 @@ export function nextMoves(i: FlowInput): Move[] {
   if (pausedBecause(i, ls)) return out;
   let room = Math.max(1, Math.min(AT_ONCE_MAX, Math.floor(i.settings.atOnce))) - ls.filter((l) => l.state === 'run').length;
   const busy = new Set(ls.map((l) => l.key));
+  // what the person started goes before the new tickets: a free place is kept for it until it begins
+  room -= (i.flows?.hand ?? []).filter((h) => h.place && !busy.has(h.key.toUpperCase())).length;
   for (const n of nextTickets(i)) {
     if (room <= 0) break;
     if (n.flow === 'development' && isOff(i, 'development')) continue;
@@ -572,6 +578,10 @@ export function noteTry(mem: FlowMemory, m: Move, now: number, out?: { ok: boole
     ...(m.do === 'start' || (m.do === 'flow' && m.mark.startsWith('ready|')) ? { taken: { ...mem.taken, [m.key.toUpperCase()]: mem.taken[m.key.toUpperCase()] ?? now } } : {}),
   };
 }
+
+/** The person started a flow of theirs on it: while it has the tags it has now, no other flow takes it, also after this one ended. */
+export const noteHand = (mem: FlowMemory, tags: readonly string[], key: string, flow: string, now: number): FlowMemory =>
+  tags.length ? { ...mem, took: { ...mem.took, ...Object.fromEntries(tags.map((t) => [`${t}:${key}`, { flow, at: now }])) } } : mem;
 
 /** A flow began a review, or the answer to one: that is a round like any other, whoever began it. */
 export const noteRound = (mem: FlowMemory, m: Move): FlowMemory => (m.do === 'review' || m.do === 'address' ? ((id) => ({ ...mem, rounds: { ...mem.rounds, [id]: (mem.rounds?.[id] ?? 0) + 1 } }))(moveId(m)) : mem);
