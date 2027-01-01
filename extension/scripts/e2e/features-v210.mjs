@@ -105,7 +105,7 @@ export async function runV210(ctx, { screensDir = 'screens' } = {}) {
     await rig.eval(sid, "document.getElementById('autonomy').scrollIntoView({ block: 'start' }); true");
     const card = await rig.eval(sid, "(() => { const c = document.getElementById('autonomy'); return { n: document.getElementById('warn-n').textContent, txt: c.innerText.replace(/\\s+/g, ' '), keys: [...c.querySelectorAll('.setting')].map((s) => s.dataset.key) }; })()");
     f.check(card.keys.length === 8, 'the card holds EIGHT switches', card.keys.join(', '));
-    f.check(card.keys.map((k) => k.replace('jobs.autonomous.skip.', '')).join(',') === 'planning,validation,docs,commitPush,pr,decisions,openOnClick', 'they are Planning, Validation, Documentation, Commit & Push, Pull request, "let the agent decide development questions" and "open the item\'s chat on a click"', card.keys.join(', '));
+    f.check(card.keys.map((k) => k.replace('jobs.autonomous.skip.', '')).join(',') === 'planning,validation,docs,commitPush,pr,reviews,decisions,openOnClick', 'they are Planning, Validation, Documentation, Commit & Push, Pull request, Reviews, Development questions and Chat on a click', card.keys.join(', '));
     f.check(card.n === '0' && /0 of 8 questions skipped/i.test(card.txt), 'nothing is on by default: "0 of 8 questions skipped"', card.txt.slice(0, 160));
     f.check(/accountable/i.test(card.txt) && /Turn all off/.test(card.txt), 'the card says you are accountable and has Turn all off');
     await shotTo(f, rig, screensDir, 'y03-warm-card.png', 'the warm card');
@@ -129,7 +129,7 @@ export async function runV210(ctx, { screensDir = 'screens' } = {}) {
   });
 
   // ------------------------------------------------------------------------------------------------------------ Y04
-  await report.feature('Y04', 'The chip says "Autonomous n of 8"; only all seven is "Autonomous on" (2.1.0)', async (f) => {
+  await report.feature('Y04', 'The chip says "Autonomous n of 8"; only all eight is "Autonomous on" (2.1.0)', async (f) => {
     const sid = await pageFrame(rig, "!!document.querySelector('#autonomy') && !!document.querySelector('#settings')");
     const sw = (k) => `.setting[data-key="jobs.autonomous.skip.${k}"] .pg-tgl`;
     const keys = ['planning', 'validation', 'docs', 'commitPush', 'pr', 'reviews', 'decisions', 'openOnClick'];
@@ -215,7 +215,9 @@ export async function runV210(ctx, { screensDir = 'screens' } = {}) {
     const NAME = "((e) => (e.dataset.control || e.dataset.act || e.id || '') + '|' + (e.getAttribute('aria-label') || e.innerText || e.name || '').replace(/\\s+/g, ' ').trim().slice(0, 40))";
     const idle = async () => (await new Promise((r) => setTimeout(r, 800)), await waitFor(() => rig.eval(sid, "!document.querySelector('[data-control=\"cancelBusy\"]')"), 'the scan to end', 60000));
     await idle();
-    await rig.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 200, y: 700, button: 'none', buttons: 0 }, rig.wb); // nothing is under the pointer
+    // nothing of the page is under the pointer: it rests on the page's own empty edge (outside the page, the page still thinks the mouse is on the last button)
+    const edge = await rig.frameBox(sid);
+    await rig.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(edge.x + 4), y: Math.round(edge.y + edge.h / 2), button: 'none', buttons: 0 }, rig.wb);
     const all = await rig.eval(sid, `${LIVE}.map(${NAME})`);
     await rig.eval(sid, `(${LIVE}[0]?.focus({ focusVisible: true }), true)`);
     const walked = [];

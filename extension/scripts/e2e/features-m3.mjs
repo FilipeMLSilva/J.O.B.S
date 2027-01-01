@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { sleep, waitFor, journalLines } from './rig.mjs';
 import { cleanLayout } from './ui.mjs';
 import { pressCard, showHome } from './cards.mjs';
-import { cockpitSid, selectRowDom } from './cockpit-ui.mjs';
+import { cockpitSid } from './cockpit-ui.mjs';
 import * as W from './worlds.mjs';
 import { POS } from './features-m2b.mjs';
 import { runM3b } from './features-m3b.mjs';
@@ -94,30 +94,32 @@ export async function runM3(ctx) {
           qs.push({ id, message: `${gate.q} [${gate.pick}]`, answered: gate.pick, scripted: true });
           await rig.eval(await cockpitSid(rig), "document.querySelector('#focus .decision button[data-act=choice-apply]').click(); true").catch(() => undefined);
         }
-      } else if (qs.length && !(await rig.eval(await cockpitSid(rig).catch(() => sidA), "!!document.querySelector('#focus .decision')").catch(() => true))) {
-        await selectRowDom(rig, /ABC-101/).catch(() => undefined);
+      } else if (qs.length) {
+        // the ticket may be a group (its pull request and its run), folded until it is clicked: the question is on the row that says so
+        await rig.eval(await cockpitSid(rig), "(() => { const rows = [...document.querySelectorAll('.list .row')].filter((x) => /ABC-101/.test(x.textContent)); const r = rows.find((x) => /Needs input/.test(x.textContent)) || rows[0]; if (r && !r.classList.contains('sel')) r.click(); return !!r; })()").catch(() => undefined);
       }
       await sleep(1500);
     }
     await sleep(1500);
     f.ev(`approvals asked, in order: ${qs.map((q) => `"${q.message.slice(0, 70)}" -> ${q.answered}`).join(' | ')}`);
-    // 2.5.x: the pipeline's Development step is a J.O.B.S Dev AGENT chat; VS Code 1.149 starts no agent session signed out, so in this throwaway profile the run ends "not_applied" after the plan
-    // is approved (the writer never edits). What the lab can see is asserted: the questions the run asks (cards in the cockpit, recommended option pre-picked), that it stops safely, and that
-    // nothing leaves: no branch, no commit, no push, no PR, no merge. The edit-commit-push-PR path with stand-ins is the sandbox scenario s01b (`node sandbox/run.mjs s01b-push-pr`) and, with a signed-in Copilot, HUMAN-CHECKLIST.
+    // The scripted model writes the change, so the run goes all the way to the push. What is asserted: the questions the run asks (cards in the cockpit, recommended option pre-picked),
+    // that nothing leaves before the person says yes to "commit and push", and that it ends there: the pull request has its own question, which this scenario does not answer.
+    // The pull request with stand-ins is the sandbox scenario s01b (`node sandbox/run.mjs s01b-push-pr`) and, with a signed-in Copilot, HUMAN-CHECKLIST.
     const asked = (re) => qs.filter((q) => re.test(q.message));
     f.check(asked(/Re-index docs/i).length === 1, 'the run first asks (a card) whether to re-index the docs, once', asked(/Re-index/i)[0]?.message);
     f.check(asked(/Which repository does ABC-101 change/).length === 1 && /Use the checked repositories/.test(asked(/Which repository/)[0]?.message ?? ''), 'it asks which repository ABC-101 changes, once, with the recommended option pre-picked', asked(/Which repository/)[0]?.message);
     f.check(asked(/approve the plan for ABC-101/i).length === 1, 'it asks the person to approve the plan, once', asked(/plan/i)[0]?.message);
-    f.check(qs.length === 3, 'three questions in all, every one a card the person answers (nothing auto-approved); no commit, push or PR question because no edit was made', `${qs.length} question(s)`);
+    f.check(asked(/commit and push 2 files/i).length === 1, 'it asks before it commits and pushes, once, and says how many files', asked(/commit and push/i)[0]?.message);
+    f.check(qs.length === 6, 'six questions in all, every one a card the person answers (nothing auto-approved): docs index, repository, plan, criteria, docs ticket, commit and push', `${qs.length} question(s)`);
     const branch = gitOut(api.repo, ['rev-parse', '--abbrev-ref', 'HEAD'], w.gitEnv);
     f.check(branch === 'main', 'the checkout is still on main: nothing was written to the working tree', branch);
     const subjects = gitOut(api.repo, ['log', '--format=%s', `${api.baseSha}..HEAD`], w.gitEnv).split('\n').filter(Boolean);
-    f.check(subjects.length === 0, 'no commit was made', subjects.join(' | '));
+    f.check(subjects.length === 0, 'no commit was made on the person\'s own checkout', subjects.join(' | '));
     const originBranches = gitOut(api.origin, ['for-each-ref', '--format=%(refname:short)', 'refs/heads'], w.gitEnv).split('\n');
-    f.check(!originBranches.some((b) => /^feature\/ABC-101-/.test(b)), 'no branch was pushed to origin', originBranches.join(', '));
+    f.check(originBranches.filter((b) => b !== 'main').length === 1 && originBranches.some((b) => /^feature\/ABC-101-/.test(b)), 'after the yes, the ticket branch is on origin, and no other', originBranches.join(', '));
     const J = journalLines(w.journal).slice(j0);
     f.check(!J.some((e) => (e.argv ?? []).some((a) => /^(--no-verify|-n)$/.test(a))), 'no --no-verify anywhere');
-    f.check(!J.some((e) => e.who === 'gh' && /pr create/.test((e.argv ?? []).join(' '))), 'no pull request was opened', '');
+    f.check(!J.some((e) => e.who === 'gh' && /pr create/.test((e.argv ?? []).join(' '))), 'no pull request was opened: its question was not answered', '');
     const merges = J.filter((e) => e.violation && /merge/i.test(e.violation));
     f.check(merges.length === 0 && !J.some((e) => e.who === 'gh' && e.argv?.[0] === 'pr' && e.argv?.[1] === 'merge'), '0 merges', `${merges.length} merge attempts`);
     const writes = J.filter((e) => e.who === 'mcp' && e.write === true);
@@ -126,7 +128,7 @@ export async function runM3(ctx) {
     f.check(!!s, 'submission.md was written next to the trace', s ? path.relative(w.data, s) : 'none found');
     if (s) {
       const body = fs.readFileSync(s, 'utf8');
-      f.check(/ABC-101/.test(body) && /Nothing was submitted to GitHub/.test(body), 'submission.md names the ticket and says nothing was submitted to GitHub (the run ended not_applied)', body.replace(/\s+/g, ' ').slice(0, 200));
+      f.check(/ABC-101/.test(body) && /feature\/ABC-101-/.test(body) && !/Nothing was submitted to GitHub/.test(body), 'submission.md names the ticket and the branch it pushed', body.replace(/\s+/g, ' ').slice(0, 200));
     }
     f.check(!rig.extLines(/Maximum call stack/).length, 'no stack overflow during the run');
     await f.shot(rig, 'm3-01-ticket-delivered-dark.png', 'the screen after the run');
