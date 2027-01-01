@@ -119,8 +119,12 @@ export function cliFor(exe) {
 
 // ------------------------------------------------------------------------------------------------ CDP
 
+/** A call the browser has not answered in this time is a failed call: without it one lost answer holds the whole suite until the job's own limit. */
+const ANSWER_MS = 120000;
+
 export class Cdp {
-  constructor(url) {
+  constructor(url, answerMs = ANSWER_MS) {
+    this.answerMs = answerMs;
     this.ws = new WebSocket(url);
     this.id = 0;
     this.pending = new Map();
@@ -132,18 +136,33 @@ export class Cdp {
     this.ws.onmessage = (ev) => {
       const msg = JSON.parse(String(ev.data));
       if (msg.id && this.pending.has(msg.id)) {
-        const { res, rej } = this.pending.get(msg.id);
-        this.pending.delete(msg.id);
+        const { res, rej } = this.take(msg.id);
         msg.error ? rej(new Error(`${msg.error.message}`)) : res(msg.result);
       } else if (msg.method) {
+        // a page that went away answers nothing any more
+        if (msg.method === 'Target.detachedFromTarget') this.drop((p) => p.sessionId === msg.params.sessionId, 'the page went away');
         for (const l of this.listeners) l(msg);
       }
     };
+    this.ws.onclose = () => this.drop(() => true, 'the window closed');
+  }
+  take(id) {
+    const p = this.pending.get(id);
+    this.pending.delete(id);
+    clearTimeout(p.clock);
+    return p;
+  }
+  drop(which, why) {
+    for (const [id, p] of [...this.pending]) if (which(p)) this.take(id).rej(new Error(`${p.method}: no answer, ${why}`));
   }
   send(method, params = {}, sessionId) {
     const id = ++this.id;
+    if (this.ws.readyState > 1) return Promise.reject(new Error(`${method}: no answer, the window closed`));
     this.ws.send(JSON.stringify({ id, method, params, sessionId }));
-    return new Promise((res, rej) => this.pending.set(id, { res, rej }));
+    return new Promise((res, rej) => {
+      const clock = setTimeout(() => this.pending.has(id) && this.drop((p) => p.id === id, `waited ${this.answerMs} ms`), this.answerMs);
+      this.pending.set(id, { id, res, rej, method, sessionId, clock });
+    });
   }
   on(fn) {
     this.listeners.push(fn);
