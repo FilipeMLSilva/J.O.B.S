@@ -33,7 +33,7 @@ export async function runFlow(ctx, { screensDir = 'screens' } = {}) {
     // the agent's own choice of repository: the ticket names a file both have, and the answer names the one whose package uses it
     const pick = { match: 'You make one decision J.O.B.S would otherwise ask the developer', answer: JSON.stringify({ pick: ['ghe.example.test/acme/widget-api'], human: false, why: 'src/client.js and its package.json are there' }), label: 'decide-choice' };
     W.setModel(w, [pick, ...TICKET_MODEL, ...W.MODEL_BASE, { match: '.', answer: 'ok, noted.', label: 'any' }]);
-    rig.writeSettings({ ...switches(false), 'jobs.flow.atOnce': 5 });
+    await rig.putSettings({ ...switches(false), 'jobs.flow.atOnce': 5 });
     await cleanLayout(rig, { keepSidebar: false });
     await openCockpit(rig, { clean: false });
 
@@ -46,7 +46,7 @@ export async function runFlow(ctx, { screensDir = 'screens' } = {}) {
 
     f.step('the seventh switch opens it: the cockpit offers it once');
     rig.approverPaused = true;
-    rig.writeSettings(switches(true));
+    await rig.putSettings(switches(true));
     await askClick(rig, await askAny(rig, /accountable/i, 30000), /I am accountable/i);
     rig.approverPaused = false;
     f.check(await sees(`!!document.querySelector('.fl-offer')`, 'the offer'), 'the offer says what Flow is and when it stops', (await text('.fl-offer')).replace(/\s+/g, ' ').slice(0, 300));
@@ -174,7 +174,7 @@ export async function runFlow(ctx, { screensDir = 'screens' } = {}) {
     f.check(await clickUntil(() => click('.segmode button[data-data="dev"]'), () => ev(`!document.querySelector('.fl') && document.querySelectorAll('.list .row').length > 0`), { tries: 3, settle: 6000 }), 'Dev shows the list again');
     f.check(!(await ev(`!!document.querySelector('.fl-offer')`)), 'the offer does not come back');
     fs.writeFileSync(path.join(outDir, 'x11-journal.json'), JSON.stringify(writes(), null, 1));
-    rig.writeSettings(switches(false));
+    await rig.putSettings(switches(false));
 
     f.step('VS Code closes: the flow that is on goes on without it');
     const flowsDir = path.join(storageDir(w), 'flows');

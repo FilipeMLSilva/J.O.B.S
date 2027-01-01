@@ -7,7 +7,7 @@ import { addStep, connect, copyOf, flowId, removeStep, setLimits, setStep, setVa
 import { conditionLine, conditionOf, FIELDS, SPLIT_BY, START_TAGS, startsWith, tagDef, walk, wayName, waysOf, type Facts } from './facts.js';
 import { iconOf, layout, nameOf } from './draw.js';
 import { checkFlow, consentMark, DEFAULT_LIMITS, FLOW_VERSION, parseFlow, writeFlow } from './file.js';
-import { added, BASICS, isBasic, isLocked, isPart, leftOut, type BasicId, type DevExtra } from './lines.js';
+import { added, BASIC_IDS, BASICS, isBasic, isLocked, isPart, leftOut, type BasicId, type DevExtra } from './lines.js';
 import { recipeToFlow } from './migrate.js';
 import { asSet, overlays, pickItem, READY_MADE, renderFlowAsk, renderPage, tagsOf, TOUR_FLOW, type MenuItem, type OneView, type Options, type PageView, type RunRow, type Side, type StepMark, type Thing } from './page.js';
 import type { SeenFlow } from './agentTools.js';
@@ -74,10 +74,15 @@ const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCas
 const toggled = (l: readonly string[], x: string): string[] => (l.some((y) => same(x, y)) ? l.filter((y) => !same(x, y)) : [...l, x]);
 /** What usually comes after a step, first in the list of blocks. */
 const NEXT: Readonly<Record<string, readonly string[]>> = {
-  'on.tag': ['if.ticket', 'do.flow|development', 'do.flow|refinement'], 'on.ticket': ['if.ticket', 'write.label', 'tell.notify'], 'on.ticket-assigned': ['if.ticket', 'do.check-ticket', 'do.flow|development'],
+  'on.ticket': ['if.ticket', 'write.label', 'tell.notify'], 'on.ticket-assigned': ['if.ticket', 'do.check-ticket', 'do.flow|development'],
   'on.pr-opened': ['do.review-draft', 'tell.notify'], 'on.time': ['get.my-work', 'get.standup'], 'if.ticket': ['do.flow|development', 'write.assign-me', 'write.label'], 'if.split': ['do.flow|development', 'write.label', 'tell.notify'],
   'get.my-work': ['tell.inbox', 'tell.notify'], 'get.standup': ['tell.notify', 'tell.report'], 'do.review-draft': ['ask.show-text'], 'ask.show-text': ['write.post-review', 'write.comment'],
   'write.assign-me': ['write.move', 'do.flow|development'], 'write.move': ['do.flow|development', 'tell.notify'], 'do.flow': ['tell.notify', 'write.label', 'write.move'],
+};
+/** After a start with a tag: a condition, and the basic flow that answers this tag when no other one does. */
+const afterTags = (tags: readonly string[]): string[] => {
+  const own = BASIC_IDS.filter((id) => listOf(BASICS[id].steps['start']!.with?.['tags']).some((t) => tags.includes(t)));
+  return ['if.ticket', ...(own.length ? own : tags.some((t) => tagDef(t)?.about === 'pr') ? [] : (['development'] as const)).map((id) => `do.flow|${id}`)];
 };
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -424,7 +429,8 @@ export class FlowsPage {
     const groups = start ? [] : [{ title: 'Flows', items: others.map(flow) }];
     for (const d of offered) ((g) => (g ? g.items.push(item(d)) : groups.push({ title: d.group, items: [item(d)] })))(groups.find((g) => g.title === d.group));
     const all = groups.flatMap((g) => g.items);
-    const next = (place ? (NEXT[f.steps[place.after]?.use ?? ''] ?? []) : []).flatMap((id) => all.find((i) => i.data === id && !('off' in i && i.off)) ?? []);
+    const before = place ? f.steps[place.after] : undefined;
+    const next = (before?.use === 'on.tag' ? afterTags(listOf(before.with?.['tags'])) : (NEXT[before?.use ?? ''] ?? [])).flatMap((id) => all.find((i) => i.data === id && !('off' in i && i.off)) ?? []);
     return { title: swapped ? 'Replace with' : start ? 'What starts it' : 'Add a block', groups: [...(next.length ? [{ title: 'Often next', items: next }] : []), ...groups.filter((g) => g.items.length)] };
   }
 
@@ -579,7 +585,7 @@ export class FlowsPage {
     const names = new Set(this.rows.map((r) => this.nameOf(r.id)));
     let name = f.name;
     for (let n = 2; names.has(name); n++) name = `${f.name} ${n}`;
-    const id = flowId(name, [...taken, 'development', 'review', 'refinement']);
+    const id = flowId(name, [...taken, ...BASIC_IDS]);
     await d.shelf.save({ ...f, id, name }, true);
     await d.shelf.arrange([...this.rows.filter((r) => !isBasic(r.id)).map((r) => r.id), id]); // the last to be asked, until the person moves it up
     await this.refresh();

@@ -4,6 +4,7 @@
 import type { Lane, LaneState } from '../flow/core.js';
 import { iconOf, nameOf } from './draw.js';
 import { waysOf } from './facts.js';
+import { isPart } from './lines.js';
 import { stepDef } from './steps.js';
 import type { FlowFile, Link } from './types.js';
 
@@ -41,7 +42,7 @@ export interface WorkRow {
 
 /** The places of Flow's own line (flow/core.ts PLACES), as steps. Committing and opening the pull request are one place. */
 export const PLACE_USE = ['start', 'dev.research', 'dev.planning', 'dev.development', 'dev.tests', 'dev.self-review', 'dev.checks', 'dev.docs', 'dev.pr', 'dev.people', 'dev.merge'] as const;
-const SHORT: Readonly<Record<string, string>> = { 'dev.merge': 'Merge', 'dev.pr': 'Pull request', 'review.read': 'Read', 'review.verdict': 'Verdict', 'refine.write': 'Write it', 'refine.stage': 'Stage' };
+const SHORT: Readonly<Record<string, string>> = { 'dev.merge': 'Merge', 'dev.pr': 'Pull request', 'review.read': 'Read', 'review.verdict': 'Verdict', 'address.push': 'Push', 'refine.write': 'Write it', 'refine.stage': 'Stage' };
 
 /** The usual way through a flow, from its start: an If and a Split are passed, not stood on. */
 export function placesOf(d: Drawn, find: Find, seen: readonly string[] = []): Place[] {
@@ -69,14 +70,14 @@ export function placesOf(d: Drawn, find: Find, seen: readonly string[] = []): Pl
 /** What a step is called among the places. */
 export const placeKey = (f: Pick<FlowFile, 'id' | 'steps'>, step: string): string => {
   const use = f.steps[step]!.use;
-  return use === 'dev.commit-push' ? 'dev.pr' : /^(dev|review|refine)\./.test(use) ? use : `${f.id}/${step}`;
+  return use === 'dev.commit-push' ? 'dev.pr' : isPart(use) ? use : `${f.id}/${step}`;
 };
 
 /** A ticket's line, or the review of somebody else's pull request, as a row of its flow. */
 export function rowOfLane(l: Lane, sub: readonly string[], more: Pick<WorkRow, 'since' | 'credits' | 'out'> = {}): WorkRow {
   return {
     key: l.review ? (l.pr ?? l.key) : l.key, title: l.title, sub, itemId: l.itemId, state: l.state, caption: l.caption, ...more,
-    flow: l.flow ?? (l.review ? 'review' : 'development'),
-    place: l.review ? (l.state === 'run' ? 'review.read' : 'review.verdict') : PLACE_USE[l.at] ?? 'start',
+    flow: l.step ? 'address' : (l.flow ?? (l.review ? 'review' : 'development')),
+    place: l.step ?? (l.review ? (l.state === 'run' ? 'review.read' : 'review.verdict') : PLACE_USE[l.at] ?? 'start'),
   };
 }

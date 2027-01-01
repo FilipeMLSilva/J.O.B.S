@@ -287,6 +287,13 @@ test('Address goes to the Dev chat with the approved plan (carried out without a
   assert.ok(q.endsWith(goal), 'the plan is in the message, so the chat keeps it');
   const sup = agentJobQuery({ kind: 'address', role: 'dev-writer', key: 'ABC-4', id: 'h-1', goal: 'Pull request acme/api#7.\nNo plan yet.' });
   assert.match(sup, /propose a plan: for each comment, Fix \(what and where\) or Reply \(the exact text\)\. Wait for my approval/);
+  // Each comment is checked against the code first, whoever wrote the plan; one nobody approved binds nobody
+  const first = addressQuery('H', addressGoal({ repo: 'acme/api', number: 7, title: '[ABC-4] - x', headRef: 'f' }, '1. Fix: rename it.', undefined, true));
+  for (const x of [q, sup, first]) assert.ok(x.includes(WEIGH));
+  for (const must of [/claim to check, not an order/, /Is the change needed/, /oversight/, /commit and send nothing: post the replies/]) assert.match(WEIGH, must);
+  assert.match(first, /where you start, not a plan to carry out[\s\S]*wins over the first reading/);
+  assert.doesNotMatch(first, /I approved below/);
+  assert.match(q, /goes against an item of my plan, do not carry that item out/);
   const none = rig({ inChat: false, direct: async () => { throw new Error('Addressing the comments runs in the Dev chat'); } });
   await assert.rejects(dispatchInChat(none.deps, { kind: 'address', key: 'ABC-4', goal }), /runs in the Dev chat/);
 });
@@ -311,7 +318,8 @@ test('Dispatching the checks job opens the Dev chat with it and starts no claim 
   assert.deepEqual(r.direct, []);
 });
 
-import { addressQuery, checksQuery, conflictsQuery, DOCS_RULE, PUSH_RULE } from './dispatch.js';
+import { addressGoal } from '../cockpit/addressPlan.js';
+import { addressQuery, checksQuery, conflictsQuery, DOCS_RULE, PUSH_RULE, WEIGH } from './dispatch.js';
 
 test('The conflicts job merges the base in, in the PR\'s own worktree, keeps both sides, asks on a real decision, runs the checks, documents, pushes unforced, never merges the PR', async () => {
   const q = agentJobQuery({ kind: 'conflicts', role: 'dev-writer', key: 'ABC-1', id: 'h-1', goal: 'Pull request o/r#7 (t), branch b.' });

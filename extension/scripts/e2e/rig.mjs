@@ -389,6 +389,26 @@ export class Rig {
     fs.writeFileSync(f, JSON.stringify({ ...cur, ...patch }, null, 2));
   }
 
+  /**
+   * writeSettings for a window that is open. A write on disk in the same moment as one of VS Code's own leaves settings.json open as an unsaved editor, and from
+   * then on nothing can be saved and a message covers the page. So: written when the file has been still for a moment, looked at afterwards, and put right.
+   */
+  async putSettings(patch) {
+    const stamp = () => (fs.existsSync(this.settingsFile()) ? fs.statSync(this.settingsFile()).mtimeMs : 0);
+    for (let n = 0; n < 4; n++) {
+      for (let was = -1; was !== stamp(); ) (was = stamp(), await sleep(1200));
+      this.writeSettings(patch);
+      await sleep(1500);
+      if (!(await this.wbEval("!!document.querySelector('.tab.dirty[data-resource-name=\"settings.json\"]')").catch(() => false))) return;
+      console.log('    [rig] settings.json was being saved by VS Code in the same moment: taken back and written again');
+      await this.bridge('_workbench.open', [{ $mid: 1, scheme: 'file', path: `/${this.settingsFile().replace(/\\/g, '/')}` }, [0, {}]]).catch(() => {});
+      await sleep(600);
+      await this.bridge('workbench.action.files.revert').catch(() => {});
+      await this.bridge('workbench.action.closeActiveEditor').catch(() => {});
+      await this.bridge('notifications.clearAll').catch(() => {});
+    }
+  }
+
   installVsix(vsix) {
     const cli = cliFor(this.exe);
     const q = (s) => (cli.shell ? `"${s}"` : s);

@@ -10,7 +10,7 @@ Flow: you supervise, J.O.B.S carries the work. And what it does by itself is now
 - New mode: **Flow**, beside Dev and PO. It opens once all eight autonomy switches are on.
 - New autonomy switch: **Reviews**. J.O.B.S reviews the pull requests that wait for you and posts its verdict without asking. You are needed only when the two sides go round in circles.
 - New: **flows**. Blocks on a canvas, with lines between them: what starts it, conditions, the work, and what you are told. Your automations become flows by themselves, with the same work and the same switch.
-- New: **Development, Review and Refinement** are flows too. Their steps stay as they are; change an agent or a model, add steps before or after, or make a copy and change everything.
+- New: **Development, Review, Address comments and Refinement** are flows too. Their steps stay as they are; change an agent or a model, add steps before or after, or make a copy and change everything.
 - New: **J.O.B.S Flow**, an agent in the chat. Say what should happen by itself; it draws the change on the canvas and you keep it or discard it.
 - New: **one pace for every request**. GitHub, Jira, Confluence, ServiceNow and the models are asked through one queue that stays below their limits. When one of them says "slow down", the work waits and goes on by itself.
 - New settings: `jobs.flow.on`, `jobs.flow.atOnce` (3), `jobs.flow.withPeople` (8), `jobs.flow.unassigned`, `jobs.flows.background`.
@@ -38,11 +38,19 @@ Flow: you supervise, J.O.B.S carries the work. And what it does by itself is now
 - Export a flow as a file and bring one in. What comes in is shown before it is added, and arrives switched off.
 - Flows go on while the PC is on and you are signed in, also with VS Code closed (`jobs.flows.background`). Two windows never run the same one twice.
 
-### Development, Review and Refinement
-- The three basic flows always work: their own steps cannot be taken out or moved, so there is always a way back.
+### Development, Review, Address comments and Refinement
+- The four basic flows always work: their own steps cannot be taken out or moved, so there is always a way back.
 - On each step, choose the agent and the model, or leave it to your settings. Add what should happen before the first step or after the last.
 - Something else? **Make a copy**. There Tests, Self-Review and Docs can be left out, and a question or a notice can stand between two steps. The pull request, the line in Flow and the merge card then say what was left out. Checks always run before a commit.
 - **Back to the original** and **Start again from Development** undo everything you changed.
+
+### Comments on your pull request
+- **Address comments** reads every open comment with the code it points at, what the ticket asks for and what you decided before. Then it weighs each one: is it right, is the change needed, was the same thing missed elsewhere?
+- Each comment gets a change or an answer with the reason. A plan that does not say why, or which files were looked at, is refused before anything changes.
+- When no comment needs a change, nothing is pushed and the answers go out by themselves. Who asked for changes is asked to look again once the checks pass.
+
+### The checklist in Jira
+- When a ticket is moved to Done, J.O.B.S ticks the acceptance criteria it has proof for. It never takes a tick off, and a checklist it cannot write does not hold up the move.
 
 ### J.O.B.S Flow in the chat
 - **Ask J.O.B.S Flow** opens its chat. It reads your flows, the blocks there are, and how the last runs went, so it can also say why a flow did not take a ticket.

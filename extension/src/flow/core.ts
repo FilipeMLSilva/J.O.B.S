@@ -116,6 +116,10 @@ export interface FlowInput {
   flowOf?: (key: string) => string | undefined;
   /** May J.O.B.S review this pull request of somebody else now: its checks passed and nothing in it is the person's alone to judge. Absent: it reviews none. */
   reviews?: (item: QueueItem) => boolean;
+  /** How far the answer to a review is, as the step it is at (cockpit/ledger.ts answerStep). Absent: it reads the comments. */
+  answering?: (item: QueueItem) => string | undefined;
+  /** Every comment was answered, none needed a change, and nothing was said or pushed since: the reviewers have the word. */
+  answered?: (item: QueueItem) => boolean;
   /** May J.O.B.S refine this ticket now: nobody is at it. Absent: it refines none. */
   refines?: (item: QueueItem) => boolean;
   /** The ticket a pull request belongs to. */
@@ -240,6 +244,8 @@ export interface Lane {
   review?: true;
   /** The flow whose work this is. */
   flow?: string;
+  /** Its reviewers asked for something and it is being answered: the step of Address comments it is at. */
+  step?: string;
 }
 
 /** "[ABC-1] Title", "ABC-1: Title": the key has its own place on the line, so the title goes without it. */
@@ -260,10 +266,13 @@ export const PR_LANE: Partial<Record<StateId, { at: number; state: LaneState; ca
   'ready-for-review': { at: REVIEWERS, state: 'run', caption: 'Moves the ticket in Jira' },
   'ready-to-merge': { at: MERGE, state: 'merge', caption: 'Ready for you' },
   'ci-failed': { at: REVIEWERS, state: 'run', caption: 'A check failed: repairs it' },
-  'changes-requested': { at: REVIEWERS, state: 'run', caption: 'Changes asked: makes them' },
-  'comments-to-address': { at: REVIEWERS, state: 'run', caption: 'Comments: answers them' },
+  'changes-requested': { at: REVIEWERS, state: 'run', caption: 'Changes asked: weighs them' },
+  'comments-to-address': { at: REVIEWERS, state: 'run', caption: 'Comments: weighs them' },
   'wiz-findings': { at: REVIEWERS, state: 'need', caption: 'A security finding waits for you' },
 };
+/** What is said at each step of Address comments. */
+const ANSWERING: Readonly<Record<string, string>> = { research: 'Reads the comments', weigh: 'Weighs them against the code', change: 'Changes what holds up', checks: 'Checks the change', push: 'Pushes the change', reply: 'Answers the comments' };
+const ASKED: ReadonlySet<StateId> = new Set<StateId>(['changes-requested', 'comments-to-address']);
 /** A run or an agent in one of these waits on the person, whatever its stage. */
 const WAITS: ReadonlySet<StateId> = new Set<StateId>(['needs-decision', 'needs-hitl', 'needs-gate', 'chat-asks', 'needs-input']);
 const URGENT: Readonly<Record<LaneState, number>> = { need: 0, merge: 1, run: 2, people: 3 };
@@ -281,7 +290,17 @@ const blockedLane = (it: QueueItem, move: Move | undefined): { at: number; state
 /** What a ticket's run does at each place, when the queue has no better words. */
 const AT_WORDS = ['Picks it up', 'Reads the code it touches', 'Writes the plan', 'Writes the change', 'Writes and runs the tests', 'Reads its own change', 'Build, lint and the criteria', 'Updates the docs', 'Commits and opens the pull request'];
 
+/** A ticket's line. While its reviewers are answered it stands in Address comments, and after that at Reviewers again. */
 function laneOfItem(it: QueueItem, key: string, i: FlowInput): Lane | undefined {
+  const l = lineOfItem(it, key, i);
+  if (!l || !(it.agent === 'address' || (it.kind === 'pr' && ASKED.has(it.stateId)))) return l;
+  if (it.kind === 'pr' && i.answered?.(it)) return { ...l, state: 'people', caption: 'Answered: the reviewers look again' };
+  const at = (it.agent === 'address' && i.answering?.(it)) || 'research';
+  const step = `address.${at}`;
+  if (l.state === 'run' && it.kind === 'pr' && isOff(i, 'address') && !takenByOwn(i, it)) return { ...l, step, state: 'need', caption: 'Address comments is off' };
+  return { ...l, step, ...(l.state === 'run' && it.stateId === 'dispatched' ? { caption: ANSWERING[at]! } : {}) };
+}
+function lineOfItem(it: QueueItem, key: string, i: FlowInput): Lane | undefined {
   const mem = i.memory;
   const base = { key, title: plainTitle(it.title, key), itemId: it.id, stateId: it.stateId, ...(it.ref.repo ? { repo: it.ref.repo } : {}), ...(it.ref.number !== undefined ? { pr: `#${it.ref.number}` } : {}) };
   const place = AT_STAGE[milestoneOf(it.stage) ?? 'Research'];
@@ -293,7 +312,7 @@ function laneOfItem(it: QueueItem, key: string, i: FlowInput): Lane | undefined 
   const pr = it.stateId === 'blocked' ? blockedLane(it, move) : PR_LANE[it.stateId];
   if (pr) {
     if (move && circles(mem, move)) return { ...base, at: pr.at, state: 'need', caption: CIRCLES };
-    const spent = move && (mem.tries[moveId(move)]?.n ?? 0) >= TRIES;
+    const spent = move && ((mem.tries[moveId(move)]?.n ?? 0) >= TRIES || (move.do === 'address' && !!failedFlow(it, i)));
     return spent ? { ...base, at: pr.at, state: 'need', caption: `${TRIES} tries failed` } : { ...base, ...pr };
   }
   if (it.kind === 'run') {
@@ -421,6 +440,14 @@ const flowMove = (it: QueueItem, i: FlowInput, flow: string, tag: string, free =
 };
 const hasMore = (i: FlowInput, id: BasicId): boolean => i.flows?.more.includes(id) === true;
 
+/** A flow was started on it for the tag it has, and failed as often as it may. */
+export const failedFlow = (it: QueueItem, i: Pick<FlowInput, 'keyOf' | 'memory'>): Tries | undefined => {
+  const id = `flow:${(subjectOf(it, i) ?? '').toUpperCase()}:${tagOf(it.stateId)?.id ?? ''}|`;
+  return Object.entries(i.memory.tries).find(([k, t]) => k.startsWith(id) && t.n >= TRIES)?.[1];
+};
+/** Is it with a flow of the person's, or will the next look give it to one? */
+const takenByOwn = (i: FlowInput, it: QueueItem): boolean => !!tookBy(i, it) || !!ownTaker(i, tagOf(it.stateId)?.id ?? '', factsOf(it, i));
+
 /** What the tags of today start: the person's flows first, then a basic flow that has steps of theirs, then the refinement. "ready" goes with the new tickets. */
 function tagMoves(i: FlowInput, items: Iterable<QueueItem>): Move[] {
   const out: Move[] = [];
@@ -429,7 +456,11 @@ function tagMoves(i: FlowInput, items: Iterable<QueueItem>): Move[] {
     const s = tag && subjectOf(it, i);
     if (!tag || tag.alone === 'always' || !s || (tag.about === 'pr') !== (it.kind === 'pr') || i.memory.took?.[`${tag.id}:${s}`]) continue;
     const own = ownTaker(i, tag.id, factsOf(it, i));
-    const basic: BasicId | undefined = tag.id === 'needs-refinement' ? 'refinement' : REVIEW_DUE.has(it.stateId) && othersPr(it, i) && i.reviews?.(it) ? 'review' : undefined;
+    // back and forth too often: the next round is the person's, whichever flow would have begun it
+    const key = i.keyOf(it)?.toUpperCase();
+    const back = othersPr(it, i) ? reviewMove(it) : key ? repairOf(it, key) : undefined;
+    if (back && (circles(i.memory, back) || (back.do === 'address' && i.answered?.(it)))) continue;
+    const basic: BasicId | undefined = tag.id === 'needs-refinement' ? 'refinement' : ASKED.has(it.stateId) && i.mine(it) ? 'address' : REVIEW_DUE.has(it.stateId) && othersPr(it, i) && i.reviews?.(it) ? 'review' : undefined;
     if (own) out.push(...[flowMove(it, i, own.id, tag.id)].filter((m) => m !== undefined));
     else if (basic && !isOff(i, basic) && hasMore(i, basic)) out.push(...[flowMove(it, i, basic, tag.id)].filter((m) => m !== undefined));
     else if (basic === 'refinement' && !isOff(i, basic) && i.refines?.(it)) out.push({ do: 'refine', key: s, itemId: it.id, mark: 'refine' });
@@ -469,8 +500,9 @@ export function nextMoves(i: FlowInput): Move[] {
   for (const l of ls) {
     if (l.state !== 'run') continue;
     const it = items.get(l.itemId)!;
-    if (tookBy(i, it) || ownTaker(i, tagOf(it.stateId)?.id ?? '', factsOf(it, i))) continue; // a flow of the person's answers this tag
+    if (takenByOwn(i, it)) continue; // a flow of the person's answers this tag
     const m: Move | undefined = stoppedShort(it) ? { do: 'resume', key: l.key, itemId: it.id } : repairOf(it, l.key, i);
+    if (m?.do === 'address' && hasMore(i, 'address')) continue; // with its added steps, as a flow (tagMoves)
     if (m && m.do !== 'order' && due(i.memory, m, i.now)) out.push(m);
   }
   const reading = reviewLanes(i).filter((l) => l.state === 'run');
@@ -541,6 +573,9 @@ export function noteTry(mem: FlowMemory, m: Move, now: number, out?: { ok: boole
   };
 }
 
+/** A flow began a review, or the answer to one: that is a round like any other, whoever began it. */
+export const noteRound = (mem: FlowMemory, m: Move): FlowMemory => (m.do === 'review' || m.do === 'address' ? ((id) => ({ ...mem, rounds: { ...mem.rounds, [id]: (mem.rounds?.[id] ?? 0) + 1 } }))(moveId(m)) : mem);
+
 /** What is over is forgotten: a start whose ticket now has a line, a repair whose pull request is fine again, and every ticket that left the queue. */
 export function settle(i: FlowInput): FlowMemory {
   const ls = new Map(workLanes(i).map((l) => [l.key, l] as const));
@@ -589,9 +624,9 @@ export function hold(mem: FlowMemory, key: string, on: boolean): FlowMemory {
   return { ...mem, held, tries };
 }
 
-/** "Try again": the tries of a ticket start over. */
-export function retry(mem: FlowMemory, key: string): FlowMemory {
-  const k = key.toUpperCase();
-  const without = <T>(r: Readonly<Record<string, T>> = {}): Record<string, T> => Object.fromEntries(Object.entries(r).filter(([id]) => id.split(':')[1] !== k));
+/** "Try again": the tries of a ticket start over, and those of its pull request (`pr`), which a flow may have been started on. */
+export function retry(mem: FlowMemory, key: string, pr?: string): FlowMemory {
+  const k = [key, pr].map((x) => x?.toUpperCase());
+  const without = <T>(r: Readonly<Record<string, T>> = {}): Record<string, T> => Object.fromEntries(Object.entries(r).filter(([id]) => !k.includes(id.split(':')[1])));
   return { ...mem, tries: without(mem.tries), ...(mem.rounds ? { rounds: without(mem.rounds) } : {}) };
 }

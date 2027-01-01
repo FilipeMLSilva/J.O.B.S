@@ -88,7 +88,7 @@ import { openSteps, openStepsLine } from './stepDone.js';
 import { gateRegistry } from '../devagent/pipeline/gateHub.js';
 import { settleOutside } from './outsideSettle.js';
 import type { MergeMethodSetting } from '../github/gh.js';
-import { FileLedgerStore, REVIEW_STEPS, sameRepo, WorkLedger, type WorkRecord } from './ledger.js';
+import { answeredOnly, answerStep, FileLedgerStore, REVIEW_STEPS, sameRepo, WorkLedger, type WorkRecord } from './ledger.js';
 import { reRequestsDue, rememberAsk, type ReRequestMemo } from './reRequest.js';
 import { attachPr, parseAttachData, type AttachPrInput, type AttachPrResult } from './attachPr.js';
 import { notifyCockpitHidden, setCockpitVisible, setStartControl, setWorkLedger } from './ledgerHub.js';
@@ -2217,18 +2217,20 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
       if (!threads.length && !notes.length) return { ok: false, text: 'No review comment is waiting on you on this pull request.' };
       // The intent behind the change goes with the pull request, so a comment against the person's own decision is planned as a Reply with their reason
       const tk = ticketKeyOfPr(pr.title, pr.headRef);
-      const answer = await roleAsk.ask('address-plan', { PR_BLOCK: `${prBlock(pr)}${tk ? `\n\n${intentBlock(tk, readPersonDecisions(tk))}` : ''}`, COMMENTS_BLOCK: commentsBlock(threads, notes) });
+      const ask = (code: boolean) => roleAsk.ask('address-plan', { PR_BLOCK: `${prBlock(pr)}${tk ? `\n\n${intentBlock(tk, readPersonDecisions(tk))}` : ''}`, COMMENTS_BLOCK: commentsBlock(threads, notes, code) });
+      let answer = await ask(true);
+      if (!answer.ok && answer.status === 'blocked') answer = await ask(false); // A line of the code looks like a secret: the comments go without it
       return answer.ok ? { ok: true, text: answer.text.trim() } : { ok: false, text: answer.message };
     })().then(
       (out) => {
         const trusted = out.ok && skipState().planning;
         if (out.ok && !trusted) plans.set(k, out.text);
-        ledger.finishDispatch(id, out.ok ? (trusted ? 'The plan was approved by autonomous mode (Planning is trusted); it runs in the Dev chat.' : 'The plan is ready: edit it and approve it here; it then runs in the Dev chat.') : `No plan: ${out.text}`, out.ok);
+        ledger.finishDispatch(id, out.ok ? (trusted ? 'The comments are read; the Dev chat checks each one against the code and decides.' : 'The plan is ready: edit it and approve it here; it then runs in the Dev chat.') : `No plan: ${out.text}`, out.ok);
         if (!out.ok) say(`No plan for ${name}: ${out.text}`);
         if (trusted) {
           const fk = ticketKeyOfPr(pr.title, pr.headRef);
           void (fk ? recordFollowUpPlan(new FileRunMemory(storagePath), fk, out.text).catch(() => undefined) : Promise.resolve())
-            .then(() => sendAddress(item, out.text))
+            .then(() => sendAddress(item, out.text, true))
             .catch((err: unknown) => say(`The plan for ${name} could not be sent to its Dev chat: ${msg(err)}`));
         }
       },
@@ -2243,22 +2245,23 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
     schedule();
   };
   /** Sends the comments job to the Dev chat: with the approved plan (the cockpit stays in front), or without one (the chat, with the person). */
-  const sendAddress = async (item: QueueItem, plan?: string): Promise<void> => {
+  /** `first`: nobody approved this plan (Planning is trusted). It is where the chat starts: what it finds in the code decides. */
+  const sendAddress = async (item: QueueItem, plan?: string, first = false): Promise<void> => {
     const pr = prRowOf(item);
     if (!pr) return;
     const k = `${pr.repo}#${pr.number}`;
     const key = addressKey(pr);
     const tk = ticketKeyOfPr(pr.title, pr.headRef);
-    const goal = addressGoal({ repo: pr.repo, number: pr.number, title: pr.title, headRef: pr.headRef, ...(pr.url ? { url: pr.url } : {}) }, plan, tk ? intentBlock(tk, readPersonDecisions(tk)) : undefined);
+    const goal = addressGoal({ repo: pr.repo, number: pr.number, title: pr.title, headRef: pr.headRef, ...(pr.url ? { url: pr.url } : {}) }, plan, tk ? intentBlock(tk, readPersonDecisions(tk)) : undefined, first);
     follow = { repo: pr.repo, number: pr.number };
     const withYou = plan === undefined;
     const drafted = plans.get(k);
     const id = ledger.dispatch('address', { repo: pr.repo, number: pr.number }, pr.title, { head: pr.headSha, branch: pr.headRef, ...(withYou ? { withYou: true } : {}) });
     addressing.set(k, { id, head: pr.headSha, plan: plan ?? drafted ?? '', ...(withYou ? { withYou: true } : {}) });
     // The plan the person approved is what this job's push is reviewed against (ahead of the ticket's earlier pipeline plan); taken over in the chat, none
-    void new JobPlans(storagePath).set(key, withYou ? '' : (plan ?? '')).catch((err: unknown) => trace(`[jobs-cockpit] the approved plan of ${key} was not kept: ${msg(err)}`));
+    void new JobPlans(storagePath).set(key, withYou || first ? '' : (plan ?? '')).catch((err: unknown) => trace(`[jobs-cockpit] the approved plan of ${key} was not kept: ${msg(err)}`));
     plans.delete(k);
-    ledger.noteLog(id, withYou ? `you took it over in Dev - ${key}: you and the agent address the comments there` : `the approved plan runs in Dev - ${key}`);
+    ledger.noteLog(id, withYou ? `you took it over in Dev - ${key}: you and the agent address the comments there` : first ? `each comment is checked against the code in Dev - ${key}` : `the approved plan runs in Dev - ${key}`);
     const out = (await vscode.commands.executeCommand('jobs.dispatchInChat', { kind: 'address', key, goal })) as { status?: string; message?: string } | undefined;
     if (out?.status === 'held') return say(out.message ?? `Dev - ${key} already has this job.`);
     if (out?.status === 'error') {
@@ -2715,6 +2718,7 @@ ${why}` : ''}`;
     item: flowItem,
     free: (key) => flowTicket(key)?.assignee === null,
     carry: (m) => flowCarry(m),
+    round: (m) => flow.began(m),
     seen: (kind, a) => {
       const [repo, number] = (a.pr ?? '').split('#');
       const r = kind === 'dev' ? ledger.list().find((x) => x.kind === 'run' && x.key?.toUpperCase() === a.ticket?.toUpperCase()) : ledger.get(ledger.agentId(kind, kind === 'refine' ? { key: a.ticket!.toUpperCase() } : { repo: repo!, number: Number(number) }));
@@ -2828,6 +2832,12 @@ ${why}` : ''}`;
       delivered: (key) => {
         const r = ledger.list().find((x) => x.kind === 'run' && x.key?.toUpperCase() === key);
         return r?.status === 'done' && (r.stage === 'PR' || r.stage === 'Commit & Push') ? r.updatedAt : undefined;
+      },
+      answering: (i) => ((r) => r && answerStep(r))(i.ref.repo && i.ref.number !== undefined ? ledger.get(ledger.agentId('address', { repo: i.ref.repo, number: i.ref.number })) : undefined),
+      answered: (i) => {
+        const pr = prRowOf(i);
+        const r = pr && ledger.get(ledger.agentId('address', { repo: pr.repo, number: pr.number }));
+        return !!r && r.status === 'done' && answeredOnly(r) && r.head === pr.headSha && !(Date.parse(pr.feedbackAt ?? '') > r.updatedAt);
       },
       refines: (i) => i.kind === 'ticket' && !ledger.refineOf(i.ref.key ?? '') && !flowTicket(i.ref.key ?? '')?.chat,
       flowOf: (key) => flowWorking[key.toUpperCase()],

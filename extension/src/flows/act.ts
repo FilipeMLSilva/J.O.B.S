@@ -29,7 +29,7 @@ export interface ActPorts {
 }
 
 /** A line of work, or one agent's work on a pull request of the person's. */
-export type WorkKind = LineId | 'address' | 'fix';
+export type WorkKind = LineId | 'fix';
 export interface WorkAbout {
   ticket?: string;
   pr?: string;
@@ -41,13 +41,13 @@ export interface WorkPort {
   stands(kind: WorkKind, about: WorkAbout, since: number, recipe?: WorkRecipe): Promise<{ over: 'done' | 'failed'; why?: string; credits?: number } | 'gone' | undefined>;
 }
 
-const KIND: Readonly<Record<string, WorkKind>> = { 'line.dev': 'dev', 'line.review': 'review', 'line.refine': 'refine', 'do.address': 'address', 'do.fix': 'fix' };
-const WAYS: Readonly<Record<string, string>> = { dev: 'then', review: 'then', refine: 'then', address: 'done', fix: 'done' };
+const KIND: Readonly<Record<string, WorkKind>> = { 'line.dev': 'dev', 'line.review': 'review', 'line.refine': 'refine', 'line.address': 'address', 'do.fix': 'fix' };
+const wayOf = (kind: WorkKind): string => (kind === 'fix' ? 'done' : 'then');
 const aboutOf = (v: Record<string, Value>, about: Given): WorkAbout => {
   const [ticket, pr] = [v['ticket'] ?? about['ticket'], v['pr'] ?? about['pr']];
   return { ...(typeof ticket === 'string' ? { ticket } : {}), ...(typeof pr === 'string' ? { pr } : {}) };
 };
-const recipeFor = (kind: WorkKind, flow: FlowFile): WorkRecipe | undefined => (kind === 'address' || kind === 'fix' ? undefined : recipeOf(flow, checkFlow(flow, stepDef).links, kind));
+const recipeFor = (kind: WorkKind, flow: FlowFile): WorkRecipe | undefined => (kind === 'fix' ? undefined : recipeOf(flow, checkFlow(flow, stepDef).links, kind));
 
 /** How the work an outside step began stands. */
 export function settledOf(p: Pick<ActPorts, 'work'>): (def: StepDef, values: Record<string, Value>, at: { since: number; flow: FlowFile; about: Given }) => Promise<StepResult | 'gone' | undefined> {
@@ -55,7 +55,7 @@ export function settledOf(p: Pick<ActPorts, 'work'>): (def: StepDef, values: Rec
     const kind = KIND[def.id];
     if (!kind) return 'gone';
     const s = await p.work.stands(kind, aboutOf(v, at.about), at.since, recipeFor(kind, at.flow));
-    return s === undefined || s === 'gone' ? s : { way: s.over === 'done' ? WAYS[kind]! : 'failed', ...(s.why ? { note: s.why } : {}), ...(s.credits ? { credits: s.credits } : {}) };
+    return s === undefined || s === 'gone' ? s : { way: s.over === 'done' ? wayOf(kind) : 'failed', ...(s.why ? { note: s.why } : {}), ...(s.credits ? { credits: s.credits } : {}) };
   };
 }
 
@@ -89,7 +89,7 @@ export function actOf(p: ActPorts): (def: StepDef, values: Record<string, Value>
     const kind = KIND[def.id];
     if (kind) {
       const r = await p.work.begin(kind, aboutOf(v, at.about), recipeFor(kind, at.flow));
-      return r.ok ? { way: WAYS[kind]!, under: true } : failed(`It did not begin: ${r.why ?? 'no reason was given'}.`);
+      return r.ok ? { way: wayOf(kind), under: true } : failed(`It did not begin: ${r.why ?? 'no reason was given'}.`);
     }
     switch (def.id) {
       case 'do.review-draft': {

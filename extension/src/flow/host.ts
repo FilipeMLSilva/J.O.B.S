@@ -2,7 +2,7 @@
 // buttons call (the ports); the keeper works from here, also while the page is closed. `vscode`-free, so the whole mode is tested without an editor.
 
 import type { Service } from '../pace/pace.js';
-import { AT_ONCE_DEFAULT, AT_ONCE_MAX, TRIES, WITH_PEOPLE_DEFAULT, flowOpen, hold, lanes, moveId, nextTickets, plainTitle, noteMerged, stoppedShort, NO_MEMORY, pausedBecause, PLACES, repairOf, retry, CIRCLES, reviewLanes, reviewMove, type FlowInput, type FlowsNow, type FlowMemory, type FlowSettings, type Lane, type Move } from './core.js';
+import { AT_ONCE_DEFAULT, AT_ONCE_MAX, TRIES, WITH_PEOPLE_DEFAULT, flowOpen, hold, lanes, moveId, nextTickets, failedFlow, plainTitle, noteMerged, noteRound, stoppedShort, NO_MEMORY, pausedBecause, PLACES, repairOf, retry, CIRCLES, reviewLanes, reviewMove, type FlowInput, type FlowsNow, type FlowMemory, type FlowSettings, type Lane, type Move } from './core.js';
 import { Keeper, LOOK_MS, type Carried } from './keeper.js';
 import { askLabel, type FlowPane, type FlowView, WorkBook } from './render.js';
 import type { FlowStore } from './store.js';
@@ -123,6 +123,10 @@ export class FlowHost {
   }
   mergedAt(ticket: string): number | undefined {
     return this.mem.merged.find((m) => m.key.toUpperCase() === ticket.toUpperCase())?.at;
+  }
+  /** A flow began a review, or the answer to one. */
+  async began(m: Move): Promise<void> {
+    await this.change((mem) => noteRound(mem, m));
   }
   /** How many more tickets may begin now; the one that asks does not count itself. Work a flow begins keeps to the same number as Flow's own. */
   room(ticket: string): number {
@@ -308,7 +312,7 @@ export class FlowHost {
     const it = i.items.flatMap((x): QueueItem[] => [x, ...(x.children ?? [])]).find((x) => x.id === l.itemId);
     const m = it ? (stoppedShort(it) ? ({ do: 'resume', key: l.key } as const) : l.review ? reviewMove(it) : repairOf(it, l.key)) : undefined;
     if (l.caption === CIRCLES) return { why: l.review ? 'Changes were asked and made, and the review still asks for more. Read the two sides and decide, or give it three more rounds.' : 'The reviewers asked for changes, J.O.B.S made them, and they ask again. Tell it what to do in the chat, or give it three more rounds.' };
-    const t = m ? this.mem.tries[moveId(m)] : undefined;
+    const t = m ? (this.mem.tries[moveId(m)] ?? (m.do === 'address' && it ? failedFlow(it, i) : undefined)) : undefined;
     if (t && t.n >= TRIES) return { why: t.why ? `The last one: ${t.why}` : 'The last one ended and the problem is still there.' };
     const card = this.p.card(l.itemId, askLabel(l, of));
     return card ? { card } : it?.reason ? { why: it.reason } : {};
@@ -359,7 +363,7 @@ export class FlowHost {
         if (data) await this.change((m) => hold(m, data, id === 'flow-hold'));
         break;
       case 'flow-retry':
-        if (data) await this.change((m) => retry(m, data));
+        if (data) await this.change((m) => retry(m, data, ((l) => (l?.repo && l.pr ? `${l.repo}${l.pr}` : undefined))(this.view().lanes.find((l) => l.key === data))));
         break;
       case 'flow-at-once':
         await this.p.set('atOnce', Math.max(1, Math.min(AT_ONCE_MAX, Math.floor(Number(data)) || AT_ONCE_DEFAULT)));

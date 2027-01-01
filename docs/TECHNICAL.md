@@ -53,13 +53,18 @@ file on your PC.
 
 | Part | What it does |
 |---|---|
-| Basic flows | Development, Review and Refinement. Their own steps are locked. You choose the agent and the model of each step, and add steps before the first or after the last. |
+| Basic flows | Development, Review, Address comments and Refinement. Their own steps are locked. You choose the agent and the model of each step, and add steps before the first or after the last. |
 | Your flows | A copy of a basic one, or one you build. They choose tickets first, from the top of the list down; the basic ones take the rest. |
 | Starts | A J.O.B.S tag (Ready, Changes requested, Needs review and so on), a change on the board, a time, or your hand |
 | Conditions | **If** and **Split** on title, label, type, priority, status, assignee, repository or tag |
 | Try it | Runs the flow on what is there now. It reads for real, and writes, spends and tells nothing. |
 | The yes | Switching a flow on lists what it may do and what its pull requests go without. A later change waits until you agree to it; until then the earlier version works. |
 | J.O.B.S Flow | A chat agent that reads the flows and proposes a change on the canvas. It cannot keep the change, switch a flow on, run one or merge. |
+
+**Address comments** does not follow a comment blindly. It reads the comment with the
+code it points at, the ticket and your earlier decisions, and decides for each one: a
+change, or an answer with the reason. The tool that takes the plan refuses one that
+does not name its reason and the files it looked at.
 
 J.O.B.S works out the tags from the state of the ticket and its pull request. Nobody
 sets them by hand. No flow merges, and the checks always run before a commit.

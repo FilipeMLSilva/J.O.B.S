@@ -79,4 +79,19 @@ test('a review has ended when the pull request shows it; a refinement or a repai
   assert.deepEqual(await port.stands('refine', PR, T0), { over: 'failed', why: 'GitHub said no' });
   w.seen = seen('done', T0 + MIN);
   assert.deepEqual(await port.stands('fix', PR, T0), { over: 'done' });
+  w.now = T0 + MIN + 5_000;
+  assert.equal(await port.stands('address', PR, T0), undefined, 'its first reading ended: the chat opens the next record');
+  w.now = T0 + 5 * MIN;
+  assert.deepEqual(await port.stands('address', PR, T0), { over: 'done' });
+});
+
+test('a review and an answer to one count as a round of the pull request; a repair does not, and a start that failed does not', async () => {
+  const rounds: string[] = [];
+  const { w, port } = rig({ round: async (m) => void rounds.push(m.do) });
+  await port.begin('address', PR);
+  await port.begin('review', PR);
+  await port.begin('fix', PR);
+  w.carried = { ok: false, why: 'no agent took it' };
+  await port.begin('address', PR);
+  assert.deepEqual(rounds, ['address', 'review']);
 });

@@ -281,7 +281,7 @@ test('what is typed is a text, what is chosen can be a connection', () => {
   assert.equal(valueOf({ kind: 'number', label: 'n' }, '3', true), 3);
 });
 
-// ------------------------------------------------------------------------------------------------------------------ the three basic flows, and the queue
+// ------------------------------------------------------------------------------------------------------------------ the four basic flows, and the queue
 
 const NONE: World['options'] = { agents: ['go-expert'], models: ['Claude Opus 5.6'], statuses: ['In Progress'], labels: ['spike'], types: ['Bug', 'Story'], priorities: ['Low', 'High'], repos: ['acme/shop'] };
 const ticket = (key: string, title: string, facts: Known['facts'] = {}): Known => ({ key, title, about: 'ticket', tags: ['ready'], facts: { title, ...facts } });

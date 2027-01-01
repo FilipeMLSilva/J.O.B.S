@@ -32,7 +32,6 @@ export const STEPS: readonly StepDef[] = [
   // ---- Work (it uses a model; what it makes stays on this PC)
   { id: 'do.review-draft', group: 'Work', name: 'Draft a review', says: 'Reads the pull request and writes a draft. Nothing is posted.', in: { pr: f('pr', 'Pull request'), ticket: f('ticket', 'Ticket', { optional: true }) }, out: { review: f('draft', 'The draft') }, ways: DONE, effect: 'local', alone: 'yes', spends: true },
   { id: 'do.check-ticket', group: 'Work', name: 'Check a ticket', says: 'Reads the ticket and says what is missing before work starts.', in: { ticket: f('ticket', 'Ticket') }, out: { text: f('text', 'What it found') }, ways: DONE, effect: 'local', alone: 'yes', spends: true },
-  { id: 'do.address', group: 'Work', name: 'Address comments', says: 'Answers each comment on your pull request, with a change where one is asked for.', in: { pr: f('pr', 'Pull request') }, out: {}, ways: DONE, effect: 'write', alone: 'consent', spends: true, outside: true },
   { id: 'do.fix', group: 'Work', name: 'Fix the checks', says: 'Reads the red check of your pull request, repairs it and pushes.', in: { pr: f('pr', 'Pull request') }, out: {}, ways: DONE, effect: 'write', alone: 'consent', spends: true, outside: true },
 
   // ---- Flows

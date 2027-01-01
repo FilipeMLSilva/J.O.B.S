@@ -7,6 +7,7 @@ import { pickBoard } from '../inbox/board.js';
 import { chooseTransition, projectOf, type TransitionMemory, type TransitionStep } from '../viewers/transitions.js';
 import { readIssue } from '../live/issueShape.js';
 import type { JiraPort, JiraTransition } from './types.js';
+import { tickChecklist } from './checklist.js';
 import { jiraWrites } from './writeFunnel.js';
 
 export type LifecycleStep = TransitionStep;
@@ -316,6 +317,8 @@ export interface LifecycleDeps {
   boardId?: () => number | undefined;
   /** The ticket moved to In Review ('pr') or Done ('closed') through J.O.B.S: its spend is summed into the local record. Never written to Jira. */
   delivered?: (key: string, step: 'pr' | 'closed') => void;
+  /** The criteria of the ticket that were met. Their items in its checklist are ticked when it goes to Done. Absent: none is. */
+  met?: (key: string) => readonly string[];
 }
 
 export type StepOutcome =
@@ -374,6 +377,16 @@ export class TicketLifecycle {
     return columns;
   }
 
+  /** Never holds the move back: a checklist that could not be ticked is a line in the log. */
+  private async tick(key: string, runId: string): Promise<void> {
+    try {
+      const items = await tickChecklist(this.d.jira, key, this.d.met?.(key) ?? [], { runId });
+      if (items.length) this.d.trace(`[jobs-jira] ${key}: ticked ${items.length} item(s) of its checklist`);
+    } catch (err) {
+      this.d.trace(`[jobs-jira] ${key}: its checklist was not ticked (${msg(err)})`);
+    }
+  }
+
   /** Moves a ticket to the step, unless it is already there or past it. `comment` rides on the transition (and the marker with it). */
   /** `alone`: nobody is looking at this move, so a project where no transition fits gives `unknown` without the question. */
   async moveTo(key: string, step: LifecycleStep, runId: string, comment?: string, alone = false): Promise<StepOutcome> {
@@ -381,6 +394,7 @@ export class TicketLifecycle {
     let available: JiraTransition[];
     try {
       status = await this.statusOf(key);
+      if (step === 'done') await this.tick(key, runId);
       if (atOrPast(step, status)) return { status: 'already', message: `${key} is already ${status.name}; nothing to move.` };
       available = await this.d.jira.transitions(key);
     } catch (err) {

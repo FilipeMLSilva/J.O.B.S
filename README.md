@@ -37,10 +37,12 @@ The film above is **Dev mode**. Send a step back with your words, run several ti
 
 **Flow mode** opens once you have switched on all eight autonomy switches. It takes your ready tickets one after another and brings each one to a pull request. It stops for you in four cases: something that cannot be undone or that only you know, an access that is missing, three tries that failed, and the merge. The merge is always your click.
 
-What it does is drawn as flows. **Development**, **Review** and **Refinement** come with it: their steps are locked, and you choose the agent and the model of each one. Copy one, or start from nothing, when you want it done differently. Two examples:
+What it does is drawn as flows. **Development**, **Review**, **Address comments** and **Refinement** come with it: their steps are locked, and you choose the agent and the model of each one. Copy one, or start from nothing, when you want it done differently. Two examples:
 
 - A ticket with `[SPIKE]` in its title is researched, planned and developed, and you are told.
 - A low priority ticket that nobody has is assigned to you, moved to In Progress and developed.
+
+When a reviewer comments on your pull request, each comment is weighed against the code first. It gets a change when it holds up, and an answer with the reason when it does not.
 
 Press **Try it** to see what a flow would do before you switch it on, or describe the change to **J.O.B.S Flow** in the chat and keep what it draws. Every request waits its turn, so a busy day slows the work down and does not break it. Flows go on while the PC is on, also with VS Code closed if you want that.
 

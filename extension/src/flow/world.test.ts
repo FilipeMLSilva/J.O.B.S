@@ -11,7 +11,7 @@ import type { FlowFile } from '../flows/types.js';
 import { selfMatcher } from '../queue/identity.js';
 import { buildQueue, type PrInput, type TicketInput } from '../queue/states.js';
 import { tagDef } from '../flows/facts.js';
-import { lanes, moveId, nextMoves, noteTry, NO_MEMORY, PLACES, PR_LANE, settle, type FlowInput, type Move } from './core.js';
+import { CIRCLES, lanes, moveId, nextMoves, noteRound, noteTry, NO_MEMORY, retry, ROUNDS, PLACES, PR_LANE, settle, type FlowInput, type Move } from './core.js';
 import { rowsOf, seenIn, StepClock, thingsOf } from './world.js';
 
 const NOW = Date.parse('2027-01-04T10:00:00Z');
@@ -78,7 +78,7 @@ test('a ticket inside a flow of the person\'s is a row of that flow; a run that 
 
 test('what Development answers by itself, as the tag panel says it, is what a line of a pull request does', () => {
   const does = Object.entries(PR_LANE).filter(([id, l]) => l!.state === 'run' && tagDef(id)?.alone === 'you').map(([id]) => id);
-  assert.deepEqual([...DEV_ANSWERS].sort(), [...does, 'blocked'].sort(), '"blocked" is worked out apart: a conflict, or a branch behind its base');
+  assert.deepEqual([...DEV_ANSWERS, ...(BASICS.address.steps['start']!.with!['tags'] as string[])].sort(), [...does, 'blocked'].sort(), '"blocked" is worked out apart: a conflict, or a branch behind its base');
 });
 
 test('a tag starts the first flow of the person that has something to do for it, once; another one answers when the tag has gone and come back', () => {
@@ -97,6 +97,58 @@ test('a tag starts the first flow of the person that has something to do for it,
   const gone = settle(at(began, 'passing', hour));
   assert.deepEqual(gone.took ?? {}, {}, 'the tag went away');
   assert.equal(nextMoves(at({ ...NO_MEMORY, ...gone }, 'failing', hour))[0]?.do, 'flow');
+});
+
+const asked = (o: Partial<FlowInput> = {}): FlowInput => ({ ...input({ prs: [pr(7, 'ABC-3', { review: 'changes_requested' })] }), ...o });
+const flowsNow = (o: object): FlowInput['flows'] => ({ own: [], off: [], more: [], ...o }) as unknown as FlowInput['flows'];
+const stands = (i: FlowInput): unknown[] => rowsOf({ lanes: lanes(i), reviews: [] }, [], { sub: () => [], since: () => undefined, credits: () => undefined }).map((r) => [r.key, r.flow, r.place, r.state, r.caption]);
+
+test('changes asked of the person\'s pull request are answered in Address comments, and its line goes back to Development after that', () => {
+  assert.deepEqual(stands(asked()), [['ABC-3', 'address', 'address.research', 'run', 'Changes asked: weighs them']]);
+  assert.deepEqual(nextMoves(asked()).map((m) => m.do), ['address']);
+  const places = placesOf(drawn(BASICS.address), find).map((p) => p.key);
+  for (const at of ['research', 'weigh', 'change', 'checks', 'push', 'reply']) {
+    const i = asked({ answering: () => at });
+    const agent = { ...i, items: i.items.map((it) => ({ ...it, kind: 'agent' as const, agent: 'address' as const, stateId: 'dispatched' as const, group: 'running' as const })) };
+    const [row] = stands(agent) as [string[]];
+    assert.ok(places.includes(row[2]!), at);
+    assert.deepEqual([row[1], row[2], row[3]], ['address', `address.${at}`, 'run']);
+  }
+  const back = stands(input({ prs: [pr(7, 'ABC-3', { review: 'pending' })] })) as [string[]];
+  assert.deepEqual([back[0][1], back[0][2]], ['development', 'dev.people']);
+});
+
+test('Address comments switched off waits for the person; with steps of theirs it is started as a flow, and only once', () => {
+  const off = asked({ flows: flowsNow({ off: ['address'] }) });
+  assert.deepEqual(stands(off), [['ABC-3', 'address', 'address.research', 'need', 'Address comments is off']]);
+  assert.deepEqual(nextMoves(off), []);
+  const more = asked({ flows: flowsNow({ more: ['address'] }) });
+  const moves = nextMoves(more);
+  assert.deepEqual(moves.map((m) => [m.do, 'flow' in m ? m.flow : '']), [['flow', 'address']]);
+  const failed = moves[0]!;
+  let mem = NO_MEMORY;
+  for (let n = 0; n < 3; n++) mem = noteTry(noteTry(mem, failed, NOW), failed, NOW, { ok: false, why: 'the chat did not open' });
+  const stuck = { ...more, memory: mem };
+  assert.deepEqual([(stands(stuck) as string[][])[0]![3], nextMoves(stuck).length], ['need', 0], 'three starts that failed are the person\'s');
+  assert.equal(nextMoves({ ...more, memory: retry(mem, 'ABC-3', 'acme/widget-app#7') }).length, 1, 'Try again starts them over');
+});
+
+test('a round that a flow began counts like any other: after the last one the person unties it, whichever flow would begin the next', () => {
+  const m = nextMoves(asked())[0]!;
+  let mem = NO_MEMORY;
+  for (let n = 0; n < ROUNDS; n++) mem = noteRound(mem, m);
+  for (const flows of [flowsNow({}), flowsNow({ more: ['address'] })]) {
+    const i = asked({ memory: mem, flows });
+    assert.deepEqual([(stands(i) as string[][])[0]![4], nextMoves(i)], [CIRCLES, []]);
+  }
+});
+
+test('when every comment was answered and none needed a change, the reviewers have the word: nothing is done again', () => {
+  for (const flows of [flowsNow({}), flowsNow({ more: ['address'] })]) {
+    const i = asked({ answered: () => true, flows });
+    assert.deepEqual((stands(i) as string[][])[0]!.slice(1), ['development', 'dev.people', 'people', 'Answered: the reviewers look again']);
+    assert.deepEqual(nextMoves(i), []);
+  }
 });
 
 test('needs refinement goes to the basic refinement, and to a flow with steps of the person\'s when it has some', () => {

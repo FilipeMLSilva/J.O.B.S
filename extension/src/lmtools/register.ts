@@ -374,9 +374,10 @@ export function registerLmTools(
     scan: async (text) => (await sidecar.request<{ found?: boolean }>('review/scanSecrets', { diff: text })).found === true,
     // M2: no repo on this ad-hoc path, so the Validation model is All > default (the lists cannot be judged here: a named model is passed as picked).
     selfReview: () => buildSelfReviewer(sidecar, joinPath(context.extensionPath, 'agents'), () => validationPick({ all: parseAllPicks(vscode.workspace.getConfiguration('jobs.agents').get('slots')), map: { version: 1, repos: {} }, agents: undefined })),
-    plan: async (key) => (await new FilePlanStore(storagePath).read(key))?.text, // B8a: the approved plan of the ticket, when the chat job names one
+    plan: async (key) => (await new FilePlanStore(storagePath).read(key))?.text, // The approved plan of the ticket, when the chat job names one
+    decided: (key, text) => new JobPlans(storagePath).decided(key, text),
     jobPlan: (key) => new JobPlans(storagePath).get(key), // The plan the person approved for this chat job (Address comments); it wins
-    structuredPlan: async (key) => (await new FilePlanStore(storagePath).read(key))?.structured, // B8b M6: the plan as data, for the push consent wording
+    structuredPlan: async (key) => (await new FilePlanStore(storagePath).read(key))?.structured, // The plan as data, for the push consent wording
     protectedBranches: () => vscode.workspace.getConfiguration('jobs.git').get<string[]>('protectedBranches') ?? [],
     autoPush: () => effectiveAutonomy(context).commitPush,
     rounds: () => vscode.workspace.getConfiguration('jobs.review').get<number>('rounds'),

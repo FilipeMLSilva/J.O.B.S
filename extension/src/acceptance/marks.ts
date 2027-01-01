@@ -187,6 +187,11 @@ export class CriteriaMarks {
     this.write(key, rows, index, undefined, 'you');
   }
 
+  /** The texts of the criteria that are met: proved, not partly met and not handed over. */
+  metTexts(key: string): string[] {
+    return (this.store.load()[key.toUpperCase()] ?? []).filter((e) => ((m) => m?.state === 'met' && !m.note?.startsWith(HANDED_OVER))(e.you ?? e.proof ?? e.agent)).map((e) => e.text);
+  }
+
   /** The mark of each row, in order: yours if you set one, else the agent's, else none. */
   marksFor(key: string, rows: readonly { text: string }[]): (CriterionMark | undefined)[] {
     const list = this.store.load()[key.toUpperCase()] ?? [];

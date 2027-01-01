@@ -66,6 +66,9 @@ export function accId(text: string): string {
   return createHash('sha1').update(text.toLowerCase().replace(/\s+/g, ' ').trim()).digest('hex').slice(0, 8);
 }
 
+/** A criterion as its row shows it: what the field holds without its marks. */
+export const criterionText = (s: string): string => clean(s);
+
 /** Ids stay unique inside one list even when two criteria read the same. */
 function withIds(texts: readonly { text: string; done?: boolean }[]): AccItem[] {
   const seen = new Map<string, number>();

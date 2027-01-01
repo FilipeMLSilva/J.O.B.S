@@ -127,7 +127,7 @@ export class FlowShelf {
   }
 
   /**
-   * One of the three basic flows: the version the person agreed to, and without one the flow as it ships. A file that was changed by another hand, or that is not
+   * One of the four basic flows: the version the person agreed to, and without one the flow as it ships. A file that was changed by another hand, or that is not
    * whole, waits beside it for a yes. `own`: it is not the one that ships. `on`: it takes the tickets no other flow took.
    */
   async basic(id: BasicId): Promise<BasicFlow> {

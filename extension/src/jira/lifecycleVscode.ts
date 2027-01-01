@@ -8,6 +8,7 @@
 //   jobs.jira.followUps               the waiting questions in one list, with the drafted note, to accept, edit or decline
 
 import * as vscode from 'vscode';
+import { criteriaMarks } from '../acceptance/marks.js';
 import { getBudgetHub } from '../budget/hub.js';
 import { ticketTarget } from '../notify/actions.js';
 import { notifyService } from '../notify/register.js';
@@ -55,6 +56,7 @@ export function vsCodeLifecycle(context: vscode.ExtensionContext, jira: JiraClie
     commentAsk,
     notify: (text, tone, item) => raise(text, tone, item),
     trace: (line) => console.log(line),
+    met: (key) => criteriaMarks()?.metTexts(key) ?? [],
     delivered: (key, step) => void getBudgetHub()?.deliver(key, step),
     boardId: () => Number(cfg().get<number>('jira.boardId', 0)) || undefined,
   });

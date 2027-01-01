@@ -20,6 +20,8 @@ export interface WorkPorts {
   /** Nobody has this ticket: it becomes the person's first. */
   free(ticket: string): boolean;
   carry(m: Move): Promise<Carried>;
+  /** A review or an answer to one was begun: it counts as a round of that pull request. */
+  round?(m: Move): Promise<void>;
   seen(kind: WorkKind, about: WorkAbout): WorkSeen | undefined;
   /** Which flow's recipe the work of this ticket or pull request follows; undefined: the basic one. */
   assign(subject: string, flow: string | undefined): Promise<void>;
@@ -35,6 +37,8 @@ export interface WorkPorts {
 const SIGN_MS = 10 * 60_000;
 /** GitHub lists a new pull request a while after it is opened. */
 const LISTED_MS = 15 * 60_000;
+/** The plan of an answer ends its own record, and the chat that carries it out opens the next. */
+const HANDS_OVER_MS = 60_000;
 /** The clocks of a record and of a run are written one after the other. */
 const SLACK_MS = 5_000;
 
@@ -54,7 +58,8 @@ export function workPort(p: WorkPorts): WorkPort {
       // said before it starts: the run reads its recipe in its first second
       if (kind === 'dev' || kind === 'review') await p.assign(s, own);
       const out = await p.carry(move);
-      if (!out.ok && own) await p.assign(s, undefined);
+      if (!out.ok && own && (kind === 'dev' || kind === 'review')) await p.assign(s, undefined);
+      if (out.ok && (kind === 'review' || kind === 'address')) await p.round?.(move);
       return out.ok ? { ok: true } : { ok: false, why: out.why ?? 'it did not say why' };
     },
 
@@ -75,6 +80,7 @@ export function workPort(p: WorkPorts): WorkPort {
       if (!mine) return now - since > SIGN_MS ? 'gone' : undefined;
       if (mine.status === 'failed' && kind !== 'dev') return { over: 'failed', ...(mine.why ? { why: mine.why } : {}) };
       if (mine.status !== 'done') return undefined;
+      if (kind === 'address' && now - mine.updatedAt < HANDS_OVER_MS) return undefined;
       if (kind !== 'dev') return { over: 'done' };
       const credits = p.credits(s, since);
       const spent = credits ? { credits } : {};

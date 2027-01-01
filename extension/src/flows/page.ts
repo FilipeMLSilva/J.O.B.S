@@ -430,7 +430,7 @@ export const READY_MADE: readonly FlowFile[] = (() => {
     make('morning-list', 'Morning list', 'What waits for you in Jira and GitHub, every weekday at nine. Free.', ['on.time'], ['get.my-work'], ['tell.inbox']),
     make('standup-notes', 'Standup notes', 'What you did since yesterday, ready before the meeting. Free.', ['on.time', { at: '09:15' }], ['get.standup', { period: 'since-yesterday' }], ['tell.notify']),
     make('small-ones', 'Pick up the small ones', 'Takes a low ticket nobody has, moves it on the board and develops it.', ['on.tag', { tags: ['ready'] }], ['if.ticket', { if: ['priority is Low', 'assigned to is nobody'] }], ['write.assign-me'], ['write.move', { to: 'In Progress' }], ['do.flow', { flow: 'development' }]),
-    make('spikes', 'Spikes', 'A ticket with [SPIKE] in its title is developed like any other, and you are told when it is done.', ['on.tag', { tags: ['ready'] }], ['if.ticket', { if: ['title contains [SPIKE]'] }], ['do.flow', { flow: 'development' }], ['tell.notify', { text: 'A spike is ready to read.' }]),
+    make('spikes', 'Spikes', 'Develops a ticket with [SPIKE] in its title, and tells you.', ['on.tag', { tags: ['ready'] }], ['if.ticket', { if: ['title contains [SPIKE]'] }], ['do.flow', { flow: 'development' }], ['tell.notify', { text: 'A spike is ready to read.' }]),
     make('review-when-opened', 'Review when opened', 'Drafts a review of each new pull request and shows it to you. What you approve is posted, word for word.', ['on.pr-opened'], ['do.review-draft'], ['ask.show-text'], ['write.post-review']),
   ];
 })();

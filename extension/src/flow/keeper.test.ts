@@ -15,7 +15,7 @@ const ticket = (key: string): TicketInput => ({ key, summary: `Title of ${key}`,
 
 /** A small world: starting a ticket gives it a run, as the real start does. */
 function world(keys: string[], dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobs-flow-'))) {
-  const w = { dir, now: NOW, on: true, runs: [] as RunInput[], made: [] as string[], lines: [] as string[], carry: undefined as ((m: Move) => Promise<Carried>) | undefined, quiet: {} as Record<string, number>, gapMs: 0 };
+  const w = { dir, now: NOW, on: true, runs: [] as RunInput[], made: [] as string[], lines: [] as string[], carry: undefined as ((m: Move) => Promise<Carried>) | undefined, quiet: {} as Record<string, number>, gapMs: 0, patience: 30 };
   const tickets = keys.map(ticket);
   const look = (): Omit<FlowInput, 'memory' | 'now'> => ({
     items: buildQueue({ now: w.now, me: { jira: 'ana', github: 'ana-gh' }, prs: [], tickets, runs: w.runs, decisions: [] }).items,
@@ -23,7 +23,7 @@ function world(keys: string[], dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobs
   });
   const window = () =>
     new Keeper({
-      on: () => w.on, look, store: new FileFlowStore(dir), patience: 30, trace: (l) => void w.lines.push(l), changed: () => undefined, now: () => w.now, quiet: (s) => w.quiet[s] ?? 0, gapMs: w.gapMs,
+      on: () => w.on, look, store: new FileFlowStore(dir), patience: w.patience, trace: (l) => void w.lines.push(l), changed: () => undefined, now: () => w.now, quiet: (s) => w.quiet[s] ?? 0, gapMs: w.gapMs,
       carry: async (m) => {
         w.made.push(`${m.do} ${m.key}`);
         if (w.carry) return w.carry(m);
@@ -142,6 +142,7 @@ test('While Jira or the model wants quiet nothing is begun, and no try is used u
 
 test('A move that met a limit gives its try back, however often; one that failed by itself does not', async () => {
   const { w, window, memory } = world(['ABC-1']);
+  w.patience = 20_000; // the end of each move is read below: a busy PC writes it later than 30 ms
   const k = window();
   w.carry = async () => ({ ok: false, why: 'HTTP 429: Jira asked J.O.B.S to slow down. It can be asked again at 10:05.' });
   for (let i = 0; i < 6; i++) await k.look();

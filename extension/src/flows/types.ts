@@ -75,7 +75,7 @@ export interface FlowFile {
   /** Where a person put a block on the canvas. It changes nothing of what the flow does. */
   at?: Record<string, readonly [number, number]>;
   /** The basic flow it was copied from: it can start again from there. It changes nothing either. */
-  from?: 'development' | 'review' | 'refinement';
+  from?: 'development' | 'review' | 'address' | 'refinement';
 }
 
 export interface Link {

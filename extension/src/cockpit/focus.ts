@@ -1679,7 +1679,7 @@ export function chatGateCard(i: Pick<FocusInput, 'item' | 'chat' | 'planText'>, 
 
 export function addressCard(i: Pick<FocusInput, 'item' | 'pr'>, a: NonNullable<FocusInput['address']>): FocusDecision {
   if (a.phase === 'drafting') {
-    return { title: i.item.state, label: 'Planning', text: 'J.O.B.S is reading the comments waiting on you and drafting a plan in the background: a fix or a reply per comment. Nothing is changed or posted. The plan shows here to edit and approve.', buttons: [] };
+    return { title: i.item.state, label: 'Planning', text: 'J.O.B.S is reading the comments waiting on you, with the code they stand on, and drafts a plan in the background: a fix, a reply or something to check per comment. Nothing is changed or posted. The plan shows here to edit and approve.', buttons: [] };
   }
   if (a.phase === 'running' && a.withYou) {
     return {
@@ -1697,7 +1697,7 @@ export function addressCard(i: Pick<FocusInput, 'item' | 'pr'>, a: NonNullable<F
     return {
       title: i.item.state,
       label: 'Addressing',
-      text: `Running in ${a.chat}, following the plan you approved. Open the chat to follow it; this row leaves Running when new commits reach the pull request.`,
+      text: `Running in ${a.chat}: it checks each comment against the code, changes what holds up and answers the rest. Open the chat to follow it; this row leaves Running when new commits reach the pull request, or every comment is answered.`,
       ...(a.plan ? { detail: a.plan } : {}),
       buttons: [
         { id: 'chat-open', label: 'Open in chat' },

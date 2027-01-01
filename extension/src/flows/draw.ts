@@ -20,12 +20,12 @@ export const svg = (d: string, s = 14): string => `<svg width="${s}" height="${s
 export const icon = (name: string, s = 14): string => svg(ICONS[name] ?? '', s);
 const ICON_OF: Readonly<Record<string, string>> = {
   'on.tag': 'tag', 'on.ticket': 'ticket', 'on.ticket-assigned': 'ticket', 'on.pr-opened': 'pr', 'on.time': 'clock', 'on.by-hand': 'hand', 'on.editor-opened': 'page',
-  'if.ticket': 'if', 'if.split': 'split', 'do.flow': 'flow', 'do.address': 'talk', 'do.fix': 'fix', 'do.review-draft': 'eye', 'do.check-ticket': 'check',
+  'if.ticket': 'if', 'if.split': 'split', 'do.flow': 'flow', 'do.fix': 'fix', 'do.review-draft': 'eye', 'do.check-ticket': 'check',
   'get.my-work': 'list', 'get.standup': 'page', 'get.docs': 'book', 'get.archive': 'search',
   'write.assign-me': 'person', 'write.move': 'move', 'write.label': 'label', 'write.unlabel': 'label', 'write.flag': 'flag', 'write.comment': 'talk', 'write.post-review': 'talk',
   'tell.notify': 'bell', 'tell.inbox': 'list', 'tell.report': 'page', 'ask.go-on': 'talk', 'ask.show-text': 'page',
   'dev.research': 'search', 'dev.planning': 'list', 'dev.development': 'code', 'dev.tests': 'test', 'dev.self-review': 'eye', 'dev.checks': 'check', 'dev.docs': 'book', 'dev.commit-push': 'up', 'dev.pr': 'pr', 'dev.people': 'people', 'dev.merge': 'pr',
-  'review.read': 'eye', 'review.verdict': 'talk', 'refine.research': 'search', 'refine.write': 'pen', 'refine.stage': 'list',
+  'review.read': 'eye', 'review.verdict': 'talk', 'address.research': 'search', 'address.weigh': 'split', 'address.change': 'code', 'address.checks': 'check', 'address.push': 'up', 'address.reply': 'talk', 'refine.research': 'search', 'refine.write': 'pen', 'refine.stage': 'list',
 };
 export const iconOf = (use: string): string => ICON_OF[use] ?? 'flow';
 const GROUP_CLASS: Readonly<Record<string, string>> = { 'Look up': 'Look' };
@@ -59,7 +59,7 @@ export function briefOf(s: FlowStep, flowName: (id: string) => string | undefine
   }
   const d = stepDef(s.use);
   if (d && ('agent' in d.in || 'model' in d.in)) return [words(w['agent']) || (set?.[s.use]?.agent ?? ''), modelName(words(w['model']) || (set?.[s.use]?.model ?? ''))].filter(Boolean).join(', ') || 'As in your settings';
-  return { 'write.post-review': 'On GitHub', 'dev.research': 'Ticket, code, docs', 'dev.checks': 'Build, lint, criteria', 'dev.docs': 'What it touches', 'dev.commit-push': 'Its own branch', 'dev.pr': 'Asks the reviewers', 'dev.people': 'Answers, repairs', 'review.verdict': 'Comment or approve', 'refine.research': 'Ticket and code', 'refine.write': 'As a comment', 'refine.stage': 'Label off' }[s.use]
+  return { 'write.post-review': 'On GitHub', 'dev.research': 'Ticket, code, docs', 'dev.checks': 'Build, lint, criteria', 'dev.docs': 'What it touches', 'dev.commit-push': 'Its own branch', 'dev.pr': 'Asks the reviewers', 'dev.people': 'Waits, repairs', 'review.verdict': 'Comment or approve', 'address.research': 'Comments, code, ticket', 'address.weigh': 'Change or answer', 'address.change': 'Only what holds up', 'address.checks': 'Before it leaves', 'address.push': 'Same pull request', 'address.reply': 'What, or why not', 'refine.research': 'Ticket and code', 'refine.write': 'As a comment', 'refine.stage': 'Label off' }[s.use]
     ?? (d?.effect === 'start' ? 'Starts it' : d?.effect === 'write' ? 'In Jira' : d?.group === 'Tell' ? 'On this PC' : d?.spends ? 'Uses credits' : 'Only reads');
 }
 export const nameOf = (s: FlowStep, flowName: (id: string) => string | undefined): string => (s.use === 'do.flow' ? flowName(words(s.with?.['flow'])) ?? 'Run a flow' : stepDef(s.use)?.name ?? s.use);

@@ -1,4 +1,4 @@
-// The three basic flows, what may be changed in them, copies, and what the work reads from a flow.
+// The four basic flows, what may be changed in them, copies, and what the work reads from a flow.
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
@@ -23,7 +23,7 @@ const steps = (start: FlowFile['steps'][string], ...uses: (string | FlowFile['st
 const READY = { use: 'on.tag', with: { tags: ['ready'] } };
 const dev = (...names: string[]): string[] => names.map((n) => `dev.${n}`);
 
-test('the three basic flows are whole, and each is one line of work', () => {
+test('the four basic flows are whole, and each is one line of work', () => {
   for (const id of BASIC_IDS) {
     const c = checkFlow(BASICS[id], stepDef);
     assert.deepEqual(c.problems, [], id);
@@ -75,6 +75,17 @@ test('a copy is free: steps go, a question comes between, and each step still ne
   assert.deepEqual(recipeOf(asks.flow, linksOf(asks.flow))!.after, { checks: [{ id: 'goOn', use: 'ask.go-on', text: 'Go on?' }] });
   assert.ok(whyNot(copy, STEPS.find((s) => s.id === 'get.my-work')!, at), 'what the run cannot carry stays out of it');
   assert.ok(whyNot(copy, STEPS.find((s) => s.id === 'ask.go-on')!, { after: 'commitPush', way: 'then', to: 'pr' }));
+});
+
+test('the answer to a review weighs each comment before it changes anything: no flow goes without that', () => {
+  const A = BASICS.address;
+  assert.deepEqual(Object.values(A.steps).map((s) => s.use), ['on.tag', 'address.research', 'address.weigh', 'address.change', 'address.checks', 'address.push', 'address.reply']);
+  const copy = copyOf(A, 'My answers', []);
+  assert.equal(problems(copy), '');
+  assert.match(problems(removeStep(copy, 'weigh')), /needs "Weigh" before it/);
+  assert.match(problems(removeStep(copy, 'research')), /needs "Research" before it/);
+  assert.match(problems(removeStep(copy, 'reply')), /leads to "Reply", and it is not there/);
+  assert.match(problems(steps(READY, ...PARTS.filter((d) => d.line === 'address').map((d) => d.id))), /works on a pull request, and this flow does not start with one/);
 });
 
 test('spikes: research, plan, develop and a notice: the work ends there', () => {
@@ -140,7 +151,7 @@ test('a whole line is added at once, where the person put it', () => {
 test('the shelf: a basic flow is always there, its own version needs a yes, and it can be switched off', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'flows-basic-'));
   const shelf = new FlowShelf(dir, () => 1000);
-  assert.deepEqual((await shelf.basics()).map((b) => [b.id, b.on, b.own]), [['development', true, false], ['review', true, false], ['refinement', true, false]]);
+  assert.deepEqual((await shelf.basics()).map((b) => [b.id, b.on, b.own]), [['development', true, false], ['review', true, false], ['address', true, false], ['refinement', true, false]]);
   const own: FlowFile = structuredClone(DEV);
   own.steps['development']!.with = { model: 'claude-opus-5.5' };
   await shelf.save(own);

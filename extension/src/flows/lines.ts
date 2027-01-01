@@ -1,5 +1,5 @@
-// The work of J.O.B.S as flows. Three lines of steps do it: the development of a ticket, the review of somebody else's pull request, the refinement of a
-// ticket. Each ships as a BASIC flow whose own steps are locked: a person chooses agent and model for each, and adds steps before the first and after the last. To
+// The work of J.O.B.S as flows. Four lines of steps do it: the development of a ticket, the review of somebody else's pull request, the answer to a
+// review of the person's own, the refinement of a ticket. Each ships as a BASIC flow whose own steps are locked: a person chooses agent and model for each, and adds steps before the first and after the last. To
 // have other steps they make a copy, where every step moves, so there is always a way back to the flow as it was shipped.
 //
 // The steps of one line stand in one row and are ONE piece of work: each works on what the one before it made, and the run that carries them (devagent/pipeline,
@@ -8,14 +8,14 @@
 import type { SlotId } from '../contract/types.js';
 import type { Field, FlowFile, Link, StepDef, Value } from './types.js';
 
-export type LineId = 'dev' | 'review' | 'refine';
+export type LineId = 'dev' | 'review' | 'address' | 'refine';
 /** The tags of the person's own pull request that Development answers by itself, at its step Reviewers (flow/core.ts PR_LANE). It needs no start for them. */
-export const DEV_ANSWERS: readonly string[] = ['changes-requested', 'comments-to-address', 'ci-failed', 'blocked', 'ready-for-review'];
-export const BASIC_IDS = ['development', 'review', 'refinement'] as const;
+export const DEV_ANSWERS: readonly string[] = ['ci-failed', 'blocked', 'ready-for-review'];
+export const BASIC_IDS = ['development', 'review', 'address', 'refinement'] as const;
 export type BasicId = (typeof BASIC_IDS)[number];
 export const isBasic = (id: string): id is BasicId => (BASIC_IDS as readonly string[]).includes(id);
-export const LINE_OF: Readonly<Record<BasicId, LineId>> = { development: 'dev', review: 'review', refinement: 'refine' };
-export const BASIC_OF: Readonly<Record<LineId, BasicId>> = { dev: 'development', review: 'review', refine: 'refinement' };
+export const LINE_OF: Readonly<Record<BasicId, LineId>> = { development: 'dev', review: 'review', address: 'address', refinement: 'refine' };
+export const BASIC_OF: Readonly<Record<LineId, BasicId>> = { dev: 'development', review: 'review', address: 'address', refine: 'refinement' };
 
 /** `needs`: the step that must stand before it. `cut`: what the pull request says when a flow that opens one goes without it. */
 interface PartDef extends StepDef {
@@ -42,11 +42,18 @@ export const PARTS: readonly PartDef[] = [
   part('dev', 'docs', 'Docs', 'Brings the documents the change touches up to date.', { needs: 'dev.checks', cut: 'The documentation was not looked at: the flow goes without that step.' }),
   part('dev', 'commit-push', 'Commit & Push', 'Commits what went through Checks and pushes its branch.', { needs: 'dev.checks', effect: 'write', alone: 'consent', spends: false }),
   part('dev', 'pr', 'Pull request', 'Opens the pull request and asks the reviewers.', { needs: 'dev.commit-push', effect: 'write', alone: 'consent', spends: false }),
-  part('dev', 'people', 'Reviewers', 'Answers the reviewers, repairs a red check, and asks you after three rounds.', { needs: 'dev.pr', effect: 'write', alone: 'consent' }),
+  part('dev', 'people', 'Reviewers', 'Waits for the reviewers and repairs a red check. What they ask for goes to Address comments.', { needs: 'dev.pr', effect: 'write', alone: 'consent' }),
   part('dev', 'merge', 'You merge', 'Waits for your merge. Nothing else merges.', { needs: 'dev.people', group: 'Person', spends: false }),
 
   part('review', 'read', 'Read the change', 'Reads the pull request against its ticket.', { picks: 'model' }),
   part('review', 'verdict', 'Post the verdict', 'Comments, asks for changes or approves, in your name.', { needs: 'review.read', effect: 'write', alone: 'consent', spends: false }),
+
+  part('address', 'research', 'Research', 'Reads every open comment, the code it points at, what the ticket asks for and what you decided before.'),
+  part('address', 'weigh', 'Weigh', 'Is the comment right? Is the change needed? Was something missed elsewhere? It decides for each: a change, or an answer with the reason.', { needs: 'address.research' }),
+  part('address', 'change', 'Change', 'Makes only the changes that hold up, in the branch of the pull request. With none, it goes on to the answers.', { needs: 'address.weigh' }),
+  part('address', 'checks', 'Checks', 'Runs the lint and the tests, and reads the change before it leaves this PC.', { needs: 'address.change', spends: false }),
+  part('address', 'push', 'Commit & Push', 'Commits the change and pushes it to the same pull request.', { needs: 'address.checks', effect: 'write', alone: 'consent', spends: false }),
+  part('address', 'reply', 'Reply', 'Answers each comment: what was done, or why not. Who asked for changes is asked to look again when the checks pass.', { needs: 'address.push', effect: 'write', alone: 'consent' }),
 
   part('refine', 'research', 'Research', 'Reads the ticket, the code it will touch and finished work.'),
   part('refine', 'write', 'Write the refinement', 'Writes the approach, the edge cases and what is still open as a comment on the ticket.', { needs: 'refine.research', effect: 'write', alone: 'consent', spends: false }),
@@ -61,17 +68,17 @@ export const partsOf = (line: LineId): readonly PartDef[] => PARTS.filter((d) =>
 const whole = (line: LineId, name: string, kind: 'ticket' | 'pr'): StepDef => ({
   id: `line.${line}`, group: 'Work', name, says: name, in: { [kind]: { kind, label: kind === 'pr' ? 'Pull request' : 'Ticket' } }, out: {}, ways: ['then', 'failed'], effect: 'local', alone: 'yes', spends: true, outside: true,
 });
-const WHOLE = new Map([whole('dev', 'The development', 'ticket'), whole('review', 'The review', 'pr'), whole('refine', 'The refinement', 'ticket')].map((d) => [d.id, d]));
+const WHOLE = new Map([whole('dev', 'The development', 'ticket'), whole('review', 'The review', 'pr'), whole('address', 'The answer to the review', 'pr'), whole('refine', 'The refinement', 'ticket')].map((d) => [d.id, d]));
 export const lineDef = (id: string): StepDef | undefined => partDef(id) ?? WHOLE.get(id);
 /** What a line works on, which the start of its flow must give. */
-export const ABOUT: Readonly<Record<LineId, 'ticket' | 'pr'>> = { dev: 'ticket', review: 'pr', refine: 'ticket' };
+export const ABOUT: Readonly<Record<LineId, 'ticket' | 'pr'>> = { dev: 'ticket', review: 'pr', address: 'pr', refine: 'ticket' };
 
 /** What may stand between two steps of a development: the run itself asks it or shows it. */
 export const BETWEEN: ReadonlySet<string> = new Set(['ask.go-on', 'tell.notify', 'tell.inbox']);
 const USUAL: Readonly<Record<string, string>> = { 'ask.go-on': 'yes', 'tell.notify': 'done', 'tell.inbox': 'done' };
 const usual = (use: string): string => USUAL[use] ?? 'then';
 
-// ------------------------------------------------------------------------------------------------------------------ the three as they ship
+// ------------------------------------------------------------------------------------------------------------------- the four as they ship
 
 const ship = (id: BasicId, name: string, about: string, tags: readonly string[]): FlowFile => {
   const ids = partsOf(LINE_OF[id]).map((d) => d.id.split('.')[1]!.replace(/-(\w)/g, (_m, c: string) => c.toUpperCase()));
@@ -85,6 +92,7 @@ const ship = (id: BasicId, name: string, about: string, tags: readonly string[])
 export const BASICS: Readonly<Record<BasicId, FlowFile>> = {
   development: ship('development', 'Development', 'A ticket, from reading it to its merged pull request.', ['ready']),
   review: ship('review', 'Review', 'Somebody else\'s pull request, from reading it to the verdict.', ['needs-review', 're-review']),
+  address: ship('address', 'Address comments', 'Comments on your pull request, weighed and then answered.', ['changes-requested', 'comments-to-address']),
   refinement: ship('refinement', 'Refinement', 'A ticket the product owner asks the developers to refine.', ['needs-refinement']),
 };
 /** A step of a basic flow that came with it. */
@@ -106,7 +114,7 @@ type Named = (id: string) => string;
 /** The lines in a flow, each from its first step to its last by the usual way. What does not fit in the row is not in `ids`. */
 export function segmentsOf(f: Pick<FlowFile, 'steps'>, links: readonly Link[]): Segment[] {
   const out: Segment[] = [];
-  for (const line of ['dev', 'review', 'refine'] as const) {
+  for (const line of Object.keys(BASIC_OF) as LineId[]) {
     const mine = Object.keys(f.steps).filter((id) => partDef(f.steps[id]!.use)?.line === line);
     if (!mine.length) continue;
     const first = mine.reduce((a, b) => (AT.get(f.steps[b]!.use)! < AT.get(f.steps[a]!.use)! ? b : a));
@@ -139,7 +147,7 @@ export function lineProblems(f: Pick<FlowFile, 'id' | 'steps' | 'links'>, links:
       const d = partDef(u)!;
       if (d.needs && !has.has(d.needs)) out.push(`${name(id)} needs "${partDef(d.needs)!.name}" before it.`);
     }
-    const together: Readonly<Record<string, string>> = { 'dev.commit-push': 'dev.pr', 'review.read': 'review.verdict', 'refine.research': 'refine.stage' };
+    const together: Readonly<Record<string, string>> = { 'dev.commit-push': 'dev.pr', 'review.read': 'review.verdict', 'address.research': 'address.reply', 'refine.research': 'refine.stage' };
     for (const [u, v] of Object.entries(together)) if (has.has(u) && !has.has(v)) out.push(`${name(has.get(u)!)} leads to "${partDef(v)!.name}", and it is not there.`);
     for (const id of mine) if (!s.parts.includes(id) && has.get(use(id)) === id) out.push(`${name(id)} is not in the row of the others: each step works on what the one before it made.`);
     for (let i = 1; i < s.parts.length; i++) if (AT.get(use(s.parts[i]!))! < AT.get(use(s.parts[i - 1]!))!) out.push(`${name(s.parts[i]!)} comes too late: it goes before "${partDef(use(s.parts[i - 1]!))!.name}".`);
