@@ -191,7 +191,7 @@ const attr = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quo
 /** A page whose text deliberately sits on its orb: proves the measurement can fail. */
 export const CANARY_VIEW_ID = 'canary-overlap';
 const CANARY_HTML =
-  '<!doctype html><html><body style="margin:0"><div class="orb" style="position:absolute;left:0;top:0;width:60px;height:60px"></div><h1 id="headline" style="position:absolute;left:10px;top:10px;margin:0">overlap</h1></body></html>';
+  '<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0"><div class="orb" style="position:absolute;left:0;top:0;width:60px;height:60px"></div><h1 id="headline" style="position:absolute;left:10px;top:10px;margin:0">overlap</h1></body></html>';
 
 export function measurePipeline(views: HarnessView[], widths: number[], height = 560): Measurement[] {
   return measureOnce(views, widths, height);
@@ -211,7 +211,7 @@ function measureOnce(views: HarnessView[], widths: number[], height: number): Me
   frames.push({ name: CANARY_VIEW_ID, width: 320, doc: CANARY_HTML.replace('</body>', `<script>${MEASURE_SCRIPT}</script></body>`) });
 
   const host = [
-    '<!doctype html><html><body>',
+    '<!doctype html><html><head><meta charset="utf-8"></head><body>',
     ...frames.map((f) => `<iframe name="${attr(f.name)}" style="width:${f.width}px;height:${height}px" srcdoc="${attr(f.doc)}"></iframe>`),
     '<pre id="out"></pre><pre id="prog">0</pre>',
     '<script>',

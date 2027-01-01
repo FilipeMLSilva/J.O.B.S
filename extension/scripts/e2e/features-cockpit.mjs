@@ -129,9 +129,9 @@ export async function runCockpit(ctx, { screensDir = 'screens' } = {}) {
     const focused = await waitFor(() => rig.eval(sid, "document.activeElement && document.activeElement.id === 'cmd'"), 'the command box focus', 5000, 200).catch(() => false);
     f.check(focused, 'Ctrl K focuses the cockpit command box (real key input into the webview)', focused ? '' : `active element: ${await rig.eval(sid, "document.activeElement && (document.activeElement.tagName + '#' + document.activeElement.id)")}`);
     await rig.eval(sid, "document.getElementById('cmd').blur(); true");
-    await rig.bridge('jobs.cockpit.focusCommand').catch(() => {});
+    const ran = await rig.bridge('jobs.cockpit.focusCommand').catch((e) => ({ ok: false, error: e.message }));
     const viaCmd = await waitFor(() => rig.eval(sid, "document.activeElement && document.activeElement.id === 'cmd'"), 'focus via the command', 5000, 200).catch(() => false);
-    f.check(viaCmd, 'the command jobs.cockpit.focusCommand (what the ctrl+k keybinding runs) focuses the command box too');
+    f.check(viaCmd, 'the command jobs.cockpit.focusCommand (what the ctrl+k keybinding runs) focuses the command box too', viaCmd ? '' : `command: ${JSON.stringify(ran)}; active element: ${await rig.eval(sid, "document.activeElement && (document.activeElement.tagName + '#' + document.activeElement.id)")}`);
     await rig.eval(sid, "document.getElementById('cmd').blur(); true");
 
     // The cog opens the Configuration SHEET in place of the queue AND the focus; the crumb "<- Queue / Configuration" is the way back.

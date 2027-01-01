@@ -141,6 +141,9 @@ const HOST = 'ghe.example.test';
 /** The bell's history, seeded before launch (notify-history.json): `minutesAgo` per entry, so the tray, the whole view and the queue's dots are deterministic. */
 export function portfolioNotifyHistory(now = Date.now()) {
   const m = (n) => now - n * 60_000;
+  // Yesterday at noon, whatever the hour: "24 h 40 ago" is the day before yesterday when the suite runs just after midnight (a CI run at 00:33).
+  const noon = new Date(now); noon.setDate(noon.getDate() - 1); noon.setHours(12, 0, 0, 0);
+  const yesterday = (now - noon.getTime()) / 60_000;
   const e = (id, minutesAgo, type, tone, text, item, extra = {}) => ({
     id, at: m(minutesAgo), lastAt: m(minutesAgo), type, types: [type], tone, text, lines: [text], lineAts: [m(minutesAgo)], count: 1, item, title: text,
     actions: [], read: false, ...extra,
@@ -153,7 +156,7 @@ export function portfolioNotifyHistory(now = Date.now()) {
     e('n4', 12, 'new_commits', 'info', 'New commits on #32 "[ABC-401] web half".', pr('widget-web', 32)),
     e('n5', 20, 'approved', 'good_news', 'bob-dev approved #43 "[ABC-420] ready for review".', pr('widget-api', 43)),
     e('n6', 25, 'completion', 'info', 'Autonomous: J.O.B.S drafted the review of #44.', pr('widget-api', 44), { autonomous: true }),
-    e('n7', 60 * 24 + 40, 'new_commits', 'info', 'New commits on #44 "[ABC-440] rate limiter".', pr('widget-api', 44), { read: true }),
+    e('n7', yesterday, 'new_commits', 'info', 'New commits on #44 "[ABC-440] rate limiter".', pr('widget-api', 44), { read: true }),
     e('n8', 60 * 24 * 3, 'merged', 'good_news', 'carol-dev merged #3 "[ABC-120] Add the banner".', pr('widget-web', 3), { read: true }),
   ];
 }

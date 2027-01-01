@@ -1613,9 +1613,22 @@ export const SCRIPT = `
     t.textContent = 'Updated';
   }, 20000);
 
+  // Nothing is redrawn under a pressed button. A redraw between the press and the release puts a new element where the pressed one was, and the
+  // browser then sends the click to neither. What the host sends meanwhile waits, in order, for the release. A press held longer than a click (text being
+  // marked), a drag and a window that loses the pointer let it through.
+  let wantBox = 0; // until when the command box takes the focus back (focus-command, below)
+  let pressed = 0; const waiting = [];
+  const letGo = () => { clearTimeout(pressed); pressed = 0; while (waiting.length) { try { fromHost(waiting.shift()); } catch (e) { console.error(e); } } }; // one that fails never takes the next ones with it
+  document.addEventListener('mousedown', () => { clearTimeout(pressed); pressed = setTimeout(letGo, 800); }, true);
+  document.addEventListener('mouseup', () => { if (pressed) { clearTimeout(pressed); pressed = setTimeout(letGo, 0); } }, true); // the click comes right after the release, before this runs
+  document.addEventListener('dragstart', letGo, true);
+  window.addEventListener('blur', letGo);
   window.addEventListener('message', (event) => {
-    const m = event.data;
-    if (!m) return;
+    if (!event.data) return;
+    if (pressed) { waiting.push(event.data); return; }
+    fromHost(event.data);
+  });
+  function fromHost(m) {
     if (m.type === 'view') {
       const list = $('.list'); const keep = list ? list.scrollTop : 0;
       const fp = $('#focus'); const keepF = fp ? fp.scrollTop : 0;
@@ -1708,11 +1721,15 @@ export const SCRIPT = `
       // The host finished an act (done, refused, cancelled, failed): a button the page turned to "running" at the click and the host has not
       // redrawn since goes back as it was; one the host now draws running is a new element and stays
       document.querySelectorAll('[data-busy-local]').forEach((b) => { const was = b.__busyWas; b.removeAttribute('data-busy-local'); b.removeAttribute('aria-busy'); if (was) { b.replaceChildren(...was.kids); b.disabled = was.off; } });
-    } else if (m.type === 'focus-command') { box.focus(); box.select(); }
+    } else if (m.type === 'focus-command') { box.focus(); box.select(); wantBox = Date.now() + 1000; }
     else if (m.type === 'row-menu') qMenuOpen(m);
-  });
+  }
   document.addEventListener('input', (e) => { if (e.target && e.target.id === 'nsearch') { clearTimeout(qTimer); qTimer = setTimeout(() => post({ type: 'notify', op: 'search', data: e.target.value }), 150); } });
   placeTray();
+  // The editor shows the cockpit and sends focus-command as two things, in no fixed order. When showing comes last, the page gets the focus and
+  // the command box loses it: then the box takes it back, unless the person pressed something meanwhile.
+  window.addEventListener('focus', () => { if (Date.now() < wantBox) { box.focus(); box.select(); } });
+  ['mousedown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { wantBox = 0; }, true));
   // the page says when it has the focus, so a cockpit shown in the side bar holds toasts only while the person is on it.
   window.addEventListener('focus', () => post({ type: 'page-focus', on: true }));
   window.addEventListener('blur', () => post({ type: 'page-focus', on: false }));
