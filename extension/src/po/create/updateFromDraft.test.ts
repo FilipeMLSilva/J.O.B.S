@@ -131,12 +131,12 @@ test('a PO Research section the ticket already has is kept, not dropped by the u
 // ---- the site keeps its criteria in the Okapya checklist (Alpha: "Acceptance Criteria Checklist"; "Acceptance Criteria (old)" is retired) ----------
 
 const CHECKLIST_SITE = [
-  { id: 'customfield_10202', name: 'Acceptance Criteria (old)', custom: true, type: 'string' },
-  { id: 'customfield_11100', name: 'Acceptance Criteria Checklist', custom: true, type: 'array', plugin: 'com.okapya.jira.checklist:checklist' },
+  { id: 'customfield_10502', name: 'Acceptance Criteria (old)', custom: true, type: 'string' },
+  { id: 'customfield_10501', name: 'Acceptance Criteria Checklist', custom: true, type: 'array', plugin: 'com.okapya.jira.checklist:checklist' },
 ];
 
 function checklistWriter(items: unknown[], fail?: Error) {
-  const jira = new FakeJira({ fields: CHECKLIST_SITE, issues: { 'SHOP-12': restIssue('SHOP-12', { description: 'old text', customfield_11100: items }) }, ...(fail ? { fail: { updateFields: fail } } : {}) });
+  const jira = new FakeJira({ fields: CHECKLIST_SITE, issues: { 'SHOP-12': restIssue('SHOP-12', { description: 'old text', customfield_10501: items }) }, ...(fail ? { fail: { updateFields: fail } } : {}) });
   return { jira, writer: new JiraPoWriter({ jira, runId: () => 'po-act-test' }) };
 }
 
@@ -148,21 +148,21 @@ test('with a checklist field the criteria go to the checklist (an unchanged item
   const out = await writer.apply({ ...UPDATE, criteria: ['Given a guest, then the basket stays.', 'A new criterion'] }, yes);
   assert.equal(out.kind, 'written');
   assert.match(out.kind === 'written' ? out.summary : '', /Acceptance Criteria Checklist/);
-  assert.deepEqual(jira.of('issue')[0]!.args.fields, ['description', 'customfield_11100'], 'the checklist is read fresh with the description');
+  assert.deepEqual(jira.of('issue')[0]!.args.fields, ['description', 'customfield_10501'], 'the checklist is read fresh with the description');
   const set = (jira.of('updateFields')[0]!.args.change as { set: Record<string, unknown> }).set;
   assert.deepEqual(set, {
-    customfield_11100: [
+    customfield_10501: [
       { name: 'Given a guest, then the basket stays.', checked: true, mandatory: true, rank: 0 },
       { name: 'A new criterion', checked: false, mandatory: true, rank: 1 },
     ],
   });
   const edit = jira.of('editIssue')[0]!.args as unknown as { description: string };
   assert.doesNotMatch(edit.description, /Acceptance Criteria/);
-  assert.deepEqual(jira.of('updateFields').map((c) => Object.keys((c.args.change as { set: object }).set)), [['customfield_11100']], 'the (old) field is never written');
+  assert.deepEqual(jira.of('updateFields').map((c) => Object.keys((c.args.change as { set: object }).set)), [['customfield_10501']], 'the (old) field is never written');
 });
 
 test('Jira refuses the checklist write: the criteria go in the description, as before', async () => {
-  const { jira, writer } = checklistWriter([], new JiraApiError(400, { errors: { customfield_11100: 'not on the screen' } }, 'update'));
+  const { jira, writer } = checklistWriter([], new JiraApiError(400, { errors: { customfield_10501: 'not on the screen' } }, 'update'));
   assert.equal((await writer.apply(UPDATE, yes)).kind, 'written');
   const edit = jira.of('editIssue')[0]!.args as unknown as { description: string };
   assert.match(edit.description, /## Acceptance Criteria\n- Given a guest, then the basket stays\./);

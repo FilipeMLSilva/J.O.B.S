@@ -60,11 +60,11 @@ test('no such field, or only a retired one ("(old)"): the criteria are the descr
 });
 
 test('A checklist plugin\'s field (Okapya) takes the criteria as items, ahead of a text field', async () => {
-  const r = rig({ fields: [AC, { id: 'customfield_11100', name: 'Acceptance Criteria Checklist', custom: true, type: 'array', plugin: 'com.okapya.jira.checklist:checklist' }] });
+  const r = rig({ fields: [AC, { id: 'customfield_10501', name: 'Acceptance Criteria Checklist', custom: true, type: 'array', plugin: 'com.okapya.jira.checklist:checklist' }] });
   const out = await create(r);
   assert.deepEqual(out.placed, { in: 'field', field: 'Acceptance Criteria Checklist', checklist: true });
   assert.equal(r.created[0]!.fields, undefined);
-  assert.equal(r.created[0]!.jsonFields?.customfield_11100?.length, 2);
+  assert.equal(r.created[0]!.jsonFields?.customfield_10501?.length, 2);
   assert.doesNotMatch(r.created[0]!.description, /Acceptance Criteria/);
 });
 

@@ -5,11 +5,11 @@ import { test } from 'node:test';
 import { rankTeams, teamField, TeamResolver, type TeamMemory } from './team.js';
 import type { JiraField, JiraRawIssue, JiraSearchQuery } from './types.js';
 
-const TEAM: JiraField = { id: 'customfield_19200', name: 'Team', custom: true, type: 'any', plugin: 'com.atlassian.teams:rm-teams-custom-field-team' };
+const TEAM: JiraField = { id: 'customfield_10503', name: 'Team', custom: true, type: 'any', plugin: 'com.atlassian.teams:rm-teams-custom-field-team' };
 const FEATURE_TEAM: JiraField = { id: 'customfield_19400', name: 'Feature Team', custom: true, type: 'array', plugin: 'com.atlassian.jira.plugin.system.customfieldtypes:multiselect' };
 const FALCON = { id: 40197, name: 'Falcon Team' };
 const OWL = { id: 40200, name: 'Owl Team' };
-const issue = (key: string, team: unknown): JiraRawIssue => ({ key, fields: { customfield_19200: team } });
+const issue = (key: string, team: unknown): JiraRawIssue => ({ key, fields: { customfield_10503: team } });
 
 function memory(): TeamMemory & { data: Record<string, unknown> } {
   const data: Record<string, unknown> = {};
@@ -32,7 +32,7 @@ function rig(o: { issues?: JiraRawIssue[]; setting?: Record<string, unknown>; fa
 }
 
 test('the Team field is the Advanced Roadmaps one (never "Feature Team"); a plain custom "Team" of type any also counts', () => {
-  assert.equal(teamField([FEATURE_TEAM, TEAM])?.id, 'customfield_19200');
+  assert.equal(teamField([FEATURE_TEAM, TEAM])?.id, 'customfield_10503');
   assert.equal(teamField([FEATURE_TEAM, { id: 'customfield_9', name: 'Team', custom: true, type: 'any' }])?.id, 'customfield_9');
   assert.equal(teamField([FEATURE_TEAM, { id: 'customfield_9', name: 'Team', custom: true, type: 'string' }]), undefined);
 });
@@ -40,11 +40,11 @@ test('the Team field is the Advanced Roadmaps one (never "Feature Team"); a plai
 test('derived from sister tickets: the most frequent team, a tie to the most recent, remembered with the ticket it came from', async () => {
   const { r, searches, mem } = rig({ issues: [issue('ACME-2084', FALCON), issue('ACME-2080', OWL), issue('ACME-2070', FALCON), issue('ACME-2060', null)] });
   assert.deepEqual(await r.forProject('acme'), { id: '40197', name: 'Falcon Team', source: 'derived', from: 'ACME-2084' });
-  assert.equal(searches[0]!.jql, 'project = ACME AND cf[19200] is not EMPTY ORDER BY created DESC');
-  assert.deepEqual(searches[0]!.fields, ['customfield_19200']);
+  assert.equal(searches[0]!.jql, 'project = ACME AND cf[10503] is not EMPTY ORDER BY created DESC');
+  assert.deepEqual(searches[0]!.fields, ['customfield_10503']);
   assert.equal(searches[0]!.maxResults, 25);
   // a tie (one each): the newest wins
-  assert.equal(rankTeams([issue('A-3', OWL), issue('A-2', FALCON)], 'customfield_19200')[0]!.name, 'Owl Team');
+  assert.equal(rankTeams([issue('A-3', OWL), issue('A-2', FALCON)], 'customfield_10503')[0]!.name, 'Owl Team');
   // remembered per host and project: the next ask reads no ticket
   const again = rig({ mem, fail: true });
   assert.deepEqual(await again.r.forProject('ACME'), { id: '40197', name: 'Falcon Team', source: 'learned', from: 'ACME-2084' });
@@ -76,7 +76,7 @@ test('a team named by the person is found by name or id among the teams in use; 
   assert.deepEqual(await r.named('40200'), { id: '40200', name: 'Owl Team' });
   assert.deepEqual(await r.named('555'), { id: '555', name: '555' });
   assert.equal(await r.named('Nobody'), undefined);
-  assert.equal(searches[0]!.jql, 'cf[19200] is not EMPTY ORDER BY updated DESC');
+  assert.equal(searches[0]!.jql, 'cf[10503] is not EMPTY ORDER BY updated DESC');
   assert.equal(searches[0]!.maxResults, 200);
   assert.equal(searches.length, 1, 'the teams in use are read once');
 });
