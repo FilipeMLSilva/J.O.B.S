@@ -180,10 +180,11 @@ export async function runK(ctx) {
     await rig.runId('jobs.turnOff');
     await waitFor(() => blanketKeys().length === 0, 'the blanket settings to be removed', 30000, 500);
     f.check(JSON.stringify(userSettings()) === JSON.stringify(settingsBefore), 'settings.json is exactly what it was before the blanket', [...new Set([...Object.keys(settingsBefore), ...Object.keys(userSettings())])].filter((x) => JSON.stringify(settingsBefore[x]) !== JSON.stringify(userSettings()[x])).map((x) => `${x}: ${JSON.stringify(settingsBefore[x])} -> ${JSON.stringify(userSettings()[x])}`).join(' | ') || 'same keys and values, another order');
-    f.check(!fs.existsSync(path.join(home, '.jobs')), 'the mirror and the snapshot are gone');
-    f.check(JSON.stringify(norm(walk(copilot))) === JSON.stringify(before), '~/.copilot is untouched');
     const said = await waitFor(async () => (await rig.seen('toasts', t0)).find((t) => /back exactly as it was/.test(t.msg)) ?? null, 'the message', 15000, 300).catch(() => undefined);
     f.check(said, 'it says so', said?.msg ?? '');
+    // the settings go first and the folder after them, so the folder is looked at once J.O.B.S says it is done: that is what the message promises
+    f.check(!fs.existsSync(path.join(home, '.jobs')), 'and by then the mirror and the snapshot are gone');
+    f.check(JSON.stringify(norm(walk(copilot))) === JSON.stringify(before), '~/.copilot is untouched');
     report.cmd('jobs.turnOff', 'PASS', 'palette command, after the blanket was on', 'every setting back exactly; the mirror and snapshot removed');
     await rig.runId('jobs.turnOn');
     await waitFor(() => blanketKeys().length >= 4, 'the blanket to come back', 30000, 500);
