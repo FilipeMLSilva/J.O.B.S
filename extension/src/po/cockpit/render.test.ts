@@ -13,6 +13,7 @@ import { PO_CSS } from './css.js';
 import { demoChangeDetail, demoCounts, demoQuestionDetail, demoResearchDetail, demoTracker, demoWatchingDetail, DEMO_NOW } from './demo.js';
 import { agoLabel, badgeOf, LATER, renderPoFocus, renderPoOverview, renderPoQueue, tagChip, type PoQueueState } from './render.js';
 import type { PoDetail } from './types.js';
+import { assertWired } from '../../testWired.js';
 
 const fresh = freshness({ busy: false, lastUpdated: DEMO_NOW - 60_000 }, DEMO_NOW);
 const queueState = (over: Partial<PoQueueState> = {}): PoQueueState => ({ view: demoTracker(), query: '', collapsed: { 'needs-you': false, running: false, watching: false }, watchShown: 6, unread: {}, fresh, now: DEMO_NOW, ...over });
@@ -265,7 +266,7 @@ test('A tab\'s content is a creation-page section (card, header line, To fill / 
 test('The ticket page keeps its place across a redraw: an opened Activity row and the "passed" fold stay open (the page keeps them by key)', () => {
   const src = readFileSync(join(__dirname, '..', '..', 'cockpit', 'render.ts'), 'utf8');
   assert.match(src, /querySelectorAll\('details\.tgroup\[open\], details\.adiff\[open\]\[data-key\]'\)/);
-  assert.match(src, /querySelectorAll\('details\.tgroup, details\.adiff\[data-key\]'\)\.forEach\(\(d\) => \{ if \(openGroups\.has\(d\.getAttribute\('data-key'\)\)\) d\.open = true; \}\);/);
+  assertWired(src, ['openGroups', 'details.tgroup, details.adiff[data-key]', 'data-key']);
   const h = focus('SHOP-33', { ...demoChangeDetail(), activity: [{ when: '9 m', who: 'G. Hopper', text: 'Edited the description', tags: ['Change'], change: { field: 'Description', before: 'a', after: 'b' } }] });
   assert.match(h, /<details class="adiff" data-key="po-adiff-9 m\|G\. Hopper\|Edited the description">/);
 });

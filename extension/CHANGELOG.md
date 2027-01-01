@@ -2,6 +2,105 @@
 
 All notable changes to J.O.B.S are recorded here. Versions follow Major.Minor.Patch.
 
+## 2.6.0 — 2027-01-01
+
+Flow: you supervise, J.O.B.S carries the work. And what it does by itself is now a flow you can see and change.
+
+### At a glance
+- New mode: **Flow**, beside Dev and PO. It opens once all eight autonomy switches are on.
+- New autonomy switch: **Reviews**. J.O.B.S reviews the pull requests that wait for you and posts its verdict without asking. You are needed only when the two sides go round in circles.
+- New: **flows**. Blocks on a canvas, with lines between them: what starts it, conditions, the work, and what you are told. Your automations become flows by themselves, with the same work and the same switch.
+- New: **Development, Review and Refinement** are flows too. Their steps stay as they are; change an agent or a model, add steps before or after, or make a copy and change everything.
+- New: **J.O.B.S Flow**, an agent in the chat. Say what should happen by itself; it draws the change on the canvas and you keep it or discard it.
+- New: **one pace for every request**. GitHub, Jira, Confluence, ServiceNow and the models are asked through one queue that stays below their limits. When one of them says "slow down", the work waits and goes on by itself.
+- New settings: `jobs.flow.on`, `jobs.flow.atOnce` (3), `jobs.flow.withPeople` (8), `jobs.flow.unassigned`, `jobs.flows.background`.
+- What it costs: the background process uses no model, and what comes next is decided by rules. Where J.O.B.S would have asked you something it can find out, such as which repository a ticket changes, one short model call answers.
+
+### Flow mode
+- No Start button. A ticket that is ready is taken, developed, reviewed and brought to its pull request; the next one follows.
+- It stops for you in four cases only: what cannot be undone or only you know, an access that is missing, three tries that failed, and the merge. One ticket that waits does not hold the others.
+- What it decides by itself is listed, each with its reason and a way to change it.
+- It never merges. The merge is always your click.
+- It reviews the pull requests of others that wait for your review, two at a time, once their checks pass. Yours are still approved by someone else: GitHub does not let an author approve.
+- After three rounds without agreement, on your pull request or theirs, it stops and asks you. A review that ends without a verdict is yours too.
+- It takes no new ticket while eight of your pull requests wait for people.
+- The work is shown flow by flow. Every ticket has its line, the step it is in, since when, and what it cost; the next tickets stand below with the reason they come next.
+
+### Flows
+- Start a flow with a J.O.B.S tag, a change on the board, a time, or your hand. **If** and **Split** go by title, label, type, priority, status, who has it, repository or tag: "title contains [SPIKE]", "priority is Low and assigned to nobody".
+- Your flows choose first, from the top of the list down. What none of them takes goes to the basic ones. The page shows what happens at each tag.
+- Any flow can be a block in another one. Drag blocks, pull a line from one to the next, right-click for the rest, undo with Ctrl+Z.
+- Ready-made ones to start with, and **Learn by doing**: four steps on a flow of your own. Every flow arrives switched off.
+- **Try it** runs a flow on what is there now. It reads for real, and writes, spends and tells nothing.
+- Switching one on shows what it may do, in words, and asks. Change what it does, and the version that works goes on until you use the new one.
+- A flow can post a review you approved, comment, assign, label, flag or move a ticket, and start a development. A text you approve is the text that goes out: when it changes, you are asked again.
+- A write that was cut off is never repeated blindly. J.O.B.S looks whether it happened, and asks when it cannot tell.
+- Export a flow as a file and bring one in. What comes in is shown before it is added, and arrives switched off.
+- Flows go on while the PC is on and you are signed in, also with VS Code closed (`jobs.flows.background`). Two windows never run the same one twice.
+
+### Development, Review and Refinement
+- The three basic flows always work: their own steps cannot be taken out or moved, so there is always a way back.
+- On each step, choose the agent and the model, or leave it to your settings. Add what should happen before the first step or after the last.
+- Something else? **Make a copy**. There Tests, Self-Review and Docs can be left out, and a question or a notice can stand between two steps. The pull request, the line in Flow and the merge card then say what was left out. Checks always run before a commit.
+- **Back to the original** and **Start again from Development** undo everything you changed.
+
+### J.O.B.S Flow in the chat
+- **Ask J.O.B.S Flow** opens its chat. It reads your flows, the blocks there are, and how the last runs went, so it can also say why a flow did not take a ticket.
+- It proposes, you decide: what is new is marked on the canvas until you press **Keep it**. It never switches a flow on, never runs one and never merges. A new flow arrives switched off.
+
+### One pace for every request
+- All windows, flows, chats and background work on this PC share one budget for each service, kept below the limit the service allows. Work in the background leaves the last tenth of a limit for what you click yourself.
+- "Slow down" from a service is a wait, not a failure: nothing is refused, no try is used up, and no flow ends because of it. The Work page says who asked and when it goes on.
+- More tickets than a flow may run side by side, or in an hour, wait their turn and are kept on this PC. None is dropped.
+
+### Changed
+- Changed: autonomous mode has eight switches, and is on when all eight are. With the seven of before on, it shows "7 of 8" and still asks before it posts a review, until you turn **Reviews** on.
+- Changed: a resumed run no longer pays again for a criteria check it already passed on the same change, and it keeps the criteria it had proposed.
+- Changed: the AWS account of a profile is asked again right before every change, and after five minutes for a read.
+- Changed: Mark as Ready says so when the ticket moved but its refinement label could not be taken off.
+- Changed: a new ticket whose team could not be looked up says it; a name two teams share asks for the id.
+- Changed: the Proof section of a pull request uses words, no icons. Two chats never check or send the same folder at the same time.
+- Changed: a transition J.O.B.S reads from the board is read again each time; only one you choose is remembered.
+- Changed: going back to an earlier step waits two minutes at most for a tool that holds the ticket, then says which one.
+- Changed: with several Confluence sites, a page in a space no project names is refused with the way out, never created on a guessed site.
+- Changed: a question left on a cockpit you moved away from says so once, with a way back.
+- Changed: a chat push that no job matches always asks, and the card says that no plan was recorded.
+- Changed: after a merge, the card says when the ticket still has another pull request open.
+
+### Fixed
+- Fixed: an automation runs once, however many VS Code windows are open. When that cannot be checked it says so, and only that automation is held back.
+- Fixed: with two windows open, the same chat turns were charged to a ticket twice.
+- Fixed: "Do not touch ci.yml" in a plan counted as leave to change that workflow. It no longer does.
+- Fixed: text a person adds under the description J.O.B.S wrote on a pull request stays when the description is renewed.
+- Fixed: a criterion met only by handing its work to the product owner was published as "Met, by the tests and the code". It now says "Handed over, not built here".
+- Fixed: a secret written in a Jira ticket no longer reaches the model or the decision log. The decision log no longer grows without end.
+- Fixed: a Jira or Confluence token without an instance's name never goes to another site while the primary one is unknown.
+- Fixed: a merged branch is not deleted when a commit was made on it after its pull request was checked.
+- Fixed: a branch whose pull request was closed without a merge is deleted only when that pull request holds its commits. Before, a branch already deleted on GitHub could still look safe there.
+- Fixed: every model call counts for the ticket it was made for. The calls made by the background process counted for none, so a ticket's credit cap and its Stop did not reach them, and the Token Report listed them apart.
+- Fixed: a chat you set back to Manual stays on Manual. A window reload moved it to Allow all again.
+- Fixed: an action on several rows reports each row by its own answer, not by what something else said meanwhile.
+- Fixed: a sign-in reads the page only when it is still on the service's own site.
+- Fixed: what you type in a draft is saved in that draft, also when the chat opens another ticket in the same moment.
+- Fixed: a failed read is no longer taken for an answer (Jira's team field, a repository's state, the recorded decisions).
+- Fixed: signing in to a ServiceNow address with a port.
+- Fixed: a click in the cockpit is never lost when the page redraws between the press and the release (the bell, the Autonomous chip, a row of the queue).
+- Fixed: Ctrl+K sometimes opened the cockpit without putting the cursor in the command box.
+- Fixed: two askers in the same moment (the chat and the cockpit) no longer make two tickets from one piece of ad-hoc work.
+- Fixed: a ServiceNow or portal sign-in that worked and is refused again opens no tab after tab; it waits for you. A late refusal of the old session no longer throws the new one away.
+- Fixed: only VS Code's own browser tools are used to read a sign-in page, never another extension's with a similar name.
+- Fixed: in the Setup Wizard, a button you press with the keyboard gets the focus back when its work ends. It went to the top of the page.
+- Fixed: in PO mode, a ticket or a draft opens at its top. It kept the position of the page before, so its title could be out of sight. Going back to a board finds it where you left it.
+- Fixed: in a narrow window (the side bar), a watched board showed its first stages only, with no way to reach the others, and could draw a card under the wrong stage. It keeps every stage and scrolls sideways.
+- Fixed: in a narrow window, "New ticket" on the Boards page was cut off at the edge.
+- Fixed: in the What's left panel, the dot of each line stands beside its words, not above them, and the pills line up on the right.
+- Fixed: overruling a research finding asked about its internal id. It names the finding, and says whether the Refine by Devs tag is added. "Back" from a draft or a batch has the name of the page it goes to.
+- Fixed: in the two question windows, an editor shortcut such as Ctrl+1 answered the question, and a key held down could answer the next one too. The key for "Other" no longer types itself into the box.
+- Fixed: "Pause record" only wrote a mark and went on recording files, commits and terminal commands. Paused, nothing is recorded now, in any window, also after a restart, until you resume it.
+
+### Tests
+- Tests: 53 checks no longer depend on how the code is spelled. 22 new cases, each seen to fail on the old code.
+
 ## 2.5.9 — 2026-12-31
 
 A run that goes on. What J.O.B.S cannot check on this machine (a suite longer than the limit, a missing tool or install, tests that already fail on the base branch) no longer stops the work. It is recorded as **not verified**, said in the pull request, and the push stays your own answer.

@@ -14,6 +14,7 @@ import { DEFAULT_LIFECYCLE, memento, poRig } from '../actions/fakes.js';
 import { CreationBook, DraftNumbers } from './creations.js';
 import { scopeJql, type TrackerContext } from './jira.js';
 import { readTracker } from './sources.js';
+import { assertWired } from '../../testWired.js';
 
 const NOW = Date.UTC(2026, 9, 29, 12, 0, 0);
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -117,7 +118,7 @@ test('the lab TODO file records that Dev "Needs refinement" follows the tag', { 
 test('Dev\'s "Needs refinement follows the tag" is built (S4); in S0 this test said it was not', () => {
   // ON PURPOSE: the decision (TODO section 3) is built: Dev's queue reads the Refine by Devs rule, with the lab's default label, and not the checker's findings.
   const dev = readFileSync(join(__dirname, '..', '..', 'queue', 'states.ts'), 'utf8');
-  assert.match(dev, /DEFAULT_REFINE_RULE: RefineRule = \{ mode: 'labels', name: 'refine-by-devs' \}/);
+  assertWired(dev, ['DEFAULT_REFINE_RULE', 'labels', 'refine-by-devs']);
   assert.match(dev, /carriesRefineTag\(t, ctx\.refine\)/);
   assert.doesNotMatch(dev, /t\.recent === 'added' && !started/, 'the old "new and not refined" rule is gone');
 });

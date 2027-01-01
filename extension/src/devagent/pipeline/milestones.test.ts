@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createApprovalPort } from '../../autonomy/approvals.js';
-import { NONE_SKIPPED, skipsAction, type SkipSettings } from '../../autonomy/perGate.js';
+import { ALL_SKIPPED, NONE_SKIPPED, skipsAction, type SkipSettings } from '../../autonomy/perGate.js';
 import type { TestingPort } from '../../testing/proof.js';
 import type { ChangeFile, RunStep, StepProgress } from '../../cockpit/ledger.js';
 import type { DevAgentInput, DevAgentResult } from '../engine.js';
@@ -203,7 +203,7 @@ test('the run records its milestones when it starts; a skipped question that sti
   assert.deepEqual(all.recorded.steps[0]!.map((s) => s.id), ['research', 'planning', 'development', 'tests', 'self-review', 'checks', 'docs', 'commit-push', 'pr']);
   assert.ok(all.recorded.steps[0]!.every((s) => s.auto === undefined));
 
-  const skips: SkipSettings = { planning: true, validation: true, docs: true, commitPush: true, pr: true, decisions: false, openOnClick: false };
+  const skips: SkipSettings = { planning: true, validation: true, docs: true, commitPush: true, pr: true, reviews: false, decisions: false, openOnClick: false };
   const auto = rig({ skips: () => skips });
   await auto.session.run({ ticketKey: 'ABC-123' });
   const steps = auto.recorded.steps[0]!;
@@ -216,7 +216,7 @@ test('a toggle in the middle of a run does NOT reshape the recorded steps (they 
   const r = rig({ skips: () => skips });
   const orig = r.ui.confirm.bind(r.ui);
   r.ui.confirm = async (t, d, l, m) => {
-    skips = { planning: true, validation: true, docs: true, commitPush: true, pr: true, decisions: false, openOnClick: false }; // the person flips everything on during the run
+    skips = { planning: true, validation: true, docs: true, commitPush: true, pr: true, reviews: false, decisions: false, openOnClick: false }; // the person flips everything on during the run
     return orig(t, d, l, m);
   };
   await r.session.run({ ticketKey: 'ABC-123' });
@@ -354,6 +354,33 @@ test('With automatic validation on, every criterion proven goes on by itself; an
   await c.session.run({ ticketKey: 'ABC-123' });
   assert.ok(!goes.some((q) => /validate the acceptance criteria/.test(q.title)), 'continued: not asked');
   assert.ok(c.traces.some((l) => /accountable: ACC-1 not verified: automatic validation, switched on by the developer, let it through \(the agent weighed: the unit test exercises it\)\. The developer is accountable for it\./.test(l)), c.traces.join('\n'));
+});
+
+test('Flow: a criterion nothing proved goes on to its pull request without a question or a model call; outside Flow it asks; one found not met still asks', async () => {
+  const skips: SkipSettings = { ...ALL_SKIPPED };
+  const sidecarOf = (validate: unknown) => ({ request: async <T,>(method: string): Promise<T> => (method === 'adhoc/branchName' ? ({ branch: BRANCH } as T) : method === 'review/scanSecrets' ? ({ found: false, count: 0, labels: [] } as T) : method === 'devagent/validate' ? (validate as T) : Promise.reject(new Error(method))) });
+  const run = async (flow: boolean, validate: unknown) => {
+    const asked: string[] = [];
+    let weighed = 0;
+    const port = createApprovalPort({ ask: async (title) => (asked.push(title), true), autonomous: () => false, autonomousFor: (action) => skipsAction(skips, action), allowPushAndPr: () => false });
+    const testingAgent = { ask: { ask: async (p: unknown) => (/decision/.test(JSON.stringify(p)) ? weighed++ : 0, { text: JSON.stringify({ decision: 'escalate', why: 'it is UI behaviour' }) }), scan: async () => false }, instructions: async () => undefined };
+    const r = rig({ port, extra: { sidecar: sidecarOf(validate), testingAgent, autonomy: { skips: () => skips, flow: () => flow } } });
+    const out = await r.session.run({ ticketKey: 'ABC-123' });
+    return { asked, weighed, out, traces: r.traces };
+  };
+  const notRun = { status: 'unavailable', message: 'no model' };
+  const on = await run(true, notRun);
+  assert.deepEqual(on.asked, [], 'Flow asks nothing');
+  assert.equal(on.out.kind, 'delivered');
+  assert.match(JSON.stringify(on.out), /ACC-1 was not validated/, 'and what nothing proved is still said');
+  assert.ok(on.traces.some((l) => /accountable: ACC-1 not verified: automatic validation, switched on by the developer, let it through \(Flow\)/.test(l)));
+  const off = await run(false, notRun);
+  assert.ok(off.asked.some((t) => /validate the acceptance criteria/.test(t)), 'outside Flow the same change asks');
+  assert.ok(off.weighed > on.weighed, 'and Flow spent no model call on weighing it');
+  // the checker read the code and found the criterion NOT met: Flow sends it back by itself and, when that does not help, it is the person's
+  const unmet = await run(true, { status: 'validated', verdicts: [{ acc: 'ACC-1', met: false, reason: 'the button is missing' }] });
+  assert.ok(unmet.asked.length > 0, 'a criterion that is not met still reaches the person');
+  assert.notEqual(unmet.out.kind, 'committed');
 });
 
 test('Proceed anyway lets the unproven criteria through unverified, on the developer, named in the PR', async () => {
@@ -494,7 +521,7 @@ test('/8: a criterion not proven gets the steps to test it by hand on the checkl
 });
 
 test('the repo choice, a guarded question and merge are never answered autonomously, whatever is switched on', async () => {
-  const all: SkipSettings = { planning: true, validation: true, docs: true, commitPush: true, pr: true, decisions: true, openOnClick: true };
+  const all: SkipSettings = { planning: true, validation: true, docs: true, commitPush: true, pr: true, reviews: true, decisions: true, openOnClick: true };
   const asked: string[] = [];
   const port = createApprovalPort({ ask: async (t) => (asked.push(t), true), autonomous: () => true, autonomousFor: (a) => skipsAction(all, a), allowPushAndPr: () => false });
   assert.equal((await port.request({ action: 'choose-repo', title: 'which repo', detail: '', label: 'ok' })).how, 'asked');

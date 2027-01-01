@@ -14,6 +14,11 @@ test('a lane per ticket: writes naming a ticket or an ITSM record; reads, and ca
   assert.equal(laneOf('jobs_itsmComment', { number: 'INC0012345' }), 'INC0012345');
   assert.equal(laneOf('jobs_handoffContext', { ticketKey: 'ABC-2061' }), undefined, 'a read');
   assert.equal(laneOf('jobs_poCreateBatch', { project: 'ABC' }), undefined, 'a project is not a ticket');
+  const folder = laneOf('jobs_pushChatJob', { worktree: 'C:\\work\\web-fix\\', action: 'send' });
+  assert.ok(folder, 'a chat job with no ticket: its folder is the lane');
+  assert.equal(laneOf('jobs_pushChatJob', { worktree: 'c:/work/web-fix', action: 'check' }), folder, 'the same folder, written another way');
+  assert.notEqual(laneOf('jobs_pushChatJob', { worktree: 'C:/work/api-fix', action: 'send' }), folder);
+  assert.equal(laneOf('jobs_pushChatJob', { worktree: 'C:/work/web-fix', ticketKey: 'abc-7' }), 'ABC-7', 'with a ticket, the ticket is the lane');
   assert.equal(callId('jobs_answerGate', { a: 1, b: 2, _jobsChat: 'x' }), callId('jobs_answerGate', { b: 2, a: 1 }), 'order and J.O.B.S\'s own keys do not matter');
 });
 
@@ -86,4 +91,20 @@ test('a cockpit click on the ticket takes its turn behind a tool\'s change and i
   push.resolve('pushed');
   assert.equal(await click, 42);
   assert.deepEqual(order, ['push', 'rewind']);
+});
+
+test('a click behind a tool that never ends gives up, says what holds the ticket, and does not let the next one jump the queue', async () => {
+  const lanes = new TicketLanes(50);
+  let end!: (s: string) => void;
+  const stuck = lanes.run('ABC-1', 'a', 'jobs_pushChatJob', () => new Promise<string>((r) => (end = r)));
+  let clicked = false;
+  await assert.rejects(lanes.serial('abc-1', 'cockpit:rewind', async () => void (clicked = true), 20), /ABC-1 is still busy with jobs_pushChatJob after 1 min, so nothing was changed/);
+  assert.equal(clicked, false);
+  const order: string[] = [];
+  const next = lanes.serial('ABC-1', 'cockpit:rewind', async () => void order.push('next'), 5_000);
+  order.push('tool ends');
+  end('done');
+  await Promise.all([stuck, next]);
+  assert.deepEqual(order, ['tool ends', 'next']);
+  assert.deepEqual(lanes.busy(), []);
 });

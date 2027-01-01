@@ -107,7 +107,7 @@ function fakes(over: Partial<Fakes> = {}): Fakes {
   return f;
 }
 
-const push = (w: World, f: Fakes, extra: { key?: string } = {}) => pushChatJob(f.ports, { worktree: w.wt, ...extra });
+const push = (w: World, f: Fakes, extra: { key?: string; caution?: string } = {}) => pushChatJob(f.ports, { worktree: w.wt, ...extra });
 
 test('M2: a clean change passes every gate, asks once, and only the yes pushes it from the REAL address', { timeout: 90_000 }, async () => {
   const w = world();
@@ -545,4 +545,19 @@ test('The plan Self-Review reads on a chat push carries the decisions; 2.5.5: FI
   const t = withDecisions('## Approach\nKeep the register.', ['Remove the register']);
   assert.match(t, /^## Decisions the person made after the plan below was approved \(they win\)\n.*the decision is what the change must follow.*\n- Remove the register\n\n## Approach\nKeep the register\.$/s);
   assert.equal(withDecisions('plan', []), 'plan');
+});
+
+test('Work no chat job matches is never pushed without the card, and the card says it', { timeout: 90_000 }, async () => {
+  const w = world();
+  try {
+    await guardWorktreePush(runner, w.wt);
+    commitIn(w.wt, 'src/a.ts', 'export const a = 2;\n');
+    const f = fakes({ auto: true, answer: { action: 'decline' } });
+    const out = await push(w, f, { key: 'ABC-1', caution: 'No running chat job matches.' });
+    assert.notEqual(out.status, 'pushed');
+    assert.match(f.cards[0]!.message, /^No running chat job matches\./);
+    assert.equal((await push(w, f, { key: 'ABC-1' })).status, 'pushed', 'with a job and Commit & Push on, no card as before');
+  } finally {
+    w.done();
+  }
 });

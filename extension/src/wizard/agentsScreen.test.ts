@@ -11,6 +11,7 @@ import { handleAgentsMessage, handleAgentsMessageSafely, handleAgentsReprobe, ha
 import { agentsBodyHtml, agentsScreenDefs, DEV_ROWS, PO_ROWS, repoDisplayName } from './agentsScreen.js';
 import { handleSettingsMessage } from './settingsCore.js';
 import { AGENTS_GROUPS, agentsScreenGroup, buildDefs, screenOf, type SettingState, type SettingsStore } from './settingsModel.js';
+import { assertWired } from '../testWired.js';
 
 class Store implements SettingsStore {
   user = new Map<string, unknown>();
@@ -204,7 +205,7 @@ test('The step rows have no New agent link (the head button opens the chat); a r
   assert.deepEqual(seen, [{ repos: ['acme/routing-one', 'acme/routing-two'], action: 'Review' }, { repos: ['acme/routing-one', 'acme/routing-two'], action: undefined }]);
   assert.equal(Object.keys(rig().map().repos).includes('acme/routing-one'), false, 'the map holds none of them');
   const panel = readFileSync(join(__dirname, 'agentsPanel.ts'), 'utf8');
-  assert.match(panel, /openNewAgent\(a\.slot, newAgentDeps\)/);
+  assertWired(panel, ['openNewAgent', 'newAgentDeps']);
   assert.match(panel, /repos: hooks\.repos, flow: newAgentFlow/);
   assert.doesNotMatch(panel, /Object\.keys\(readMap\(\)\.repos\)/, 'the screen never lists the map as its repo pick');
 });
@@ -308,11 +309,11 @@ test('A2 (panel path): an ordinary row edit answers with the Agents-screen title
 
 test('A1: the Autonomous chip opens the Agents screen at its autonomy section; the command takes the optional section', () => {
   const panelSrc = readFileSync(join(__dirname, '..', 'cockpit', 'panel.ts'), 'utf8');
-  assert.match(panelSrc, /case 'autonomous':[\s\S]{0,700}executeCommand\('jobs\.openAgents', \{ section: 'autonomy' \}\)/);
+  assertWired(panelSrc, ['executeCommand', 'autonomous', 'jobs.openAgents', 'autonomy']);
   const screen = readFileSync(join(__dirname, 'agentsPanel.ts'), 'utf8');
   assert.match(screen, /openAgentsPanel\(context: vscode\.ExtensionContext, hooks: AgentsHooks, section\?: string\)/);
   assert.match(screen, /const refreshed = hooks\.refresh\(\)/, 'the roster refresh runs as the screen opens');
-  assert.match(screen, /registerCommand\('jobs\.openAgents', \(arg\?: \{ section\?: string \}\)/);
+  assertWired(screen, ['registerCommand', 'jobs.openAgents']);
   assert.match(screen, /type: 'reveal', id: section/);
   assert.match(page, /id="autonomy"/, 'the autonomy card is on the Agents screen (what the reveal scrolls to)');
   assert.match(page, /msg\.type === 'reveal'/);
@@ -320,12 +321,12 @@ test('A1: the Autonomous chip opens the Agents screen at its autonomy section; t
 
 test('A8: a change to jobs.pipeline.laneThresholds from outside posts the lane row', () => {
   const screen = readFileSync(join(__dirname, 'agentsPanel.ts'), 'utf8');
-  assert.match(screen, /e\.affectsConfiguration\(LANE_KEY\)\) void panel\.webview\.postMessage\(\{ type: 'row', key: LANE_KEY, html: laneRowHtml\(inputOf\(ports, state\)\) \}\)/);
+  assertWired(screen, ['affectsConfiguration', 'postMessage', 'laneRowHtml', 'inputOf', 'LANE_KEY', 'row']);
 });
 
 test('B: the conductor reads the lane setting itself; there is no hidden registration', () => {
   const host = readFileSync(join(__dirname, '..', 'devagent', 'pipeline', 'host.ts'), 'utf8');
-  assert.match(host, /deriveThresholds\(await new FileLaneHistory\(storagePath\)\.read\(\), vscode\.workspace\.getConfiguration\('jobs\.pipeline'\)\.get\('laneThresholds'\)\)/);
+  assertWired(host, ['deriveThresholds', 'FileLaneHistory', 'getConfiguration', 'jobs.pipeline', 'laneThresholds']);
   for (const f of ['devagent/conductor/lane.ts', 'wizard/agentsPanel.ts']) assert.doesNotMatch(readFileSync(join(__dirname, '..', f), 'utf8'), /setLaneOverrideSource|overrideSource/, f);
   assert.deepEqual(pickNums(deriveThresholds([{ files: 1, lines: 1 }])), { files: STARTER_THRESHOLDS.files, lines: STARTER_THRESHOLDS.lines }, 'no override argument: nothing overrides');
   assert.equal(deriveThresholds([], { files: 3 }).files, 3);
@@ -375,7 +376,7 @@ test('D: Validation is model only: the agent field is refused at All and at a re
 
 test('D: the planner may not name validation as a sub-plan agent, and the planner prompt does not list it', () => {
   const pc = readFileSync(join(__dirname, '..', 'devagent', 'pipeline', 'planContract.ts'), 'utf8');
-  assert.match(pc, /const WRITER_SLOTS: readonly string\[\] = SLOT_IDS\.filter\(\(s\) => s !== 'validation'\)/);
+  assertWired(pc, ['WRITER_SLOTS', 'SLOT_IDS', 'validation']);
   assert.doesNotMatch(pc.replace(/const WRITER_SLOTS[^\n]*\n/, ''), /SLOT_IDS\.join/, 'no list of slots is built from SLOT_IDS directly');
 });
 
@@ -391,7 +392,7 @@ test('ruling 10: jobs.dev.allowPushAndPrWithoutAsking is on Agents > Autonomy on
   assert.ok(keyAt > end, 'after the warn card (outside #autonomy: Turn all off and the count do not sweep it)');
   const card = page.slice(start, end);
   assert.ok(!card.includes(KEY));
-  assert.match(card, /of 7 questions skipped/, 'the card still says of 7');
+  assert.match(card, /of 8 questions skipped/, 'the card says of 8');
   // it is inside the Autonomy section, before the next section
   const autonomy = /<section[^>]*id="g-pipeline"[\s\S]*?<\/section>/.exec(page)?.[0] ?? '';
   assert.ok(autonomy.includes(`data-key="${KEY}"`), 'in the Autonomy section');

@@ -34,8 +34,8 @@ test('off: every action asks, and the answer is the person\'s', async () => {
 test('autonomous: every action but the repo choice and the tests that could not run is approved without asking, traced and recorded', async () => {
   const r = rig({ autonomous: true });
   // `dispute` joins the questions that are always asked: it is the person's own tie-break and it teaches RLCD, so no mode answers it.
-  // Self-Review's open findings (`review-open`) and a step left open behind the run (`steps-open`) are always the person's too.
-  const approvals = APPROVAL_ACTIONS.filter((a) => a !== 'choose-repo' && a !== 'tests-env' && a !== 'dispute' && a !== 'review-open' && a !== 'steps-open');
+  // Self-Review's open findings (`review-open`) and a step left open behind the run (`steps-open`) are always the person's too; So is a question they put in their flow.
+  const approvals = APPROVAL_ACTIONS.filter((a) => a !== 'choose-repo' && a !== 'tests-env' && a !== 'dispute' && a !== 'review-open' && a !== 'steps-open' && a !== 'own-question');
   for (const a of approvals) assert.deepEqual(await r.port.request(req(a, { subject: 'ABC-1' })), { approved: true, how: 'autonomous' });
   assert.equal(r.asked.length, 0);
   assert.equal(r.records.length, approvals.length);
@@ -443,7 +443,7 @@ test('A guarded pipeline question is still a gate, never answered by autonomy', 
 });
 
 test('Self-Review\'s open findings and a step left open behind the run are asked whatever the mode, as gates', async () => {
-  for (const action of ['review-open', 'steps-open'] as const) {
+  for (const action of ['review-open', 'steps-open', 'own-question'] as const) {
     const r = gateRig(async () => 'chat', { autonomous: true });
     const pending = r.port.request({ ...gateReq, action });
     await new Promise((res) => setTimeout(res, 20));

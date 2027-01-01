@@ -1,6 +1,6 @@
 //
 
-import { basename } from 'node:path';
+import { basename, dirname } from 'node:path';
 import * as vscode from 'vscode';
 import { inboxShared } from '../../inbox/panel.js';
 import { NodeCommandRunner } from '../../wizard/nodePorts.js';
@@ -10,6 +10,7 @@ import { PortViewerJira } from '../../viewers/jira.js';
 import { sidecarBreakage } from '../../viewers/services.js';
 import { DocsTicketStore, docsTicketDraft, repoNameOf } from './docsTicket.js';
 import { askButtons } from '../../cockpit/pageAskVscode.js';
+import { flowIsLive } from '../../flow/live.js';
 
 export interface DocsTicketHooks {
   suggest(repos: { repo: string; root: string }[], key: string): void;
@@ -23,7 +24,11 @@ export interface DocsTicketHooks {
 /** The repository a checkout (or one of its worktrees) belongs to, from its origin. */
 export async function repoAt(root: string): Promise<string> {
   const out = await new NodeCommandRunner().run('git', ['-C', root, 'remote', 'get-url', 'origin'], {}).catch(() => undefined);
-  return repoNameOf(out && out.code === 0 ? out.stdout : undefined, basename(root));
+  const ref = repoNameOf(out && out.code === 0 ? out.stdout : undefined, '');
+  if (ref) return ref;
+  // an origin that is a plain folder names no owner: the repository's own folder, never the name of the worktree the run made beside it
+  const git = await new NodeCommandRunner().run('git', ['-C', root, 'rev-parse', '--path-format=absolute', '--git-common-dir'], {}).catch(() => undefined);
+  return basename(git && git.code === 0 && git.stdout.trim() ? dirname(git.stdout.trim()) : root);
 }
 
 export function docsTicketHooks(sidecar: HandoffSidecar, storagePath: string, trace: (line: string) => void): DocsTicketHooks {
@@ -55,6 +60,8 @@ export function docsTicketHooks(sidecar: HandoffSidecar, storagePath: string, tr
 
   return {
     suggest(repos, key) {
+      // In Flow nothing stops for what can be settled without the person: the ticket goes on, its run says it had no documents, and Dev suggests it
+      if (flowIsLive()) return trace(`[jobs-docs] ${key}: no documentation structure; not asked about in Flow`);
       void (async () => {
         for (const r of repos) {
           const repo = await repoAt(r.root);

@@ -214,7 +214,7 @@ export async function reviewPrSession(req: PrSessionRequest, ports: PrSessionPor
 
 export interface PrSessionDeps {
   /** The review-role model as a session port (production: runner/sessionVscode.ts `lmSessionModel`). Undefined: none is up. */
-  model(ctx: { repo: string }): Promise<SessionModelPort | undefined>;
+  model(ctx: { repo: string; number?: number }): Promise<SessionModelPort | undefined>;
   /** The Review agent file's PR section (see `prModeInstructions`). Undefined: it could not be read. */
   instructions(): Promise<string | undefined>;
   scan(text: string): Promise<boolean>;
@@ -230,7 +230,7 @@ export function createPrSessionReviewer(deps: PrSessionDeps): NonNullable<DeepRe
     try {
       const kept = x.evidence.kept;
       if (!kept) return { ok: false, reason: 'no worktree was kept for the session' };
-      const model = await deps.model({ repo: x.pr.repo }); // the host resolves Review's step pick for this repo (review/sessionModel.ts)
+      const model = await deps.model({ repo: x.pr.repo, number: x.pr.number }); // The host resolves Review's step pick for this repo (review/sessionModel.ts)
       if (!model) return { ok: false, reason: 'the model services are not up yet' };
       const instructions = await deps.instructions();
       if (!instructions) return { ok: false, reason: 'the PR mode section of agents/jobs-review.agent.md could not be read' };

@@ -30,6 +30,14 @@ export function setPageAsks(h: { asks: PageAsks; shown: () => boolean } | undefi
   hub = h;
 }
 
+/** The page was hidden with a question on it: one message says so, and brings it back. The question stays in the page. */
+export function tellWaiting(asks: PageAsks, show: () => void): void {
+  const left = asks.untold();
+  if (!left.length) return;
+  const first = `${left[0]!.key ? `${left[0]!.key}: ` : ''}${left[0]!.title}`;
+  void Promise.resolve(vscode.window.showInformationMessage(`J.O.B.S waits for your answer: ${first}${left.length > 1 ? ` (and ${left.length - 1} more)` : ''}`, 'Show')).then((r) => (r === 'Show' ? show() : undefined));
+}
+
 /** The page's questions, when there is a page. */
 export const pageAsks = (): PageAsks | undefined => hub?.asks;
 

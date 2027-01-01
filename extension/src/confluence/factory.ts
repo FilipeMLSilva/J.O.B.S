@@ -3,6 +3,7 @@
 import type { SecretsPort } from '../github/credentials.js';
 import { EpisodeReporter } from '../github/episodes.js';
 import { HttpClient, NodeTransport, type HttpTransport } from '../github/http.js';
+import { pace } from '../pace/shared.js';
 import { resilience } from '../resilience/report.js';
 import { ConfluenceClient } from './client.js';
 import { buildConfluenceChain, confluenceEnvSource, confluenceSecretSource } from './credentials.js';
@@ -40,7 +41,7 @@ export function createConfluenceClient(d: ConfluenceClientDeps = {}): Confluence
     ({
       send: (req) => new NodeTransport({ proxy: { setting: d.proxySetting?.() ?? '', env }, strictSsl: d.strictSsl?.() !== false }).send(req),
     } satisfies HttpTransport);
-  const http = new HttpClient({ transport, ...(d.sleep ? { sleep: d.sleep } : {}), onRetry: (i) => d.trace?.(`[jobs-confluence] retry ${i.attempt}: ${i.reason}, waiting ${i.waitMs} ms`), onEpisode: (e) => episodes.fromHttp(e) });
+  const http = new HttpClient({ transport, ...(d.transport ? {} : { pace: { pace: pace(), service: 'confluence' as const } }), ...(d.sleep ? { sleep: d.sleep } : {}), onRetry: (i) => d.trace?.(`[jobs-confluence] retry ${i.attempt}: ${i.reason}, waiting ${i.waitMs} ms`), onEpisode: (e) => episodes.fromHttp(e) });
   return new ConfluenceClient({
     http,
     credentials,

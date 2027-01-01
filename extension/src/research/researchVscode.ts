@@ -3,6 +3,7 @@
 
 import { gitUncommitted } from '../live/gitUncommitted.js';
 import * as vscode from 'vscode';
+import { flowIsAtWork } from '../autonomy/state.js';
 import { askButtons } from '../cockpit/pageAskVscode.js';
 import { acceptanceRuntime } from '../acceptance/acceptanceVscode.js';
 import { vsCodeAws } from '../aws/vscodeAws.js';
@@ -77,7 +78,8 @@ export function researchSourcesFor(sidecar: SidecarManager, storagePath: string,
         ask: (question, action) => {
           if (opts.quiet || askedThisSession.value) return Promise.resolve(false);
           askedThisSession.value = true;
-          return askToast(question, action);
+          // In Flow it is done without the question: it reads files of this PC, costs nothing, and the research goes on beside it
+          return flowIsAtWork() ? Promise.resolve(true) : askToast(question, action);
         },
         reindex: () => Promise.resolve(vscode.commands.executeCommand('jobs.reindexDocs')),
         report: sidecarResearchReport(sidecar, storagePath, trace),

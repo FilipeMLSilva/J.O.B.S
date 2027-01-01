@@ -6,6 +6,8 @@ J.O.B.S is a cockpit inside VS Code for developers and product owners. A small R
 
 - **Dev mode.** Takes a Jira ticket through Research, Planning, Development, Self-Review, Validation, Tests, Checks, Documentation, Commit & Push and a pull request. Each run works in its own git worktree, so your open folder is never switched. It also reviews pull requests in depth and drafts one batched review for you to approve.
 - **PO mode.** Finds ambiguity in stories, proposes findings and cited gap-fills, turns gaps into questions, and creates or refines stories once you approve.
+- **Flow mode.** A third mode, open once all eight autonomy switches are on. J.O.B.S takes your ready tickets one after another and brings each to a pull request, with nobody pressing Start. You look on, and it stops for you only when something cannot be undone or only you know it, an access is missing, three tries failed, or a pull request is ready to merge. The merge is always your click. What runs by itself is drawn as flows: Development, Review and Refinement come with it, and you can copy them, build your own, or describe one to the J.O.B.S Flow agent.
+- **Flows.** What J.O.B.S does by itself is drawn as steps you can change: something starts it, steps follow, lines lead from one to the next. Start with a ready-made one, try it without writing anything, and agree to what it may do. Flows can be exported and brought in, and go on with VS Code closed while the PC is on.
 - **ITSM.** Reads and updates ServiceNow records through its own REST client: a queue, a focus view, SLA cards, routing rules and chat tools.
 - **Budget.** Counts model requests and tokens per run and per day, shows an estimate in Copilot credits, and stops a run that goes over its limit. **J.O.B.S: Token Report** shows where the tokens went (by ticket, step, model and day, and every turn that ran on another model than asked), on your screen only.
 - **Headless.** The same sidecar and pipelines run from a terminal without VS Code (`headless/`), with gates answered in the terminal.
@@ -58,7 +60,7 @@ J.O.B.S is a cockpit inside VS Code for developers and product owners. A small R
 
 ## Safety model
 
-- By default every write asks first, and writes are read back afterwards. Autonomy is off by default; its seven switches (shown on the cockpit's autonomy chip as "n of 7") let you skip named questions such as the plan, commit and push, or the pull request, but never the floor rules, a guarded question (for example a probable secret) or a merge, which only your own click performs.
+- By default every write asks first, and writes are read back afterwards. A flow you switched on may do the writes it listed when you agreed to it, and only those; a change of what it does needs a new yes. Autonomy is off by default; its eight switches (shown on the cockpit's autonomy chip as "n of 8") let you skip named questions such as the plan, commit and push, or the pull request, but never the floor rules, a guarded question (for example a probable secret) or a merge, which only your own click performs.
 - One funnel carries every Jira write, and a test fails if any code bypasses it. Text J.O.B.S writes to Jira, Confluence or ServiceNow (comments, descriptions, notes) carries the marker "Written by J.O.B.S, run <id>"; a field-only change has no text to mark.
 - Prompts are secret-scanned before they are sent, and untrusted text is fenced as data.
 - Secrets live in VS Code's secret storage. Each Jira and Confluence address has its own token, which is never sent to another host.

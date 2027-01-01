@@ -52,6 +52,8 @@ export class FileHistoryStore implements HistoryStorePort {
     this.file = path.join(storageDir, HISTORY_FILE);
   }
 
+  private last: Promise<unknown> = Promise.resolve();
+
   async load(): Promise<NotifyEntry[]> {
     try {
       const parsed = JSON.parse(await fs.readFile(this.file, 'utf8')) as { version?: number; entries?: NotifyEntry[] } | null;
@@ -63,9 +65,14 @@ export class FileHistoryStore implements HistoryStorePort {
 
   async save(entries: NotifyEntry[]): Promise<void> {
     await fs.mkdir(path.dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify({ version: 1, entries }, null, 2), 'utf8');
-    await fs.rename(tmp, this.file);
+    // one after another: two notices in one moment wrote the same working file, and the second found it gone
+    const go = this.last.then(async () => {
+      const tmp = `${this.file}.${process.pid}.tmp`;
+      await fs.writeFile(tmp, JSON.stringify({ version: 1, entries }, null, 2), 'utf8');
+      await fs.rename(tmp, this.file);
+    });
+    this.last = go.catch(() => undefined);
+    await go;
   }
 }
 

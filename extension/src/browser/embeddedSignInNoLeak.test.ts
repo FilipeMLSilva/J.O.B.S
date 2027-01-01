@@ -19,6 +19,7 @@ const SECRETS = ['g_ck-SECRET-7731', 'JSESSIONID-SECRET-4421', 'route-SECRET-990
 /** A page whose probe answers with the g_ck and whose cookies are the secrets, or whose cookie read fails with a message that quotes them. */
 function page(failWith?: string): unknown {
   return {
+    url: () => `${new FakeSnow({ tables: {} }).origin}/incident_list.do`,
     waitForFunction: async () => true,
     waitForTimeout: async () => undefined,
     evaluate: async () => ({ ck: SECRETS[0], status: 200 }),

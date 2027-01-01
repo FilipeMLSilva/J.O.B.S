@@ -97,23 +97,24 @@ export function checklistItems(criteria: readonly string[]): { name: string; che
   return criteria.map((name, rank) => ({ name, checked: false, mandatory: true, rank }));
 }
 
-/** The team the new ticket gets, or undefined (none named, none known, no Team field, a lookup that failed). Never throws. */
+/** The team the new ticket gets, or undefined (none named, none known, no Team field); a lookup that failed is said with the ticket (`missing`). Never throws. */
 async function teamFor(deps: CreateIssueDeps, input: CreateIssueInput): Promise<{ field: string; team: NonNullable<CreatedIssue['team']> } | { missing: string } | undefined> {
   if (input.team === null) return undefined;
   const source = deps.team === undefined ? defaultTeamResolver(deps.jira) : deps.team;
   if (!source) return undefined;
   try {
-    const field = await source.field();
+    const field = await source.field(true);
     if (!field) return undefined;
     const named = input.team?.trim();
     if (named) {
       const t = await source.named(named);
       return t ? { field: field.id, team: t } : { missing: `the team (no team "${named}" is in use on this Jira)` };
     }
-    const t = await source.forProject(input.projectKey);
+    const t = await source.forProject(input.projectKey, true);
     return t ? { field: field.id, team: t } : undefined;
-  } catch {
-    return undefined;
+  } catch (err) {
+    // the ticket is still created; what is missing on it is said
+    return { missing: `the team (${err instanceof Error ? err.message : String(err)})` };
   }
 }
 

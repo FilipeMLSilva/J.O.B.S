@@ -11,7 +11,7 @@ import { renderStart, buildFocus, renderFocus } from '../cockpit/focus.js';
 import { startViewOf } from '../cockpit/startControl.js';
 import { BudgetHub, scopeOf } from './hub.js';
 import { BudgetSourceService } from './source.js';
-import { CHAT_STEP, deliveredTicketCosts, MIN_RUNS, RunLedger, estimateFor, jobsOwnUsd, estimateTone, estimateView, fileRunStore, median, memoryDeliveryStore, memoryRunStore, spendLine, type ActionKind } from './spend.js';
+import { CHAT_STEP, deliveredTicketCosts, MIN_RUNS, RunLedger, USD_PER_CREDIT, estimateFor, jobsOwnUsd, estimateTone, estimateView, fileRunStore, median, memoryDeliveryStore, memoryRunStore, spendLine, type ActionKind } from './spend.js';
 
 const IDLE = 10 * 60_000;
 
@@ -317,4 +317,23 @@ test('A Start is the median cost of delivered tickets (every run and chat to the
   assert.deepEqual(e, { ok: true, usd: 2.6, n: 5, narrowed: false, scope: '', perTicket: true, spent: 1.2 });
   assert.equal(estimateView(e, 'start', 1242.15).text, 'Estimate $2.60 more ($1.20 spent) · 0% of the $1242.15 left');
   assert.equal(estimateView(estimateFor(ledger, 'start', 'ABC', costs.slice(0, 3)), 'start', 100).text, 'No estimate yet: 3 of 5 delivered tickets recorded');
+});
+
+test('two windows on one storage charge a ticket\'s chat turns once', () => {
+  const store = memoryRunStore();
+  let chats = 100;
+  let t = 1_000;
+  const mk = () => new RunLedger({ store, idleMs: () => IDLE, now: () => t, chatCredits: () => chats });
+  const one = mk();
+  one.begin('start', 'ABC-1', 'api');
+  const two = mk();
+  chats = 150;
+  t += 1_000;
+  one.sampleChats();
+  two.sampleChats();
+  chats = 160;
+  two.sampleChats();
+  one.sampleChats();
+  const usd = mk().all().flatMap((r) => r.costs).filter((c) => c.step === 'chat').reduce((a, c) => a + c.usd, 0);
+  assert.equal(Math.round((usd / USD_PER_CREDIT) * 100) / 100, 60);
 });

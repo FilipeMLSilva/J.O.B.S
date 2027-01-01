@@ -8,13 +8,14 @@ import type { ApprovalMeta } from '../../autonomy/approvals.js';
 import { backlogStartGate } from '../../backlog/register.js';
 import { announceCompletion, announceLane, announceStopped } from '../../notify/register.js';
 import { getApprovalPort } from '../../autonomy/register.js';
-import { skipState, suspendedReason } from '../../autonomy/state.js';
+import { flowIsAtWork, skipState, suspendedReason } from '../../autonomy/state.js';
 import { getModelServices } from '../../models/register.js';
 import { isAutoModel } from '../../modelChoice.js';
 import { FileLaneHistory } from '../conductor/laneHistory.js';
 import { deriveThresholds } from '../conductor/lane.js';
 import { agentStem, JOBS_AGENT_FILES, MIRROR_MARK } from '../../roster/agents.js';
 import { parseMap } from '../../roster/map.js';
+import { slotPicks } from '../../flows/lines.js';
 import { parseAllPicks, resolveSlots, slotFeed, TESTING_AGENT, validationPick, validationRequest, type ValidationPick } from '../../roster/slots.js';
 import { type PlanPort } from './plan.js';
 import { createRunnerPlanner, disputeModeInstructions, planModeInstructions } from './planContract.js';
@@ -65,7 +66,7 @@ import { pipelineRuns, withTicketClaim } from './runs.js';
 import { ledgerUiFor, stoppablePort, stoppableUi } from './ledgerUi.js';
 import { clearItemStop, itemStopReason, stopStillApplies, withRunKind } from '../../control/itemStops.js';
 import { samePathIn } from './worktree.js';
-import { effectiveAutoAllow, onAutoAllowChanged } from './autoAllow.js';
+import { AUTO_ALLOW_ACK_KEY as ACK_KEY, effectiveAutoAllow, onAutoAllowChanged } from './autoAllow.js';
 import { PipelineGit } from './gitOps.js';
 import { gateRegistry } from './gateHub.js';
 import { buildDocsClosing } from './docsWiring.js';
@@ -92,11 +93,14 @@ import type { Checkout } from './repoDeduce.js';
 import { takeovers } from '../../cockpit/takeover.js';
 import { FileRunMemory } from './runMemory.js';
 import { waitOutRateLimit } from '../../github/http.js';
+import { background, clock, SERVICE_NAME } from '../../pace/pace.js';
 import { gatedRunner } from './machineGate.js';
 import { testingHost } from '../../testing/vscode.js';
 import { journaledRunner, resultWords, RunJournal, runJournal, setRunJournal, watchGatesForJournal } from './runJournal.js';
 import { watchGatesForDecisions } from './personDecisions.js';
 import { withCheckOwner } from './checks.js';
+import { flowsDesk } from '../../automations/panel.js';
+import { FlowShelf } from '../../flows/shelf.js';
 
 class PipelineUi implements DevAgentUi {
   // The kill switch holds for a run in flight: while it is engaged no question is asked and nothing is applied (devagent/killGate.ts).
@@ -119,7 +123,7 @@ class PipelineUi implements DevAgentUi {
 
 /** The planner on the `plan` role (Opus; the router probes it and falls back to Sonnet with a logged note). Absent while the model
  * services are not up: the session then assembles the plan from the ticket and the criteria. */
-function buildPlanner(sidecar: SidecarManager, storagePath: string, agentsDir: string): PlanPort | undefined {
+function buildPlanner(sidecar: SidecarManager, storagePath: string, agentsDir: string, model?: string): PlanPort | undefined {
   const services = getModelServices();
   if (!services) return undefined;
   return createRunnerPlanner({
@@ -129,7 +133,7 @@ function buildPlanner(sidecar: SidecarManager, storagePath: string, agentsDir: s
     killed: () => suspendedReason(),
     ask: async (prompt) => {
       if (suspendedReason() !== undefined) throw new Error('the kill switch is engaged, so nothing was sent to the model');
-      const r = await services.provider.requestCompletion({ prompt, modelRole: 'plan' });
+      const r = await services.provider.requestCompletion({ prompt, modelRole: 'plan', ...(model ? { model, modelSource: 'prompt' } : {}) });
       const probe = services.book.get('plan') ?? services.book.last('plan');
       return {
         text: r.text,
@@ -372,9 +376,6 @@ function ledgerRecorder(ledger: ReturnType<typeof workLedger>, key: string): Run
   };
 }
 
-export const AUTO_ALLOW_ACK_KEY = 'jobs.dev.autoAllowAccepted';
-const ACK_KEY = AUTO_ALLOW_ACK_KEY;
-
 /** Turning `jobs.dev.allowPushAndPrWithoutAsking` on shows a modal warning; a decline puts the setting back to false.
  * The confirmation is remembered per machine, and the pipeline honours the setting only while it is remembered. */
 export function watchAutoAllow(context: vscode.ExtensionContext): void {
@@ -410,6 +411,23 @@ export function createPipelineRunner(
     context.subscriptions.push({ dispose: watchGatesForDecisions(gateRegistry()) }); // The intent-shift record
   }
   registerFullDocs(context, storagePath, docsTickets); // Full documentation settings (a chat) and Run full documentation (the one gate)
+  // A run waits by itself when Jira, GitHub or the model says to slow down, and goes on from there. It says so on its own row, and Stop ends the wait.
+  const byItself = (input: PipelineRunInput, run: (i: PipelineRunInput) => Promise<PipelineLocalResult>): Promise<PipelineLocalResult> => {
+    const key = input.ticketKey.trim();
+    return background(
+      {
+        what: key.toUpperCase(),
+        stopped: () => itemStopReason(key, 'dev') !== undefined,
+        paused: () => suspendedReason() !== undefined,
+        onWait: (w) => {
+          const line = w ? `[jobs-pace] ${SERVICE_NAME[w.service]} asked to slow down: ${key.toUpperCase()} waits and goes on by itself at ${clock(w.until)}` : `[jobs-pace] ${key.toUpperCase()} goes on`;
+          console.log(line);
+          runJournal()?.append(key, 'line', { text: line });
+        },
+      },
+      () => run(input),
+    );
+  };
   const runOne = async (given: PipelineRunInput): Promise<PipelineLocalResult> => {
     let input = given;
     // The window's folders, else the chat's own folder (a worktree the chat moved to) and the repositories' local paths
@@ -549,11 +567,14 @@ Adopt it: the run works in ${w.repo}, in that worktree and branch, and resumes f
         checksConfig: vscode.workspace.getConfiguration('jobs.checks').get('repos'),
         probe: async () => (await sidecar.request<{ probe?: { buildCommand?: string | null; testCommand?: string | null } }>('route/probe', { repo: repoName ?? '', path: at })).probe,
       });
-    const planner = buildPlanner(sidecar, storagePath, join(context.extensionPath, 'agents'));
-    // M2: the Validation slot's model (repo > All > default), resolved when Self-Review first asks (the roster lists below are read by then); a fallback is said once in the run's Activity.
+    // How the flow that took this ticket wants the work done, read as the run starts
+    const recipe = await new FlowShelf(storagePath).recipe(ticket).catch((err: unknown) => (trace(`[jobs-devagent] the flow of this ticket could not be read, so the run goes the way of Development: ${err instanceof Error ? err.message : String(err)}`), undefined));
+    const flowPicks = slotPicks(recipe);
+    const planner = buildPlanner(sidecar, storagePath, join(context.extensionPath, 'agents'), flowPicks.planning?.model);
+    // The Validation slot's model (repo > All > default), resolved when Self-Review first asks (the roster lists below are read by then); a fallback is said once in the run's Activity.
     let validationSaid = false;
     const selfReview = buildSelfReviewer(sidecar, join(context.extensionPath, 'agents'), () => {
-      const v = validationPick({ repo: slotRunRepo, all: parseAllPicks(vscode.workspace.getConfiguration('jobs.agents').get('slots')), map: slotMap, agents: slotAgents, models: slotModels });
+      const v = validationPick({ flow: flowPicks, repo: slotRunRepo, all: parseAllPicks(vscode.workspace.getConfiguration('jobs.agents').get('slots')), map: slotMap, agents: slotAgents, models: slotModels });
       if (!validationSaid) {
         validationSaid = true;
         for (const line of v.lines) trace(`[jobs-roster] ${line}`);
@@ -561,7 +582,7 @@ Adopt it: the run works in ${w.repo}, in that worktree and branch, and resumes f
       return v;
     });
     // The Testing agent (the `testing` slot: its agent file and model, repo > All > the J.O.B.S default), and the Planner's one answer to it
-    const testingSlot = () => resolveSlots({ repo: slotRunRepo, all: parseAllPicks(vscode.workspace.getConfiguration('jobs.agents').get('slots')), map: slotMap, agents: slotAgents, models: slotModels }).testing;
+    const testingSlot = () => resolveSlots({ flow: flowPicks, repo: slotRunRepo, all: parseAllPicks(vscode.workspace.getConfiguration('jobs.agents').get('slots')), map: slotMap, agents: slotAgents, models: slotModels }).testing;
     const testingAgent = buildTestingAgent(sidecar, join(context.extensionPath, 'agents'), testingSlot);
     const plannerResolver = buildPlannerResolver(sidecar, storagePath, join(context.extensionPath, 'agents'), trace);
     const testValidator = buildTestValidator(sidecar);
@@ -598,6 +619,7 @@ Adopt it: the run works in ${w.repo}, in that worktree and branch, and resumes f
       roster: slotRoster,
       // M1: the person's per-slot picks replace the Planner's agent or model for a sub-plan (roster/slots.ts; the map is the Agents view's roster-map.json, "All" is `jobs.agents.slots`).
       picks: slotFeed({
+        flow: flowPicks,
         runRepo: slotRunRepo,
         repos: chosen.checkouts.flatMap((c) => [c.name, ...(c.ghName ? [c.ghName] : [])]),
         all: parseAllPicks(vscode.workspace.getConfiguration('jobs.agents').get('slots')),
@@ -622,7 +644,10 @@ Adopt it: the run works in ${w.repo}, in that worktree and branch, and resumes f
       ...(testingAgent ? { testingAgent } : {}),
       // The repo's testing recipe around the suites, its level at Validation, and the proof kept for the merge (J.O.B.S: Scan testing)
       ...(testingHost() ? { testing: testingHost()!.portFor(chosen.repoName ?? chosen.checkouts[0]!.name) } : {}),
-      autonomy: { skips: skipState, loopSendBack: () => vscode.workspace.getConfiguration('jobs.autonomous').get<boolean>('loopSendBack') === true, askWhenTestsCannotRun: () => vscode.workspace.getConfiguration('jobs.tests').get<boolean>('askWhenTheyCannotRun') === true },
+      // The steps its flow has
+      ...(recipe ? { recipe: async () => recipe } : {}),
+      tell: async (x, key, runId) => flowsDesk()?.tell?.(x, key, runId),
+      autonomy: { skips: skipState, loopSendBack: () => flowIsAtWork() || vscode.workspace.getConfiguration('jobs.autonomous').get<boolean>('loopSendBack') === true, askWhenTestsCannotRun: () => !flowIsAtWork() && vscode.workspace.getConfiguration('jobs.tests').get<boolean>('askWhenTheyCannotRun') === true, flow: flowIsAtWork },
       ...(recorder ? { record: recorder } : {}),
       // Opus orchestrates and Sonnet writers develop (headless and the sandbox keep the single writer).
       ...(team ? { writer: team } : {}),
@@ -801,7 +826,7 @@ Adopt it: the run works in ${w.repo}, in that worktree and branch, and resumes f
   };
   // Runs may go side by side on different tickets; the same ticket twice is refused. Budget and the kill switch stay global.
   return (input) =>
-    withTicketClaim(pipelineRuns, input.ticketKey, () => withRunKind('dev', () => withCheckOwner(input.ticketKey, () => runOne(input))).then(
+    withTicketClaim(pipelineRuns, input.ticketKey, () => withRunKind('dev', () => withCheckOwner(input.ticketKey, () => byItself(input, runOne))).then(
       (r) => (runJournal()?.end(input.ticketKey.trim(), { kind: r.kind, text: resultWords(r as unknown as { kind: string } & Record<string, unknown>) }), r),
       (err: unknown) => {
         runJournal()?.end(input.ticketKey.trim(), { kind: 'error', text: err instanceof Error ? err.message : String(err) });

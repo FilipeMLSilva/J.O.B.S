@@ -6,6 +6,7 @@ import { buildChain, envTokenSource, ghTokenSource, secretTokenSource, vscodeTok
 import { EpisodeReporter } from './episodes.js';
 import { resilience } from '../resilience/report.js';
 import { HttpClient, NodeTransport, type HttpTransport } from './http.js';
+import { pace } from '../pace/shared.js';
 
 export interface GitHubClientDeps {
   /** The guarded `gh` runner: used ONLY for `gh auth token` (the credential fallback). */
@@ -46,7 +47,7 @@ export function createGitHubClient(d: GitHubClientDeps = {}): GitHubClient {
     ({
       send: (req) => new NodeTransport({ proxy: { setting: d.proxySetting?.() ?? '', env }, strictSsl: d.strictSsl?.() !== false }).send(req),
     } satisfies HttpTransport);
-  const http = new HttpClient({ transport, ...(d.sleep ? { sleep: d.sleep } : {}), onRetry: (i) => d.trace?.(`[jobs-github] retry ${i.attempt}: ${i.reason}, waiting ${i.waitMs} ms`), onEpisode: (e) => episodes.fromHttp(e) });
+  const http = new HttpClient({ transport, ...(d.transport ? {} : { pace: { pace: pace(), service: 'github' as const } }), ...(d.sleep ? { sleep: d.sleep } : {}), onRetry: (i) => d.trace?.(`[jobs-github] retry ${i.attempt}: ${i.reason}, waiting ${i.waitMs} ms`), onEpisode: (e) => episodes.fromHttp(e) });
   const override = envEndpoints(env);
   return new GitHubClient({ http, credentials, episodes, ...(override ? { endpointOverride: override } : {}), ...(d.trace ? { trace: d.trace } : {}) });
 }

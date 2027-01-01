@@ -6,6 +6,7 @@
 
 import * as vscode from 'vscode';
 import { RecordCapture } from './capture.js';
+import { pauseMark } from './pauseMark.js';
 import { SidecarRecordSink, type RecordSidecar } from './sink.js';
 import { vsCodeFileEvents, vsCodeGitEvents, vsCodeTerminalEvents } from './vscodeSources.js';
 
@@ -13,6 +14,7 @@ export function startRecordCapture(context: vscode.ExtensionContext, sidecar: Re
   const sink = new SidecarRecordSink(sidecar);
   const capture = new RecordCapture({
     sink,
+    held: pauseMark(context.globalStorageUri.fsPath, (message) => console.log(`[jobs-record] ${message}`)),
     fileEvents: vsCodeFileEvents,
     gitEvents: vsCodeGitEvents,
     terminalEvents: vsCodeTerminalEvents,

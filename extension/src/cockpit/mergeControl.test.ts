@@ -83,7 +83,7 @@ interface Rig {
   order: string[];
 }
 
-function rig(opts: { fresh?: PrRow | undefined; ask?: MergeCommentAsk; auto?: boolean } = {}): Rig {
+function rig(opts: { fresh?: PrRow | undefined; ask?: MergeCommentAsk; auto?: boolean; stillOpen?: MergePorts['stillOpen'] } = {}): Rig {
   const l = lifeRig({ ...(opts.ask ? { ask: opts.ask } : {}), ...(opts.auto !== undefined ? { auto: opts.auto } : {}) });
   const r: Rig = {
     ctl: undefined as unknown as MergeControl,
@@ -114,6 +114,7 @@ function rig(opts: { fresh?: PrRow | undefined; ask?: MergeCommentAsk; auto?: bo
     },
     mergeSha: async () => 'c'.repeat(40),
     ticketFacts: async () => ({ summary: 'Retry failed calls', acceptance: ['Calls retry three times'] }),
+    ...(opts.stillOpen ? { stillOpen: opts.stillOpen } : {}),
     life: l.life,
     journal: (line) => r.journal.push(line),
     now: () => NOW,
@@ -352,6 +353,23 @@ async function merged(r: Rig): Promise<string> {
   assert.equal((await r.ctl.merge(click(), row())).status, 'merged');
   return `${REPO}#7`;
 }
+
+test('After a merge the card says when the ticket has another pull request open, and when that could not be seen; the move stays the person\'s', async () => {
+  const note = async (stillOpen?: MergePorts['stillOpen']): Promise<string | undefined> => {
+    const r = rig({ ask: PLAIN_ASK, ...(stillOpen ? { stillOpen } : {}) });
+    const id = await merged(r);
+    const v = r.ctl.view(undefined, id)!;
+    assert.ok(v.moveToDone);
+    return v.moveToDone.note;
+  };
+  const asked: string[] = [];
+  assert.match((await note((key, except) => (asked.push(key, except), ['widget-web#31'])))!, /still has a pull request open: widget-web#31\./);
+  assert.equal(asked[1], `${REPO}#7`, 'the merged one does not count');
+  assert.match((await note(() => ['a#1', 'b#2']))!, /2 pull requests open: a#1, b#2/);
+  assert.match((await note(() => undefined))!, /could not see/);
+  assert.equal(await note(() => []), undefined);
+  assert.equal(await note(), undefined);
+});
 
 test('C2 Move to Done shows the DRAFTED plain note first; Cancel posts nothing and leaves the ticket alone', async () => {
   const r = rig({ ask: PLAIN_ASK });

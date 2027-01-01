@@ -375,7 +375,8 @@ export class TicketLifecycle {
   }
 
   /** Moves a ticket to the step, unless it is already there or past it. `comment` rides on the transition (and the marker with it). */
-  async moveTo(key: string, step: LifecycleStep, runId: string, comment?: string): Promise<StepOutcome> {
+  /** `alone`: nobody is looking at this move, so a project where no transition fits gives `unknown` without the question. */
+  async moveTo(key: string, step: LifecycleStep, runId: string, comment?: string, alone = false): Promise<StepOutcome> {
     let status: IssueStatus;
     let available: JiraTransition[];
     try {
@@ -391,14 +392,14 @@ export class TicketLifecycle {
     if (plan.kind === 'skip') return { status: 'already', message: `${key} is ${plan.reason}; nothing to move.` };
     if (plan.kind === 'move') transition = plan.transition;
     else {
+      // read from the board each time: only a transition the person chose is remembered
       const inferred = boardTransition(step, plan.available, await this.columnsOf(project));
       if (inferred) {
-        this.d.trace(`[jobs-jira] ${key} (${status.name}): '${step}' is ${inferred.name} (it leads to ${inferred.to ?? 'its status'}, the board's ${NAME[step]}); remembered`);
-        this.d.transitionMemory.remember(project, step, inferred.name);
+        this.d.trace(`[jobs-jira] ${key} (${status.name}): '${step}' is ${inferred.name} (it leads to ${inferred.to ?? 'its status'}, the board's ${NAME[step]})`);
         transition = inferred;
       } else {
-        this.d.trace(`[jobs-jira] ${key} (${status.name}): no '${step}' transition matches (Jira offers: ${plan.available.map((t) => t.name).join(', ') || 'none'}); asking once`);
-        const name = plan.available.length > 0 ? await this.d.chooseTransition(key, step, plan.available, status.name) : undefined;
+        this.d.trace(`[jobs-jira] ${key} (${status.name}): no '${step}' transition matches (Jira offers: ${plan.available.map((t) => t.name).join(', ') || 'none'}); ${alone ? 'left as it is' : 'asking once'}`);
+        const name = !alone && plan.available.length > 0 ? await this.d.chooseTransition(key, step, plan.available, status.name) : undefined;
         const hit = name ? plan.available.find((t) => t.name === name) : undefined;
         if (!hit) return { status: 'unknown', message: `No transition was chosen for '${step}' on ${key}, so nothing was written. Set jobs.jira.transitions.${step}, or choose one when asked.` };
         this.d.transitionMemory.remember(project, step, hit.name);
@@ -601,11 +602,11 @@ export class TicketLifecycle {
   }
 
   /** The person carried out an order (the cockpit's "Move to ..." button). */
-  async accept(id: string, runId: string): Promise<StepOutcome | MergedOutcome> {
+  async accept(id: string, runId: string, alone = false): Promise<StepOutcome | MergedOutcome> {
     const item = this.d.memory.items().find((i) => i.id === id);
     if (!item) return { status: 'error', message: 'That order is no longer waiting.' };
     if (item.kind === 'offer-review' || item.kind === 'order-start') {
-      const out = await this.moveTo(item.key, ORDER_STEP[item.kind], runId);
+      const out = await this.moveTo(item.key, ORDER_STEP[item.kind], runId, undefined, alone);
       if (out.status !== 'unknown' && out.status !== 'error') {
         this.d.memory.remove(id);
         // The ticket moved as a whole: every pull request's order for it is carried out too (an older store may hold one per PR).
@@ -615,6 +616,26 @@ export class TicketLifecycle {
     }
     const out = await this.performDone(item.key, item.comment ?? templateComment(item.key), item.mergeKey ?? item.pr, runId, item.commentSource ?? 'model');
     if (out.status === 'done' || out.status === 'already') this.d.memory.remove(id);
+    return out;
+  }
+
+  /**
+   * Flow carries an order out, and asks nothing. The status only: the note that goes with a Done is a text for the team, and nobody approved it, so it is not
+   * posted. A project without a status for reviews: the ticket stays where it is until the pull request changes, as after "Not now".
+   */
+  async carry(id: string, runId: string): Promise<StepOutcome | MergedOutcome> {
+    const item = this.d.memory.items().find((i) => i.id === id);
+    if (!item || item.kind !== 'decide-done') {
+      const out = await this.accept(id, runId, true);
+      if (out.status !== 'unknown' || item?.kind !== 'offer-review') return out;
+      this.decline(id);
+      return { status: 'already', message: `Jira has no status for a review on ${item.key}: it stays where it is.` };
+    }
+    const out = await this.moveTo(item.key, 'done', runId, undefined, true);
+    if (out.status !== 'unknown' && out.status !== 'error') {
+      if (item.mergeKey) this.d.memory.markCommented(item.mergeKey); // the question does not come back
+      this.d.memory.remove(id);
+    }
     return out;
   }
 

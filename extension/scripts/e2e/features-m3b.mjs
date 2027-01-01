@@ -76,8 +76,8 @@ export async function runM3b(ctx) {
     await pressCard(ctx, 'jobs.autonomous.toggle', { settleMs: 1500, keepOpen: true });
     sid = await rig.findWebview("document.querySelector('.askcard[data-ask]')", 30000);
     await rig.eval(sid, "document.querySelector('.askcard [data-act=ask][data-data=yes]').click(); true");
-    await waitFor(async () => skips().length === 7, 'the seven switches to be written', 30000, 500);
-    f.check(skips().length === 7, 'confirming writes all seven skip switches together', skips().join(', '));
+    await waitFor(async () => skips().length === 8, 'the eight switches to be written', 30000, 500);
+    f.check(skips().length === 8, 'confirming writes all eight skip switches together', skips().join(', '));
     await waitFor(async () => /Autonomous on/.test(await chip()), 'the chip to say Autonomous on', 30000, 500).catch(() => undefined);
     f.check(/Autonomous on/.test(await chip()), 'the cockpit chip says Autonomous on (all seven)', await chip());
     await f.shot(rig, 'm3-03-autonomous-on-dark.png', 'the cockpit with autonomous mode on');

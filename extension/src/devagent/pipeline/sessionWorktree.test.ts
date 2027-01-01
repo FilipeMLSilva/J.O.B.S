@@ -149,6 +149,8 @@ interface Opts {
   testing?: TestingPort;
   /** The Checks checker gives no verdicts (as after "Go on, not verified"). */
   noVerdicts?: boolean;
+  /** The Checks checker finds the criterion not met. */
+  unmet?: boolean;
   /** `jobs.tests.askWhenTheyCannotRun`: the question before going on without a suite. */
   askTests?: boolean;
 }
@@ -246,7 +248,7 @@ function rig(w: World, opts: Opts = {}) {
         if (method === 'review/scanSecrets') return { found: false, count: 0, labels: [] } as T;
         if (method === 'devagent/validate') {
           validate.push(params as Record<string, unknown>);
-          return { status: 'validated', verdicts: opts.noVerdicts ? [] : [{ acc: 'ACC-1', met: true, reason: 'read it' }] } as T;
+          return { status: 'validated', verdicts: opts.noVerdicts ? [] : [{ acc: 'ACC-1', met: !opts.unmet, reason: 'read it' }] } as T;
         }
         if (method === 'devagent/stepFailed') return { incidentReport: `<storage>/incident-reports/devagent-${String((params as { step?: string }).step)}.md` } as T;
         if (method === 'devagent/checksFailed') return { incidentReport: '<storage>/incident-reports/devagent-checks.md' } as T;
@@ -775,7 +777,36 @@ test('Continuity: a plan that was declined (or its popup dismissed) is asked aga
   }
 });
 
-test('Continuity: a plan the person approved is not asked again when a later step stopped the run', async () => {
+test('a resume does not ask the criteria checker again about the very same change; a changed one, or one it did not pass, is asked', async () => {
+  const w = makeWorld();
+  try {
+    const memory = new MemoryRunMemory();
+    const noCommit: Opts = { memory, cleanup: false, answers: [[/commit/, false], [/push/, true], [/pull request/, true]] };
+    const notMet = rig(w, { ...noCommit, unmet: true, answers: [[/nothing more to change/, false], ...noCommit.answers!] });
+    await notMet.session.run({ ticketKey: 'ABC-123' });
+    assert.ok(notMet.validate.length >= 1);
+    assert.equal((await memory.read('ABC-123'))!.checked, undefined, 'a "not met" is never kept');
+
+    const first = rig(w, noCommit);
+    await first.session.run({ ticketKey: 'ABC-123' });
+    assert.equal(first.validate.length, 1, 'asked again after a "not met"');
+
+    const same = rig(w, noCommit);
+    await same.session.run({ ticketKey: 'ABC-123' });
+    assert.equal(same.validate.length, 0, 'the same change: the answer it has is used');
+    assert.ok(same.traces.some((l) => /every criterion was met; it is not asked again/.test(l)), 'and the run says so');
+    assert.ok(same.ui.asked.some((t) => /commit/.test(t)), 'the run goes on to the commit question all the same');
+
+    writeFileSync(join(wtPath(w), 'src', 'widget.js'), 'api colour, by hand\n');
+    const edited = rig(w, noCommit);
+    await edited.session.run({ ticketKey: 'ABC-123' });
+    assert.equal(edited.validate.length, 1, 'one line changed: the checker reads it');
+  } finally {
+    w.done();
+  }
+});
+
+test('A plan the person approved is not asked again when a later step stopped the run', async () => {
   const w = makeWorld();
   try {
     const memory = new MemoryRunMemory();

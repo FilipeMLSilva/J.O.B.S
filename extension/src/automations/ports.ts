@@ -44,6 +44,11 @@ export interface AutomationStore {
   saveRecipes(file: RecipesFile): Promise<void>;
   loadState(): Promise<StateFile>;
   saveState(state: StateFile): Promise<void>;
+  /**
+   * Takes one start (a due time, one pull request) for this window. True for exactly one caller, whatever the number of
+   * windows on this storage folder; false when another one already took it.
+   */
+  claim(key: string): Promise<boolean>;
   appendRun(record: RunRecord): Promise<void>;
   recentRuns(limit: number): Promise<RunRecord[]>;
   /** One structured trace line per step of a run. */

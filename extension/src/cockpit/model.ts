@@ -301,7 +301,7 @@ export interface TopBar {
   autonomous: boolean;
   /** The Configuration sheet is open (the top bar shows the crumb back to the queue, the cog is selected). */
   config?: boolean;
-  /** How many of the seven switches autonomy has on (see `autonomyCount`); absent = the old on/off. */
+  /** How many of the switches autonomy has on (see `autonomyCount`); absent = the old on/off. */
   autonomousCount?: number;
   /** How many switches there are in the mode shown (7 in Dev mode, 6 in PO mode). */
   autonomousTotal?: number;
@@ -317,6 +317,8 @@ export interface TopBar {
   /** The one banner at the top: Sonnet is the best Claude model the Copilot plan lists (models/claudeTier.ts). Absent once dismissed. */
   modelBanner?: string;
   version: string;
+  /** Flow mode (flow/host.ts): whether it is the mode shown, and whether it can be (all the switches; `missing` names those that are off). */
+  flow?: { on: boolean; open: boolean; missing: readonly string[] };
 }
 
 /**
@@ -327,13 +329,13 @@ export function opensOnClick(setting: unknown, stopped: boolean | undefined): bo
   return setting === true && stopped !== true;
 }
 
-/** The switches autonomy has, as the last part of `jobs.autonomous.skip.<name>`. the chip and the
- *  Settings summary count all SEVEN: the five pipeline questions plus `decisions` (the agent decides development choices) and `openOnClick` (a click also
- *  opens the chat). The AUTONOMOUS flag (`autonomy/state.ts isAutonomous`, the status bar, the per-action master) means ALL SEVEN too. */
-export const AUTONOMY_SKIPS = ['planning', 'validation', 'docs', 'commitPush', 'pr', 'decisions', 'openOnClick'] as const;
+/** The switches autonomy has, as the last part of `jobs.autonomous.skip.<name>`. The chip and the
+ *  Settings summary count them all: the five pipeline questions plus `reviews` (J.O.B.S posts its own verdicts), `decisions` (the agent decides development choices) and `openOnClick` (a click also
+ *  opens the chat). The AUTONOMOUS flag (`autonomy/state.ts isAutonomous`, the status bar, the per-action master) means ALL of them too. */
+export const AUTONOMY_SKIPS = ['planning', 'validation', 'docs', 'commitPush', 'pr', 'reviews', 'decisions', 'openOnClick'] as const;
 
-/** n of 7: the skip settings that are on, read through `get(name)` (so the model stays free of the editor). The old master switch, with no
- *  skip set, means the five pipeline questions it covered before the other two existed, which shows as 5 of 7. A kill switch (suspended) is the caller's: it passes `() => false`. */
+/** n of 8: the skip settings that are on, read through `get(name)` (so the model stays free of the editor). The old master switch, with no
+ *  skip set, means the five pipeline questions it covered before the other two existed, which shows as 5 of 8. A kill switch (suspended) is the caller's: it passes `() => false`. */
 export function autonomyCount(get: (skip: (typeof AUTONOMY_SKIPS)[number]) => boolean | undefined, legacyOn = false): number {
   const n = AUTONOMY_SKIPS.filter((k) => get(k) === true).length;
   return n === 0 && legacyOn ? 5 : n;

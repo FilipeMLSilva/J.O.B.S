@@ -133,8 +133,13 @@ export class ConfluenceClient implements ConfluencePort {
   baseUrl(): string {
     const pinned = this.pinned.getStore();
     if (pinned) return pinned;
+    return this.ticketInstance() || this.primary();
+  }
+
+  /** The instance of the ticket the work runs for, when it has one. */
+  private ticketInstance(): string | undefined {
     const scoped = ticketInScope();
-    return (scoped && /-\d+$/.test(scoped) && normalizeConfluenceUrl(this.map()?.confluenceOfIssue(scoped))) || this.primary();
+    return (scoped && /-\d+$/.test(scoped) && normalizeConfluenceUrl(this.map()?.confluenceOfIssue(scoped))) || undefined;
   }
 
   /** The instance a page reference names by its host, when J.O.B.S knows that host (a token never goes to another). */
@@ -427,7 +432,12 @@ export class ConfluenceClient implements ConfluencePort {
   }
 
   create(input: { title: string; spaceKey: string; markdown: string; parentId?: string }, write: ConfluenceWrite): Promise<{ id: string; title: string; version: number; url: string }> {
-    return this.on(this.spaceInstance(input.spaceKey), () => this.createHere(input, write));
+    const at = this.spaceInstance(input.spaceKey);
+    // several sites, and neither the space nor the ticket says which: asking beats a page on the wrong one
+    if (!at && !this.pinned.getStore() && this.instances().length > 1 && !this.ticketInstance()) {
+      return Promise.reject(new ConfluenceValidationError(400, { errorMessages: [`the space ${input.spaceKey} belongs to no project J.O.B.S knows, and there are ${this.instances().length} Confluence sites: add the space to its project in Setup`] }, ''));
+    }
+    return this.on(at, () => this.createHere(input, write));
   }
 
   private async createHere(input: { title: string; spaceKey: string; markdown: string; parentId?: string }, write: ConfluenceWrite): Promise<{ id: string; title: string; version: number; url: string }> {

@@ -15,6 +15,7 @@ members = [
     "jobs-audit",
     "jobs-context",
     "jobs-health",
+    "jobs-helper",
     "jobs-standup",
     "jobs-plan",
     "jobs-route",
@@ -24,7 +25,7 @@ members = [
 ]
 
 [workspace.package]
-version = "2.5.9"
+version = "2.6.0"
 edition = "2021"
 license = "MIT"
 

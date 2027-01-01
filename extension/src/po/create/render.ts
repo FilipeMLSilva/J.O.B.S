@@ -39,6 +39,8 @@ export type PickerId = 'priority' | 'epic' | 'labels' | 'components' | 'team' | 
 
 
 export interface CreateViewState {
+  /** The page Back goes to, by its name. */
+  backTo?: string;
   draft: TicketDraft;
   /** Jira's name of the project ("checkout"), when known. */
   projectName?: string;
@@ -172,7 +174,7 @@ function renderHeader(s: CreateViewState): string {
     ? `<p class="startnote est" role="status">Ready to create “${esc(d.title)}” in ${esc(d.project)}. ${esc(endedSentence(d.what))} It goes to the backlog, not to a sprint.${needsDevRefinement(d) ? ' An edge case is marked inconclusive, so it gets the label refine-by-devs.' : ''}${bits.length ? ` ${esc(bits.join(', '))}.` : ''} Nothing is written to Jira before the click.</p>`
     : '';
   return [
-    poCrumb({ back: { label: 'Overview' }, here: `New ticket · ${d.id}` }),
+    poCrumb({ back: { label: s.backTo ?? 'Overview' }, here: `New ticket · ${d.id}` }),
     '<section class="card fcard">',
     `<div class="fhead"><div class="fhl"><p class="fk"><span class="proj lg">${esc(badgeOf(d.project))}</span><span class="mono key">${esc(d.id)}</span><span class="lbl">${esc(place)}</span></p><div class="ftrow"><h2 class="ft">${esc(title)}</h2>${typeChip(d.issueType ?? 'Story')}</div></div>`,
     `<div class="fbtns">${act('Open in chat', 'chat')}${act('Save draft', 'save', { cls: 'ghost' })}${d.status === 'created' || d.batch ? '' : act('Discard draft', 'discard', { cls: 'ghost', ...(d.status === 'creating' ? { off: 'It is being created in Jira right now' } : {}) })}</div></div>`,
@@ -659,7 +661,7 @@ export function templateBody(s: CreateViewState): string {
   return [
     d.note ? `<p class="caution tone-yellow" role="status">${esc(d.note)}</p>` : '',
     typeControl(d),
-    `<div class="tsecs" data-po-template>${pageSectionsOf(d).map((id) => html[id]()).join('')}</div>`,
+    `<div class="tsecs" data-po-template data-draft="${esc(d.id)}">${pageSectionsOf(d).map((id) => html[id]()).join('')}</div>`,
   ].join('');
 }
 

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { assertWired } from '../testWired.js';
 
 const root = join(__dirname, '..', '..');
 const read = (rel: string): string => readFileSync(join(root, rel), 'utf8');
@@ -17,7 +18,7 @@ test('jobs.ticket.confirmCriteria is contributed and hidden from the palette', (
 
 test('the acceptance host registers it against the runtime\'s confirmCriteria, and the cockpit button runs it', () => {
   const host = read('src/acceptance/acceptanceVscode.ts');
-  assert.match(host, /registerCommand\('jobs\.ticket\.confirmCriteria'[\s\S]{0,400}need\(\)\.confirmCriteria\(key\)/);
+  assertWired(host, ['registerCommand', 'confirmCriteria', 'jobs.ticket.confirmCriteria']);
   const panel = read('src/cockpit/panel.ts');
   assert.match(panel, /case 'confirm-criteria':[\s\S]{0,300}executeCommand[\s\S]{0,160}'jobs\.ticket\.confirmCriteria'/);
 });

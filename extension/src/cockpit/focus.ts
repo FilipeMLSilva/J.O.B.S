@@ -1142,6 +1142,7 @@ const GATE_STEP: Readonly<Record<string, string>> = {
   tests: 'tests',
   'self-review': 'self-review',
   'steps-open': 'steps-open',
+  'own-question': 'own-question',
 };
 const normStep = (s: string | undefined): string => (s ?? '').toLowerCase().replace(/&/g, ' ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -2210,7 +2211,8 @@ export function renderMerge(v: MergeView | undefined, inTab = false): string {
   } else {
     parts.push(`<h3>${esc(v.merged ?? 'Merged.')}</h3>`);
     if (v.noTicket) parts.push(`<p class="muted small">${esc(v.noTicket)}</p>`);
-    if (v.moveToDone && v.phase === 'merged') parts.push(`<p class="row-actions">${button({ id: 'done-open', label: `Move ${v.moveToDone.key} to Done`, primary: true }).replace('data-act="done-open"', `data-act="done-open" data-id="${id}"`)}</p>`);
+    if (v.moveToDone?.note && v.phase !== 'done') parts.push(`<p class="caution tone-yellow">${esc(v.moveToDone.note)}</p>`);
+    if (v.moveToDone && v.phase === 'merged') parts.push(`<p class="row-actions">${button({ id: 'done-open', label: `Move ${v.moveToDone.key} to Done`, primary: !v.moveToDone.note }).replace('data-act="done-open"', `data-act="done-open" data-id="${id}"`)}</p>`);
     if (v.draft && (v.phase === 'draft' || v.phase === 'publishing')) {
       parts.push(`<p class="muted small">This note goes on ${esc(v.draft.key)} in plain language. Nothing is posted until you press Publish. Edit it if you like.${v.draft.why ? ` (${esc(v.draft.why)})` : ''}</p>`);
       parts.push(`<textarea id="merge-note" aria-label="The note for the ticket"${v.phase === 'publishing' ? ' disabled' : ''}>${esc(v.draft.text)}</textarea>`);
@@ -2437,7 +2439,8 @@ function renderTabs(m: FocusModel): string {
   ].join('');
 }
 
-function renderDecision(m: FocusModel): string {
+/** Also the question on top of Flow mode, so the two screens never ask differently. */
+export function renderDecision(m: FocusModel): string {
   const d = m.decision;
   if (!d) return '';
   // Each changed file opens in VS Code's diff editor, the real file of the run's worktree on the right

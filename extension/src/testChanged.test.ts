@@ -1,6 +1,6 @@
 // `npm run test:changed` (extension/scripts/test-changed.mjs): the inner-loop selector. It is never a gate, but it must never silently skip
-// a test that the change can break. Two-way: what it must select, what it may skip, when it must say "run everything", and a guard that
-// fails when a new whole-tree scanning test is not in the always-run set.
+// a test that the change can break. Two-way: what it must select, what it may skip, when it must say "run everything", and that a new
+// whole-tree scanning test joins the always-run set by itself.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -119,18 +119,15 @@ test('real graph: a core module is reached by its own test, and the graph crosse
   assert.ok(guardReach.some((t) => t.startsWith('headless/')), 'sidecarGuard.ts reaches headless tests');
 });
 
-test('GUARD: every test that scans outside its own folder is in the always-run set (test-always.json) or exempt with a reason', () => {
+test('a test that scans outside its own folder joins the always-run set by itself; only an exemption is written down', () => {
   const doc = JSON.parse(fs.readFileSync(path.join(root, 'extension', 'scripts', 'test-always.json'), 'utf8')) as { always: { test: string }[]; exempt: { test: string; why: string }[] };
-  const always = new Set(doc.always.map((e) => e.test));
   const exempt = new Set(doc.exempt.map((e) => e.test));
   for (const e of doc.exempt) assert.ok(e.why.length > 10, `${e.test} needs a reason`);
-  const missing: string[] = [];
-  for (const t of listGraphFiles(root) as string[]) {
-    if (!isTest(t)) continue;
-    if (scansWholeTree(fs.readFileSync(path.join(root, t), 'utf8')) && !always.has(t) && !exempt.has(t)) missing.push(t);
-  }
-  assert.deepEqual(missing, [], `these tests scan the source tree but are not in extension/scripts/test-always.json: add them (or to "exempt" with a reason)`);
-  const files = new Set(listGraphFiles(root) as string[]);
-  for (const t of [...always, ...exempt]) assert.ok(files.has(t), `${t} is listed but does not exist`);
-  assert.deepEqual((loadAlways(root) as string[]).slice().sort(), [...always].sort());
+  const files = listGraphFiles(root) as string[];
+  const always = new Set(loadAlways(root) as string[]);
+  const scanning = files.filter((t) => isTest(t) && !exempt.has(t) && scansWholeTree(fs.readFileSync(path.join(root, t), 'utf8')));
+  assert.ok(scanning.length > 10, `${scanning.length} scanning tests found`);
+  for (const t of scanning) assert.ok(always.has(t), t);
+  for (const t of exempt) assert.equal(always.has(t), false, `${t} is exempt`);
+  for (const e of doc.always) assert.ok(files.includes(e.test), `${e.test} is listed by hand but does not exist: it was the only thing keeping it in the net`);
 });

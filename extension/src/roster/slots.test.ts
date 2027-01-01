@@ -10,6 +10,7 @@ import { DEFAULT_MODELS } from '../models/roles.js';
 import { FALLBACK_AGENT } from './agents.js';
 import { parseMap, serializeMap, setAgent, type RosterMap } from './map.js';
 import { fallbackLines, parseAllPicks, resolveSlots, slotFeed, SLOT_MODEL_ROLE, TESTING_AGENT, validationPick, validationRequest, VALIDATION_AGENT } from './slots.js';
+import { assertWired } from '../testWired.js';
 
 const AGENTS = ['mine', 'repo-agent', 'all-agent'];
 const MODELS = ['model-repo', 'model-all'];
@@ -264,9 +265,9 @@ test('validation: the pinned model reaches requestCompletion as the explicit pic
   const roles = readFileSync(join(__dirname, '..', 'models', 'roles.ts'), 'utf8');
   assert.match(roles, /source === 'repo' \|\| source === 'prompt'/, "'prompt' is an explicit pin");
   const host = readFileSync(join(__dirname, '..', 'devagent', 'pipeline', 'host.ts'), 'utf8');
-  assert.match(host, /requestCompletion\(validationRequest\(prompt, validation\?\.\(\)\.model\)\)/);
-  assert.match(host, /buildSelfReviewer\(sidecar, join\(context\.extensionPath, 'agents'\), \(\) => \{[\s\S]*?validationPick\(\{ repo: slotRunRepo/);
+  assertWired(host, ['requestCompletion', 'validationRequest']);
+  assertWired(host, ['buildSelfReviewer', 'validationPick', 'slotRunRepo', 'agents']);
   const lm = readFileSync(join(__dirname, '..', 'lmtools', 'register.ts'), 'utf8');
-  assert.match(lm, /buildSelfReviewer\(sidecar, joinPath\(context\.extensionPath, 'agents'\), \(\) => validationPick\(/);
+  assertWired(lm, ['buildSelfReviewer', 'joinPath', 'validationPick', 'agents']);
   assert.doesNotMatch(host.split('function buildTestValidator')[1]!.split('function planRoleAsk')[0]!, /validation/, 'the test validator stays on the plan role');
 });

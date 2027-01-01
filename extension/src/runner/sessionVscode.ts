@@ -3,6 +3,7 @@
 // to it. The loop itself, its limits and its refusals are runner/session.ts, tested with a scripted model; this file only translates and is checked by tsc.
 
 import * as vscode from 'vscode';
+import { aiTurn } from '../pace/ai.js';
 import type { SessionModelPort, SessionToolPort, SessionTurn, TranscriptItem } from './session.js';
 
 function toMessages(instructions: string, transcript: readonly TranscriptItem[]): vscode.LanguageModelChatMessage[] {
@@ -31,18 +32,20 @@ function toMessages(instructions: string, transcript: readonly TranscriptItem[])
 export function lmSessionModel(model: vscode.LanguageModelChat, token: vscode.CancellationToken, justification: string): SessionModelPort {
   return {
     async send({ instructions, transcript, tools }): Promise<SessionTurn> {
-      const response = await model.sendRequest(
-        toMessages(instructions, transcript),
-        { tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })), justification },
-        token,
-      );
-      let text = '';
-      const toolCalls: SessionTurn['toolCalls'] = [];
-      for await (const part of response.stream) {
-        if (part instanceof vscode.LanguageModelTextPart) text += part.value;
-        else if (part instanceof vscode.LanguageModelToolCallPart) toolCalls.push({ callId: part.callId, name: part.name, input: part.input ?? {} });
-      }
-      return { text, toolCalls, model: model.id };
+      return aiTurn(async () => {
+        const response = await model.sendRequest(
+          toMessages(instructions, transcript),
+          { tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })), justification },
+          token,
+        );
+        let text = '';
+        const toolCalls: SessionTurn['toolCalls'] = [];
+        for await (const part of response.stream) {
+          if (part instanceof vscode.LanguageModelTextPart) text += part.value;
+          else if (part instanceof vscode.LanguageModelToolCallPart) toolCalls.push({ callId: part.callId, name: part.name, input: part.input ?? {} });
+        }
+        return { text, toolCalls, model: model.id };
+      });
     },
   };
 }

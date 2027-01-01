@@ -27,7 +27,7 @@ const SAMPLE: Record<PoActionId, Record<string, unknown>> = {
   setEpic: { key: 'SHOP-41', epic: 'SHOP-3' },
   setLabels: { key: 'SHOP-41', add: ['basket'], remove: ['old'] },
   setComponents: { key: 'SHOP-41', add: ['checkout'] },
-  setTeam: { key: 'SHOP-41', team: '40197' },
+  setTeam: { key: 'SHOP-41', team: '501' },
   tagRefineByDevs: { key: 'SHOP-41' },
   markRefined: { key: 'SHOP-41' },
   markBacklogReady: { key: 'SHOP-41' },
@@ -350,7 +350,14 @@ test('package.json declares exactly the forty-one commands and tools of the regi
   // the write tools carry the confirmation in their description for the model, and the registry's tool has one for VS Code
   const defs = poLmTools(() => undefined);
   for (const d of PO_ACTIONS.filter((x) => x.kind === 'write')) assert.match(tools.find((x) => x.name === toolNameOf(d.id))!.modelDescription, /person is asked first/, d.id);
-  assert.equal(defs.filter((t) => t.confirmation).length, 36, '2.5.5 ON PURPOSE: +writeResearch (a write). 2.5.4 ON PURPOSE: +setTeam (a write: the Plans team of a draft or a ticket). 2.5.2 ON PURPOSE: +setFlag (a write). 2.5.2 ON PURPOSE: +setPriority (a write, Classification\'s Priority picker). 2.4.4 ON PURPOSE: +discardDraft (deletes a ticket draft, asks first like discardBatch). 2.4.0 ON PURPOSE: +overruleGroup (a write, one reason for a group of batch tickets). S5 finish ON PURPOSE: +overruleFinding (a write), +researchBatch (asks first, by count), +setPoAutonomy (asks when turning on Create when confirmed). ' +  '13 writes + acknowledge (only when it also reacts in Jira) + the three that put words in What and Why or confirm them + the six batch ones that carry the person words (new batch, type, drop, standardise, discard, a typed answer)');
+  // which ones ask first, by name: a number could stay right while one stopped asking and another started
+  assert.deepEqual(PO_ACTIONS.map((d) => d.id).filter((id) => defs.find((t) => t.name === toolNameOf(id))!.confirmation), [
+    'acknowledge', 'quickReply', 'recordDecision', 'answerGap', 'revertChange', 'setPriority', 'setFlag', 'setEpic', 'setLabels', 'setComponents',
+    'tagRefineByDevs', 'markRefined', 'markBacklogReady', 'writeResearch', 'createBatch', 'createDraft', 'fillSection', 'acceptSuggestion',
+    'confirmWhatWhy', 'createEpic', 'createComponent', 'discardDraft', 'setTeam', 'newBatch', 'setBatchType', 'dropTicket', 'standardiseBatch',
+    'discardBatch', 'moveTicket', 'untagRefineByDevs', 'closeTicket', 'dispatchDraft', 'overruleFinding', 'overruleGroup', 'researchBatch',
+    'setPoAutonomy',
+  ]);
 });
 
 test('a draft number is accepted by the two navigation actions only; a write refuses it as a ticket key', async () => {
@@ -383,4 +390,11 @@ test('Mark as Ready moves the ticket to its board\'s Ready column, takes the ref
   const before = rig.writes.length;
   assert.ok((await go()).ok);
   assert.deepEqual(rig.writes.slice(before).map((w) => (w.op as { mode?: string }).mode), ['labels'], 'already in Ready: no status change');
+  // the move goes through, the label write does not: the person is told both, and nothing says the move failed
+  move = { already: false, to: 'Open' };
+  const apply = rig.ports.writer.apply.bind(rig.ports.writer);
+  rig.ports.writer.apply = async (op, consent) => ((op as { mode?: string }).mode === 'labels' ? { kind: 'failed', message: 'HTTP 500' } : apply(op, consent)) as Awaited<ReturnType<typeof apply>>;
+  const half = await go();
+  assert.ok(!half.ok);
+  assert.match(half.message, /SHOP-41 moved to Open, but its refinement label could not be taken off[\s\S]*Press Mark as Ready again[\s\S]*HTTP 500/);
 });

@@ -10,7 +10,11 @@ import { debugSidecarPath } from './testFixtures/sidecarBin.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import * as path from 'node:path';
+import { runKindInScope, withRunKind } from './control/itemStops.js';
+import { forTicket, ticketInScope } from './projects/projects.js';
 import { SidecarManager } from './sidecarManager.js';
 import { StubModelProvider } from './modelProvider.js';
 
@@ -94,5 +98,31 @@ test('real jobs-core sidecar: 1000 round trips lose nothing, and restarts within
     assert.ok(restartMs <= deadlineMs, `restart took ${restartMs}ms, over the ${deadlineMs}ms budget`);
   } finally {
     manager.dispose();
+  }
+});
+test('real jobs-core sidecar: a model call belongs to the ticket whose request led to it, also with several waiting at once', async () => {
+  buildJobsCore();
+  const storagePath = mkdtempSync(path.join(tmpdir(), 'jobs-scope-'));
+  writeFileSync(path.join(storagePath, 'mode.json'), JSON.stringify({ mode: 'dev' }));
+  const asked: string[] = [];
+  const manager = new SidecarManager({
+    resolveCommand: () => ({ command: binaryPath, args: ['serve'], cwd: workspaceRoot }),
+    modelProvider: new StubModelProvider(async (p) => {
+      const line = `${ticketInScope() ?? '-'} ${runKindInScope() ?? '-'}`;
+      asked.push(line);
+      await new Promise((r) => setTimeout(r, 20));
+      assert.ok(!('_scope' in p), 'the provider sees the request as before');
+      return { text: line };
+    }),
+  });
+  const ask = () => manager.request<{ status: string; text?: string; message?: string }>('models/ask', { storagePath, prompt: 'event-summary', vars: { EVENTS_BLOCK: 'the build passed' } });
+  try {
+    await manager.start();
+    const [a, b, none] = await Promise.all([forTicket('ABC-1', () => withRunKind('dev', ask)), forTicket('ABC-2', () => withRunKind('review', ask)), ask()]);
+    assert.deepEqual([a, b, none].map((r) => r.text ?? r.message), ['ABC-1 dev', 'ABC-2 review', '- -']);
+    assert.equal(asked.length, 3);
+  } finally {
+    manager.dispose();
+    rmSync(storagePath, { recursive: true, force: true });
   }
 });

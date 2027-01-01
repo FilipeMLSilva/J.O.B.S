@@ -2,8 +2,7 @@
 
 import * as vscode from 'vscode';
 import { askButtons, askPerson, askPickMany } from '../cockpit/pageAskVscode.js';
-import { effectiveAutoAllow, turnOnConfirmedFirst } from '../devagent/pipeline/autoAllow.js';
-import { AUTO_ALLOW_ACK_KEY } from '../devagent/pipeline/host.js';
+import { AUTO_ALLOW_ACK_KEY, effectiveAutoAllow, turnOnConfirmedFirst } from '../devagent/pipeline/autoAllow.js';
 import { readPublishSettings } from '../live/settings.js';
 import { noteToolTrace } from '../learn/hub.js';
 import { notifyService } from '../notify/register.js';
@@ -24,7 +23,7 @@ let port: ApprovalPort | undefined;
 
 const cfg = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration();
 
-/** The seven switches as written in the settings (not yet confirmed). */
+/** The switches as written in the settings (not yet confirmed). */
 function settingSkips(): SkipSettings {
   return readSkips((key) => cfg().get(key));
 }
@@ -34,7 +33,7 @@ export function effectiveAutonomy(context: vscode.ExtensionContext): SkipSetting
   return effectiveSkips(settingSkips(), context.globalState.get<boolean>(ACK_KEY) === true);
 }
 
-/** All seven on (autonomous mode), confirmed. */
+/** All of them on (autonomous mode), confirmed. */
 export function effectiveAutonomous(context: vscode.ExtensionContext): boolean {
   return allOn(effectiveAutonomy(context));
 }
@@ -49,7 +48,7 @@ async function writeSkips(next: SkipSettings): Promise<void> {
 /** The one approval port for the editor. Same instance for the developer agent's edits, the plan, the validation, the commit and push, the PR. */
 export function getApprovalPort(context: vscode.ExtensionContext): ApprovalPort {
   port ??= createApprovalPort({
-    cardSteps: ['planning', 'dispute', 'self-review', 'steps-open', 'validation', 'tests', 'docs', 'commit-push', 'git-commit', 'push', 'docs-commit', 'pr', 'repo'],
+    cardSteps: ['planning', 'dispute', 'self-review', 'steps-open', 'own-question', 'validation', 'tests', 'docs', 'commit-push', 'git-commit', 'push', 'docs-commit', 'pr', 'repo'],
     // Only while a cockpit webview is open and visible; else the popup, as before 2.4.4.
     cardVisible: cockpitVisible,
     onCardHidden: onCockpitHidden,
@@ -86,7 +85,7 @@ export function getApprovalPort(context: vscode.ExtensionContext): ApprovalPort 
     // A run its chat follows is asked in the chat (devagent/pipeline/chatFollow.ts).
     chatOwns: (key) => liveRuns().chatOwns(key),
     // "Let the agent decide development questions": the choices (which repo, start with open questions) go to the agent first.
-    // It is one of the seven switches now, so it counts once confirmed (the accountable warning) like the other six.
+    // It is one of the switches now, so it counts once confirmed (the accountable warning) like the others.
     agentDecides: () => effectiveAutonomy(context).decisions && suspendedReason() === undefined,
     decide: async (q) => (await choiceDecider()?.(q)) ?? { kind: 'human', why: 'no model is wired in this window yet', tries: 0 },
     openChat: (gate) => openGateChat(gate),
@@ -183,7 +182,7 @@ export function registerAutonomy(context: vscode.ExtensionContext): void {
         await turnOff();
         return;
       }
-      // P1: ask first, save after. Cancel writes nothing; "I am accountable" writes the acknowledgement and the seven settings together.
+      // P1: ask first, save after. Cancel writes nothing; "I am accountable" writes the acknowledgement and the eight settings together.
       await turnOnConfirmedFirst({
         confirm: () => warn(AUTONOMY_SWITCHES),
         setAcked: (value) => context.globalState.update(ACK_KEY, value),
@@ -194,7 +193,7 @@ export function registerAutonomy(context: vscode.ExtensionContext): void {
       });
       sync();
     }),
-    // The cockpit's "Autonomous: n of 7" chip opens this: a multi-pick of the seven switches (what is ticked is skipped).
+    // The cockpit's "Autonomous: n of 8" chip opens this: a multi-pick of the eight switches (what is ticked is skipped).
     vscode.commands.registerCommand('jobs.autonomous.configure', async () => {
       const now = settingSkips();
       // The ask takes at least one tick (none ticked is Cancel), so "none" is an entry of its own: ticked alone, every switch goes off, as an empty pick did.
@@ -204,7 +203,7 @@ export function registerAutonomy(context: vscode.ExtensionContext): void {
           ...AUTONOMY_SWITCHES.map((g) => ({ label: SKIP_LABEL[g], description: skipSettingKey(g), picked: now[g], value: g as AutonomySwitch | 'none' })),
           { label: 'None: J.O.B.S asks every question', picked: AUTONOMY_SWITCHES.every((g) => !now[g]), value: 'none' as const },
         ],
-        { placeholder: 'Ticked ones are answered without asking you (all seven = autonomous mode). Merge is never skipped.' },
+        { placeholder: 'Ticked ones are answered without asking you (all of them = autonomous mode). Merge is never skipped.' },
       );
       if (!picks) return;
       const next = { ...NONE_SKIPPED };

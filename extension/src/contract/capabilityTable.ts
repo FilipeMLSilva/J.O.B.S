@@ -47,6 +47,8 @@ export const TOOL_GRANT: Readonly<Record<string, Grant>> = {
   jobs_checkAgent: 'ungranted', // runs the planted checks of a step through the person's Copilot model (credit-capped, the person confirms); not a capability a contract can be given
   jobs_agentsAssign: 'ungranted', // sets the agent/model of a pipeline step through the Agents screen's own path (settings; the person's chat request); no capability, no contract
   jobs_configCatalog: 'ungranted', // reads the settings and docs catalogue for the configurator chat
+  jobs_flowRead: 'ungranted', // Reads the flows of this PC and what one can be made of, for the J.O.B.S Flow chat
+  jobs_flowPropose: 'ungranted', // Shows a changed flow on the canvas; the person keeps it, and switches flows on themselves
   jobs_modelsReprobe: 'ungranted', // asks Copilot again which models it offers (the Agents screen's Re-probe)
   jobs_noticeAnswer: 'ungranted', // records the person's answer to a notice card
   jobs_noticeScan: 'ungranted', // scans the roster's repositories for what a notice card could say (read only)
@@ -91,7 +93,7 @@ export const UI_COMMANDS: readonly string[] = [
   'exportAudit', 'showBudget', 'tokenReport', 'models.check', 'generateRepoInstructions', 'healthReport', 'showPlan', 'showLocalDecisions', 'undoLastAutomaticDecision', 'fleetView',
   'runTicket', 'refineStory', 'createStory', 'promoteToTicket', 'rekeyTicket', 'pauseRecord', 'resumeRecord', 'learnedPreferences', 'pauseLearning', 'resumeLearning',
   'openInbox', 'refreshInbox', 'markInboxSeen', 'openBoard', 'devAgent', 'postApprovedReviews', 'docsStatus', 'standup', 'openPipeline', 'getStarted', 'openChecklist',
-  'showKnownLimitations', 'chatJob.push', 'automations', 'exportAutomationWorkflow', 'openChat', 'exposeMechanism', 'openMechanism', 'openAgents', 'newAgent', 'configureInChat', 'refreshAgentCheckBaselines', 'turnOff', 'turnOn',
+  'showKnownLimitations', 'chatJob.push', 'automations', 'exportAutomationWorkflow', 'openChat', 'exposeMechanism', 'openMechanism', 'openAgents', 'newAgent', 'configureInChat', 'flowInChat', 'refreshAgentCheckBaselines', 'turnOff', 'turnOn',
   'restorePreviousCopilot', 'openExposedFolder', 'exportMyEdits', 'diffSourceEdits', 'rebuildFromSource', 'toggleLiveMode', 'showLiveOutput', 'openHome',
   'notifications.open', 'notifications.clearAll', 'autonomous.toggle', 'autonomous.off', 'autonomous.configure', 'openPrs', 'openTickets', 'prs.refresh', 'tickets.refresh',
   'prs.open', 'tickets.open', 'prs.dispatchReview', 'prs.recheck', 'backlog.refine', 'backlog.resolve', 'context.show', 'openHandoff', 'context.compact',
@@ -110,6 +112,7 @@ export const TRIGGERS: readonly { id: string; file: string; what: string }[] = [
   { id: 'trigger.automation.ticketAssigned', file: 'automations/events.ts', what: 'an automation recipe when a ticket is assigned' },
   { id: 'trigger.timer.budgetRefresh', file: 'budget/index.ts', what: 'the budget refresh timer' },
   { id: 'trigger.timer.cockpitPoll', file: 'cockpit/panel.ts', what: 'the cockpit poll and the ITSM poll' },
+  { id: 'trigger.timer.flowKeeper', file: 'flow/host.ts', what: '2.6.0: the Flow keeper: the next ready ticket, and the ones that wait, while Flow is the mode' },
   { id: 'trigger.timer.contextRefresh', file: 'context/register.ts', what: 'the context meter refresh' },
   { id: 'trigger.timer.chatTopicTick', file: 'chats/switchVscode.ts', what: 'the per-minute chat topic check' },
   { id: 'trigger.timer.poBoardWatch', file: 'po/boards/watch.ts', what: 'the PO boards watch (one board read at a time: each minute while focused, every 30 minutes otherwise)' },
@@ -118,4 +121,4 @@ export const TRIGGERS: readonly { id: string; file: string; what: string }[] = [
 
 /** Files with a `setInterval` that are NOT a trigger of an action (a UI repaint, a spinner, an engine's own wait): named so a NEW timer file must be placed on purpose. */
 // devagent/pipeline/runs.ts refreshes the leases of the runs this window owns (runLease.ts): it acts on nothing
-export const TIMER_FILES_NOT_TRIGGERS: readonly string[] = ['automations/panel.ts', 'cockpit/render.ts', 'degraded/panel.ts', 'devagent/pipeline/runs.ts'];
+export const TIMER_FILES_NOT_TRIGGERS: readonly string[] = ['automations/panel.ts', 'cockpit/render.ts', 'degraded/panel.ts', 'devagent/pipeline/runs.ts', 'flows/backgroundVscode.ts'];

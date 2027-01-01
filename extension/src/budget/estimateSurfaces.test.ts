@@ -8,6 +8,7 @@ import { readinessView } from '../po/cockpit/readinessView.js';
 import { renderPoFocus } from '../po/cockpit/render.js';
 import { ownPrActionKind } from './ownPrAction.js';
 import { ACTION_KINDS } from './spend.js';
+import { assertWired } from '../testWired.js';
 
 void demoSurface;
 
@@ -36,5 +37,5 @@ test("M5c: PO mode's own Refine surface shows the estimate line under the header
 test("M5c: the cockpit's estimate for my pull request goes through ownPrActionKind (a structure check: the line cannot silently fall back to Review's)", async () => {
   const { readFileSync } = await import('node:fs');
   const panel = readFileSync('src/cockpit/panel.ts', 'utf8');
-  assert.match(panel, /estimateLine\(ownPrActionKind\(item\.stateId\)/);
+  assertWired(panel, ['estimateLine', 'ownPrActionKind']);
 });

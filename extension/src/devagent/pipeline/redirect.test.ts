@@ -315,3 +315,23 @@ test('rewindRun: back to Planning in the same repository keeps the run\'s code a
     w.done();
   }
 });
+
+test('a run repository whose git cannot answer stays pinned; one whose folder is gone does not', async () => {
+  for (const gone of [false, true]) {
+    const w = world();
+    try {
+      const t = deps(w);
+      const state = new SetupState(w.storage, 'ABC-1');
+      const admin = join(w.root, 'admin-broken');
+      if (!gone) mkdirSync(admin);
+      await state.record('acme/acme-admin', BRANCH, admin);
+      await state.pin(['acme/acme-admin']);
+      const app = worktree(w.app, join(w.root, 'app-wt'));
+      writeFileSync(join(app, 'app.ts'), 'by hand\n');
+      await syncRun({ key: 'ABC-1', repo: 'acme-app' }, t.d);
+      assert.equal(((await state.readAll()).repos ?? []).includes('acme/acme-admin'), !gone, gone ? 'gone' : 'unreadable');
+    } finally {
+      w.done();
+    }
+  }
+});

@@ -5,6 +5,7 @@
 // extension.ts.
 
 export interface PausableCapture {
+  readonly isPaused: boolean;
   pause(): void;
   resume(): void;
 }
@@ -14,34 +15,30 @@ export interface PauseNotifier {
 }
 
 export class RecordPauseController {
-  private paused = false;
-
   constructor(
     private readonly capture: PausableCapture,
     private readonly notifier: PauseNotifier,
   ) {}
 
   get isPaused(): boolean {
-    return this.paused;
+    return this.capture.isPaused;
   }
 
   pause(): void {
-    if (this.paused) {
+    if (this.isPaused) {
       this.notifier.info('J.O.B.S is already paused. Use "J.O.B.S: Resume record" to carry on.');
       return;
     }
     this.capture.pause();
-    this.paused = true;
-    this.notifier.info('J.O.B.S record paused. The timeline will show a marked gap.');
+    this.notifier.info('J.O.B.S record paused: nothing is recorded, in any window, until you resume it. The timeline will show a marked gap.');
   }
 
   resume(): void {
-    if (!this.paused) {
+    if (!this.isPaused) {
       this.notifier.info('J.O.B.S record is not paused.');
       return;
     }
     this.capture.resume();
-    this.paused = false;
     this.notifier.info('J.O.B.S record resumed.');
   }
 }

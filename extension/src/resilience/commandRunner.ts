@@ -9,6 +9,7 @@
 import { classifyFailure, isTransientResult, kindFor, nextStep, planFor, TIMED_OUT_CODE, type CommandOutcome, type FailureClass } from './commandPolicy.js';
 import { resilience, type ResilienceSink } from './report.js';
 import { retryTransient } from './retry.js';
+import { ghTurn } from '../pace/gh.js';
 import { tunable } from './tunables.js';
 
 export interface PolicyDeps {
@@ -34,7 +35,8 @@ export async function runWithPolicy(command: string, args: string[], runOnce: (t
   const attempts = plan.repeatable ? tunable(plan.attemptsKey) : 1;
   let timeouts = 0;
   let firstFailure: CommandOutcome | undefined;
-  const result = await retryTransient<CommandOutcome>(() => runOnce(timeoutMs), {
+  const once1 = plan.program === 'gh' ? (): Promise<CommandOutcome> => ghTurn(args, plan.repeatable, () => runOnce(timeoutMs)) : (): Promise<CommandOutcome> => runOnce(timeoutMs);
+  const result = await retryTransient<CommandOutcome>(once1, {
     attempts,
     ...(deps.sleep ? { sleep: deps.sleep } : {}),
     ...(deps.random ? { random: deps.random } : {}),

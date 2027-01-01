@@ -66,7 +66,7 @@ test('jobs_jiraRead reads one issue (fields, description, comments) and refuses 
       { id: 'customfield_10503', name: 'Team', custom: true },
       { id: 'customfield_9', name: 'Empty one', custom: true },
     ],
-    issues: { 'ABC-7': { key: 'ABC-7', fields: { summary: 'Fix the login', status: { name: 'In Progress' }, description: 'h2. Why\nBecause.', customfield_10501: [{ name: 'Login works', checked: true, mandatory: true }, { name: 'Errors are said', checked: false }], customfield_10503: { id: 40197, name: 'Falcon Team' }, customfield_9: null } } },
+    issues: { 'ABC-7': { key: 'ABC-7', fields: { summary: 'Fix the login', status: { name: 'In Progress' }, description: 'h2. Why\nBecause.', customfield_10501: [{ name: 'Login works', checked: true, mandatory: true }, { name: 'Errors are said', checked: false }], customfield_10503: { id: 501, name: 'Falcon Team' }, customfield_9: null } } },
     research: { 'ABC-7': { comments: [{ id: 'c1', author: 'Ann', created: '2026-11-01T10:00:00Z', body: 'Seen on prod.', jobsWritten: false }], links: [], subtasks: [], attachments: [] } } });
   const out = await invokeGuarded(def('jobs_jiraRead'), { key: 'abc-7' }, deps({ jira: () => jira }));
   assert.match(out, /# ABC-7: Fix the login/);
@@ -74,7 +74,7 @@ test('jobs_jiraRead reads one issue (fields, description, comments) and refuses 
   assert.match(out, /## Description/);
   assert.match(out, /Ann, 2026-11-01:\n  Seen on prod\./);
   // Every other field the ticket fills, by name and id (the ACC checklist, the Plans Team); empty ones are left out.
-  assert.match(out, /## Other fields\nAcceptance Criteria Checklist \(customfield_10501\):\n {2}- \[x\] Login works\n {2}- \[ \] Errors are said\nTeam \(customfield_10503\): Falcon Team \(id 40197\)/);
+  assert.match(out, /## Other fields\nAcceptance Criteria Checklist \(customfield_10501\):\n {2}- \[x\] Login works\n {2}- \[ \] Errors are said\nTeam \(customfield_10503\): Falcon Team \(id 501\)/);
   assert.doesNotMatch(out, /Empty one/);
   assert.deepEqual(jira.calls.map((c) => c.op), ['issue', 'researchContext', 'issue', 'fields'], 'reads only');
   assert.match(await invokeGuarded(def('jobs_jiraRead'), { key: 'not a key' }, deps({ jira: () => jira })), /Needs key/);
@@ -85,4 +85,16 @@ test('jobs_jiraRead reads one issue (fields, description, comments) and refuses 
 test('Under the kill switch they still read (reads never run or write anything; the person\'s decisions need them)', async () => {
   const stopped = deps({ sidecar: { request: async <T,>() => ({ stopped: true }) as T }, confluence: () => confluence });
   for (const t of ATLASSIAN_TOOLS) assert.doesNotMatch(await invokeGuarded(t, { query: 'x', page: '101', key: 'ABC-1' }, stopped), /kill switch/, t.name);
+});
+
+test('jobs_jiraRead masks a secret someone wrote in a field, the description or a comment', async () => {
+  const token = `ghp_${'a1B2'.repeat(9)}`;
+  const jira = new FakeJira({
+    url: 'https://jira.example.test',
+    fields: [{ id: 'customfield_1', name: 'Notes', custom: true }],
+    issues: { 'ABC-7': { key: 'ABC-7', fields: { summary: 'S', status: { name: 'To Do' }, description: `use ${token}`, customfield_1: `or ${token}` } } },
+    research: { 'ABC-7': { comments: [{ id: 'c1', author: 'Ann', created: '2026-11-01T10:00:00Z', body: `it is ${token}`, jobsWritten: false }], links: [], subtasks: [], attachments: [] } } });
+  const out = await invokeGuarded(def('jobs_jiraRead'), { key: 'ABC-7' }, deps({ jira: () => jira }));
+  assert.match(out, /Notes \(customfield_1\)/);
+  assert.ok(!out.includes(token));
 });

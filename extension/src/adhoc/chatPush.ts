@@ -39,6 +39,7 @@ export interface ConsentCard {
   commits: string[];
   /** The list of test weakenings, when there are any (the card carries a guard no automatic answer passes). */
   weakened?: string;
+  caution?: string;
   /** B8b M6: the consent wording for a workflow change or a destructive migration, and the guard no automatic answer passes. */
   consent?: string;
   guard?: string;
@@ -99,6 +100,8 @@ export interface ChatPushInput {
   remote?: string;
   /** A decision the person stated in the chat, to record on the ticket (they approve it first). */
   decision?: string;
+  /** What the person must know before the yes (no chat job of J.O.B.S matches this worktree, say). With one, the card is always asked. */
+  caution?: string;
 }
 
 // ---- the one push shape -------------------------------------------------------------------------------------------------------------------------
@@ -285,9 +288,9 @@ async function run(p: ChatPushPorts, input: ChatPushInput): Promise<ChatPushOutc
   const jobPlan = input.key ? await p.jobPlan?.(input.key).catch(() => undefined) : undefined;
   const consent = pushConsent(await p.structuredPlan?.(key).catch(() => undefined), files, [...(jobPlan ? [jobPlan] : []), ...decisions]);
   if (consent?.refusal) return stop('push', 'workflow', consent.refusal);
-  const card = buildCard({ key, worktree: cwd, branch, remote: redact(target), files, commits: subjects, review: reviewLine, ...(weak.length ? { weakened: weakeningLines(weak) } : {}), ...(consent ? { consent: consent.text } : {}), ...(consent?.guard ? { guard: consent.guard } : {}) });
+  const card = buildCard({ key, worktree: cwd, branch, remote: redact(target), files, commits: subjects, review: reviewLine, ...(input.caution ? { caution: input.caution } : {}), ...(weak.length ? { weakened: weakeningLines(weak) } : {}), ...(consent ? { consent: consent.text } : {}), ...(consent?.guard ? { guard: consent.guard } : {}) });
   let auto = false;
-  if (p.autoPush() && weak.length === 0 && !consent?.enforced) {
+  if (p.autoPush() && weak.length === 0 && !consent?.enforced && !input.caution) {
     auto = true;
     p.trace(`[jobs-chat-push] ${key}: ${branch} pushed without a card (jobs.autonomous.skip.commitPush)`);
   } else {
@@ -333,6 +336,6 @@ function buildCard(c: Omit<ConsentCard, 'title' | 'message'>): ConsentCard {
   return {
     ...c,
     title: `Push ${c.branch} to ${c.remote}`,
-    message: `${weakened}${consent}${c.review}\n\nCommits:\n${c.commits.join('\n')}\n\nFiles${c.files.length ? '' : ' (none changed by hand)'}:\n${list}\n\nJ.O.B.S pushes this branch itself, once, never forced. Repository hooks run; a hook that rejects stops it.`,
+    message: `${c.caution ? `${c.caution}\n\n` : ''}${weakened}${consent}${c.review}\n\nCommits:\n${c.commits.join('\n')}\n\nFiles${c.files.length ? '' : ' (none changed by hand)'}:\n${list}\n\nJ.O.B.S pushes this branch itself, once, never forced. Repository hooks run; a hook that rejects stops it.`,
   };
 }

@@ -49,9 +49,16 @@ export async function markReadyWrites(ctx: PoHandlerContext, key: string): Promi
   const move = ctx.ports.readyMove?.(key);
   const labels = [c.refineByDevs, c.poCheck].filter(Boolean);
   if (move && !move.already) await writeOp(ctx, { kind: 'lifecycle', key, mode: 'statuses', add: [move.to], remove: [] });
+  const moved = !!move && !move.already;
   if (c.mode === 'labels') {
     const remove = (move ? [...labels, c.backlogReady] : labels).filter(Boolean);
-    await writeOp(ctx, { kind: 'lifecycle', key, mode: 'labels', add: move ? [] : [c.backlogReady], remove });
+    try {
+      await writeOp(ctx, { kind: 'lifecycle', key, mode: 'labels', add: move ? [] : [c.backlogReady], remove });
+    } catch (err) {
+      // two writes: the ticket has moved already, so "it failed" alone would be untrue; the next press only takes the labels off
+      if (!moved || !(err instanceof PoRefuse)) throw err;
+      throw new PoRefuse('failed', `${key} moved to ${move.to}, but its refinement label could not be taken off, so it still reads as waiting for the developers. Press Mark as Ready again to take it off. ${err.message}`);
+    }
   } else if (!move) await writeOp(ctx, lifecycleOp(ctx.ports, key, 'ready', true));
   ctx.ports.state.acknowledge(key, 'up');
   return move ? (move.already ? 'It was in the Ready column already.' : `It moved to ${move.to}.`) : 'No watched board has a Ready column for it, so it carries the Backlog ready mark.';

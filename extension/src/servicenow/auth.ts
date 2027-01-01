@@ -91,6 +91,8 @@ export interface SnowAuthOptions {
   sessions?: SnowSessionStore;
   /** A fresh session when it is missing or refused (the J.O.B.S browser login), or undefined when none can be had now. */
   renewSession?: () => Promise<SnowSession | undefined>;
+  /** The session it gave was refused at once: nothing opens by itself until the person signs in. */
+  renewRefused?: () => void;
   now?: () => number;
   trace?: (line: string) => void;
 }
@@ -110,11 +112,16 @@ export interface SnowAuthz {
   token?: string;
 }
 
+/** A session refused this soon after its sign-in was never good. */
+const REFUSED_AGAIN_MS = 10 * 60_000;
+
 export class SnowAuth {
   private cached: (SnowBearer & { expiresAt: number }) | undefined;
   private minting: Promise<SnowBearer> | undefined;
   private refreshing: Promise<SnowBearer> | undefined;
   private cookieTurn: Promise<void> = Promise.resolve();
+  /** When the browser last gave a session. */
+  private renewedAt: number | undefined;
 
   constructor(private readonly o: SnowAuthOptions) {}
 
@@ -167,6 +174,7 @@ export class SnowAuth {
   private async renew(): Promise<SnowSession | undefined> {
     const s = await this.o.renewSession?.();
     if (s) {
+      this.renewedAt = this.now();
       await this.o.sessions?.set(s);
       this.o.trace?.('[jobs-servicenow] the session was renewed through the browser login');
     }
@@ -237,7 +245,17 @@ export class SnowAuth {
       return true;
     }
     if (failed.source === 'session') {
+      // A call sent before the session was renewed comes back refused: the new one stands, and the call is tried with it
+      const held = await this.o.sessions?.get();
+      if (held && held.cookie !== failed.headers['cookie']) return true;
       await this.o.sessions?.clear();
+      // The sign-in worked and ServiceNow refuses what it gave: another tab would end the same way, so the person is waited for
+      if (this.renewedAt !== undefined && this.now() - this.renewedAt < REFUSED_AGAIN_MS) {
+        this.renewedAt = undefined;
+        this.o.renewRefused?.();
+        this.o.trace?.('[jobs-servicenow] the session of the last sign-in was refused at once; no tab opens again by itself: sign in from the cockpit (Sign in to ServiceNow)');
+        return false;
+      }
       // A refused session is renewed once through the browser login (hidden first, then a window, per jobs.servicenow.browserLogin).
       return !!(await this.renew());
     }

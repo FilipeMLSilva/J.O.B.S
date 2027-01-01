@@ -47,6 +47,12 @@ export function stripProvenanceMarker(text: string): string {
   return text.replace(MARKER_TAIL, '');
 }
 
+/** What stands after the marker: text a person added under what J.O.B.S wrote. Empty when there is none. */
+export function afterProvenanceMarker(text: string): string {
+  const m = MARKER_RE.exec(text);
+  return m ? text.slice(m.index + m[0].length).replace(/^(?:_|<\/em>|<\/p>)+/, '').replace(/<!-- jobs:updates -->[\s\S]*?<!-- \/jobs:updates -->/, '').trim() : '';
+}
+
 export function hasProvenanceMarker(text: string): boolean {
   return MARKER_RE.test(text);
 }

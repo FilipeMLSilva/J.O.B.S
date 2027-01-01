@@ -13,13 +13,14 @@ export const VISIBLE_AGENTS: readonly string[] = [DEV_AGENT, PO_AGENT];
 export const HIDDEN_AGENTS: readonly string[] = [
   'J.O.B.S Review',
   'J.O.B.S Configuration',
+  'J.O.B.S Flow',
   'J.O.B.S Researcher',
   'J.O.B.S Planner',
   'J.O.B.S Developer',
 ];
 
 /**
- * The Product Owner's tools (62 of 120). They cost about 10,000 tokens in every message of a chat that lists them, so only a PO chat does: a chat
+ * The Product Owner's tools (62 of 122). They cost about 10,000 tokens in every message of a chat that lists them, so only a PO chat does: a chat
  * J.O.B.S serves gets its list from `toolsForChat`; in VS Code's own chats the `when` of each PO tool in package.json reads PO_TOOLS_KEY.
  */
 export const isPoTool = (name: string): boolean => /^jobs(?:_po|Po)[A-Z]/.test(name);

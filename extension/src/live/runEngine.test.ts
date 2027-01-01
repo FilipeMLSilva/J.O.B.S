@@ -367,7 +367,7 @@ test('pause and resume call RecordCapture once each and report state', () => {
   const calls: string[] = [];
   const infos: string[] = [];
   const controller = new RecordPauseController(
-    { pause: () => calls.push('pause'), resume: () => calls.push('resume') },
+    { get isPaused() { return calls.at(-1) === 'pause'; }, pause: () => void calls.push('pause'), resume: () => void calls.push('resume') },
     { info: (m) => infos.push(m) },
   );
   controller.resume(); // not paused yet

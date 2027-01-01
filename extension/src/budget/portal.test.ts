@@ -331,3 +331,17 @@ test('With no http.proxy setting the portal transport goes direct (the proxy is 
     await new Promise<void>((r) => server.close(() => r()));
   }
 });
+
+test('A sign-in that worked and is refused again waits for the person: one sign-in, not one at every read', async () => {
+  const p = fakePortal({ refreshOk: false, accepts: 'NEVER' });
+  const store = memStore({ accessToken: 'OLD', refreshToken: 'RT', expiresAt: NOW + 3_600_000 });
+  let calls = 0;
+  const { c } = clientWith(store, p.transport, async () => (calls++, { accessToken: 'AT-NEW', refreshToken: 'RT2', expiresAt: NOW + 3_600_000 }));
+  const r = await c.read();
+  assert.equal(r.ok ? '' : r.reason, 'refused');
+  for (let i = 0; i < 3; i++) await c.read();
+  assert.equal(calls, 1);
+  await store.set({ accessToken: 'MINE', refreshToken: 'RT3', expiresAt: NOW + 3_600_000 }); // the person signed in
+  await c.read();
+  assert.equal(calls, 2, 'after that it renews by itself again');
+});

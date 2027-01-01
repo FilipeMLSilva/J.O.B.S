@@ -23,6 +23,8 @@ export interface PushConsent {
 const norm = (p: string): string => p.trim().split(String.fromCharCode(92)).join('/').replace(/^\.\//, '');
 
 /** The consent for a change, or undefined when it touches no workflow and no destructive migration. `changed` is the list of files of the change (paths in the repository). */
+const LEAVE_ALONE = /\b(?:do not|don['’]t|never|must not|should not|without)\s+(?:touch|chang|edit|modify|alter|updat)|\bleave\b.*\b(?:alone|as (?:it|they) (?:is|are)|untouched|unchanged)\b/i;
+
 /**
  */
 export function pushConsent(plan: StructuredPlan | undefined, changed: readonly string[], namedIn: readonly string[] = []): PushConsent | undefined {
@@ -34,7 +36,8 @@ export function pushConsent(plan: StructuredPlan | undefined, changed: readonly 
   let enforced = false;
   let refusal: string | undefined;
   const enforce = (rule: string, where: string): boolean => hardlines.check(rule, where) === 'refuse';
-  const said = namedIn.join('\n').split(String.fromCharCode(92)).join('/');
+  // a sentence that says to leave a file alone names it, but gives no permission to change it
+  const said = namedIn.join('\n').split(String.fromCharCode(92)).join('/').split(/\n|(?<=[.!?;])\s+/).filter((s) => !LEAVE_ALONE.test(s)).join('\n');
   const named = (f: string): boolean => said.includes(f) || (f.includes('/') && new RegExp(`(^|[\\s\`'"(/])${f.slice(f.lastIndexOf('/') + 1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[\\s\`'",):])`).test(said));
 
   const workflows = files.filter((f) => isWorkflowPath(f));

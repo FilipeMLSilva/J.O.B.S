@@ -66,7 +66,7 @@ export class BatchView {
     return b !== undefined && this.p.batches.get(b)?.record.state !== 'discarded';
   }
 
-  html(key: string, filled?: FilledFromChat): string {
+  html(key: string, filled?: FilledFromChat, backTo?: string): string {
     const batchId = this.batchOf(key);
     const data = batchId ? this.p.batches.get(batchId) : undefined;
     if (!batchId || !data) return '';
@@ -75,6 +75,7 @@ export class BatchView {
     if (!lists && !this.loading.has(project)) this.load(project);
     const state = {
       data,
+      ...(backTo ? { backTo } : {}),
       ...(this.p.projectName?.(project) ? { projectName: this.p.projectName(project)! } : {}),
       ...(lists ? { lists } : {}),
       ...(this.loading.has(project) ? { listsLoading: true } : {}),

@@ -110,3 +110,11 @@ test('checkTool passes the tool through and returns the sidecar\'s verdict uncha
   assert.equal(result.pointer, 'Switch to Dev mode');
   assert.deepEqual(sidecar.calls[0], { method: 'mode/checkTool', params: { tool: 'pr_open' } });
 });
+
+test('a sidecar that is down: the switch ends with its error and the mode stays', async () => {
+  const store = new FakeModeStore();
+  store.set('dev');
+  const engine = new ModeEngine({ request: async () => { throw new Error('the sidecar is not running'); } }, store);
+  await assert.rejects(engine.setMode('po', { byPerson: true }), /not running/);
+  assert.deepEqual([engine.mode, store.get()], ['dev', 'dev']);
+});

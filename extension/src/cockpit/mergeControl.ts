@@ -28,6 +28,8 @@ export interface MergePorts {
   merge(click: MergeClick, method: MergeMethod): Promise<{ ok: true } | { ok: false; reason: string }>;
   mergeSha(repo: string, number: number): Promise<string | undefined>;
   ticketFacts(key: string): Promise<{ summary: string; acceptance: string[] }>;
+  /** The ticket's other pull requests that are still open ("name#31"), as the cockpit's list has them; undefined: the list could not be read. */
+  stillOpen?(key: string, except: string): string[] | undefined;
   life: {
     draftDone(pr: PrRef, facts: { summary: string; acceptance: readonly string[] }): Promise<{ text: string; source: 'model' | 'template'; why?: string }>;
     publishDone(key: string, pr: PrRef, mergeSha: string | undefined, comment: string, runId: string, source?: 'model' | 'template'): Promise<MergedOutcome>;
@@ -51,7 +53,7 @@ export interface MergeView {
   /** "Merged ..." once it is. */
   merged?: string;
   /** After a merge: the Move to Done button exists only when the PR names a ticket. */
-  moveToDone?: { key: string };
+  moveToDone?: { key: string; /** What the person must know before moving it. */ note?: string };
   /** After a merge with no ticket key in the title or branch: said, and no button. */
   noTicket?: string;
   draft?: { key: string; text: string; source: 'model' | 'template'; why?: string };
@@ -129,7 +131,11 @@ export class MergeControl {
     if (phase === 'drafting') out.busy = 'Drafting the note…';
     if (s.mergeSha !== undefined || ['merged', 'drafting', 'draft', 'publishing', 'done'].includes(phase)) {
       out.merged = `Merged${s.method ? ` (${s.method})` : ''}.`;
-      if (s.ticket) out.moveToDone = { key: s.ticket };
+      if (s.ticket) {
+        const open = this.p.stillOpen?.(s.ticket, key);
+        const note = open?.length ? `${s.ticket} still has ${open.length === 1 ? 'a pull request' : `${open.length} pull requests`} open: ${open.join(', ')}.` : this.p.stillOpen && !open ? `J.O.B.S could not see whether ${s.ticket} has another pull request open.` : undefined;
+        out.moveToDone = { key: s.ticket, ...(note ? { note } : {}) };
+      }
       else out.noTicket = 'No ticket key was found in the title or the branch, so there is no ticket to move to Done.';
     }
     if (s.draft && (phase === 'draft' || phase === 'publishing' || phase === 'drafting')) out.draft = s.draft;

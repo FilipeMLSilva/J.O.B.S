@@ -717,7 +717,7 @@ export interface RunInput {
   dispatch?: { agent: AgentKind; finished?: boolean; responded?: boolean; number?: number; /** The person took it over in the chat. */ withYou?: boolean; /** 2.4.3: the in-depth review stopped at a step and waits for the person. */ stopped?: boolean };
   /**
    */
-  chatWait?: { kind: 'question'; text: string } | { kind: 'idle' };
+  chatWait?: { kind: 'question'; text: string } | { kind: 'idle'; /** The model said to slow down. */ limited?: true };
   /** An agent's own question (jobsAsk) waits on the person: the oldest one's text. Beats every other state of the item. */
   asking?: string;
   /** A running refinement's stage (backlog/refineRun.ts): its pill, never a Development stage. */
@@ -733,7 +733,7 @@ export const CHAT_JOB_AGENTS: ReadonlySet<AgentKind> = new Set(['address', 'fix'
 export const OLD_INSTALL_GATE = 'old-install';
 
 /** The gate step ids a pipeline run asks at (devagent/pipeline/gates.ts). */
-const PIPELINE_GATE_IDS: ReadonlySet<string> = new Set(['planning', 'validation', 'docs', 'commit-push', 'git-commit', 'push', 'docs-commit', 'pr', 'repo', 'tests', 'dispute', 'self-review', 'steps-open']);
+const PIPELINE_GATE_IDS: ReadonlySet<string> = new Set(['planning', 'validation', 'docs', 'commit-push', 'git-commit', 'push', 'docs-commit', 'pr', 'repo', 'tests', 'dispute', 'self-review', 'steps-open', 'own-question']);
 
 /** A run that is finished or failed has no queue state (null): it is history, not work. */
 export function classifyRun(r: RunInput, ctx: { now: number; me: string }): QueueState | null {
@@ -747,7 +747,7 @@ export function classifyRun(r: RunInput, ctx: { now: number; me: string }): Queu
     if (d.stopped) return make('agent-ready', who, `the ${d.agent === 'review' ? 'review' : 'agent'} stopped and waits for you`, { label: 'Stopped' });
     if (d.finished || r.status === 'done') return make('agent-ready', who, `${DISPATCH_WORD[d.agent].toLowerCase()} finished; a human step is due`, { label: READY_LABEL[d.agent] });
     // Taken over in the chat: the person drives it there; Running, theirs.
-    if (r.chatWait?.kind === 'idle' && !d.withYou && CHAT_JOB_AGENTS.has(d.agent)) return make('chat-idle', who, `its chat ended its turn before the job was done (nothing was pushed): read it and tell the agent how to go on`, { label: 'Needs you' });
+    if (r.chatWait?.kind === 'idle' && !d.withYou && CHAT_JOB_AGENTS.has(d.agent)) return make('chat-idle', who, `its chat ended its turn before the job was done (nothing was pushed): read it and tell the agent how to go on`, { label: r.chatWait.limited ? SLOWED : 'Needs you' });
     if (d.withYou) return make('dispatched', who, `you took it over in its chat: you and the agent are ${DISPATCH_WORD[d.agent].toLowerCase()} it there`, { label: 'With you' });
     // A refinement run shows its own stage
     if (d.agent === 'refine' && r.refineStage && REFINE_PILL[r.refineStage]) return make('dispatched', who, `the refinement is at ${r.refineStage}`, { label: REFINE_PILL[r.refineStage]! });
@@ -759,6 +759,7 @@ export function classifyRun(r: RunInput, ctx: { now: number; me: string }): Queu
   // A finished run whose chat asks the person (work going on in its chat after delivery) is theirs again until they answer.
   if (asks && r.status !== 'failed' && (!r.gate || r.gate === 'stopped')) return make('chat-asks', who, `its chat asks you: ${asks}`);
   if (r.status === 'done' || r.status === 'failed') return null;
+  if (r.status === 'running' && !r.gate && !r.adhoc && r.chatWait?.kind === 'idle' && r.chatWait.limited) return make('chat-idle', who, 'Copilot asked to slow down, so its chat stopped. Nothing is lost: it goes on where it was', { label: SLOWED });
   if (r.status === 'running' && !r.gate && !r.adhoc && r.chatWait?.kind === 'idle') return make('chat-idle', who, `the run is no longer working${r.stage ? ` (last at ${r.stage})` : ''} and its chat waits for you`);
   if (r.outsidePr && (r.status === 'waiting' || r.gate)) return make('needs-hitl', who, `${r.outsidePr} is open for this ticket while its run waits for you. Adopt it as the delivery, or keep the run`, { label: `Delivered outside the run: ${r.outsidePr}` });
   if (r.status === 'waiting' || r.gate) {
@@ -863,6 +864,9 @@ export interface ItsmRef {
 }
 
 /** One row. The fields are short on purpose: the queue never wraps (key, meta, title, state each fit one line). */
+/** The pill of a chat that stopped at the model's limit. */
+export const SLOWED = 'Slowed down';
+
 export interface QueueItem {
   id: string;
   kind: ItemKind;

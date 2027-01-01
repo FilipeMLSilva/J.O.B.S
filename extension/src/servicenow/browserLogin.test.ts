@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import * as vm from 'node:vm';
 import { test } from 'node:test';
 import { wrapCapture, type EmbeddedSignIn, type SignInOutcome, type SignInTarget } from '../browser/embeddedSignIn.js';
-import { BrowserLogin, browserLoginMode, captureSession, findBrowser, SIGNED_IN_PROBE, snowSignInTarget, type BrowserLauncher, type BrowserPipes } from './browserLogin.js';
+import { BrowserLogin, browserLoginMode, captureSession, findBrowser, SIGNED_IN_PROBE, sessionFromCookieList, snowSignInTarget, type BrowserLauncher, type BrowserPipes } from './browserLogin.js';
 import { SnowAuthError } from './errors.js';
 import { createSnowClient } from './factory.js';
 import { FakeSnow } from './fakeSnow.js';
@@ -340,4 +340,10 @@ test('After a failed renewal, the person\'s own sign-in that works lets the next
   const timed = new BrowserLogin({ embedded: flaky, launcher: b, env, origin: () => ORIGIN, mode: () => undefined, exists, renewCooldownMs: 1000, ...c });
   assert.equal(await timed.renew(), undefined);
   assert.equal(timed.waitingForPerson(), false, 'a host that sets a cooldown keeps retrying after it');
+});
+
+test('an instance on a port gets its cookies: their domain never carries the port', () => {
+  const cookies = [{ name: 'JSESSIONID', value: 'x', domain: 'snow.example.test' }, { name: 'other', value: 'y', domain: 'else.example.test' }];
+  assert.equal(sessionFromCookieList(cookies, 'snow.example.test:8443', 'ck', 1)?.cookie, 'JSESSIONID=x');
+  assert.equal(sessionFromCookieList(cookies, 'snow.example.test', 'ck', 1)?.cookie, 'JSESSIONID=x');
 });

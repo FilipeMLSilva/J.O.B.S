@@ -5,7 +5,7 @@ import * as W from './worlds.mjs';
 import { sleep, waitFor } from './rig.mjs';
 import { COCKPIT_BOARD } from './features-cockpit.mjs';
 import { TICKET_MODEL } from './features-m3.mjs';
-import { openCockpit, cockpitSid, selectRowDom, setWindowBox, rowsOf, settleLayout } from './cockpit-ui.mjs';
+import { openCockpit, cockpitSid, selectRowDom, setWindowBox, rowsOf, settleLayout, unreadableText } from './cockpit-ui.mjs';
 
 /** A run at the Validation question (the design's ABC-101): 2 repos with +/- files, real worktree paths, the 9 steps in 2.5.6's order (Validation is the end of Checks, not a step of its own). */
 export function seedLedger(w) {
@@ -46,7 +46,9 @@ export async function runUi({ rig, w, report, outDir, theme, tag }) {
     const f = path.join(outDir, `ui-${tag}-${theme}-${name}.png`);
     await rig.shot(f);
     console.log(`[ui] ${f}`);
+    for (const x of await cockpitSid(rig).then((s) => unreadableText(rig, s)).catch(() => [])) hidden.push(`${name}: ${x}`);
   };
+  const hidden = [];
   // Autonomy 2 of 5: the person ticks two gates and confirms the accountability warning (the scripted approver clicks it).
   rig.addRule(/autonomous/i, /accountable/i);
   for (const g of ['planning', 'pr']) {
@@ -145,4 +147,7 @@ export async function runUi({ rig, w, report, outDir, theme, tag }) {
   await sleep(1500);
   await shot('narrow-backlog');
   setWindowBox(rig, { x: 10, y: 10, w: 1800, h: 1060 });
+  await report.feature('U01', 'Every page this run took a picture of can be read: no text or button cut, nothing outside the window (2.6.0)', async (f) => {
+    f.check(hidden.length === 0, 'nothing is cut in any of them', hidden.slice(0, 20).join(' | '));
+  });
 }

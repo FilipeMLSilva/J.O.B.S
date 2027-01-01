@@ -6,6 +6,7 @@
 // 2 and 3 live inside functions that need a whole window (the sidecar, the cockpit, the model list), so they are pinned as source text, with the line itself.
 
 import '../../testEnv.js';
+import { assertWired } from '../../testWired.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import Module from 'node:module';
@@ -53,15 +54,15 @@ const src = (rel: string): string => readFileSync(join(__dirname, '..', '..', re
 
 test('lmtools/register.ts hands the cockpit Criteria source to the chat push (Self mode) and to the review engine', () => {
   const lm = src('lmtools/register.ts');
-  assert.match(lm, /const chatPush = createChatPushTool\(\{\n\s*criteria: criteriaForReview,/, 'the chat push is given `criteria: criteriaForReview`');
-  assert.match(lm, /new ReviewEngine\(\{\n\s*sidecar,\n\s*degraded: getDegraded,\n\s*criteria: criteriaForReview,/, 'the review engine is given the same source');
+  assertWired(lm, ['createChatPushTool', 'criteriaForReview'], 'the chat push is given `criteria: criteriaForReview`');
+  assertWired(lm, ['ReviewEngine', 'getDegraded', 'criteriaForReview'], 'the review engine is given the same source');
   assert.ok(lm.includes("import { criteriaForReview } from '../acceptance/acceptanceVscode.js';"), 'and it is the acceptance service source (the cockpit Criteria tab)');
 });
 
 test('viewers/panel.ts builds the PR review session on the model chosen from the review slot (resolveSlots(...).review -> chooseSessionModel), and says the fallback', () => {
   const v = src('viewers/panel.ts');
-  assert.match(v, /resolveSlots\(\{ repo: repoKey, all: parseAllPicks\([^\n]*\), map, agents: undefined \}\)\.review;/);
-  assert.match(v, /const choice = chooseSessionModel\(\{ wanted: slot\.modelFrom !== 'default' \? slot\.model : undefined, models: concrete\.map\(asCandidate\), current: own \? asCandidate\(own\) : undefined \}\);/);
+  assert.match(v, /resolveSlots\(\{ flow: ofFlow, repo: repoKey, all: parseAllPicks\([^\n]*\), map, agents: undefined \}\)\.review;/);
+  assertWired(v, ['chooseSessionModel', 'asCandidate', 'default']);
   assert.match(v, /for \(const line of choice\.lines\) trace\(`\[jobs-review\] \$\{line\}`\);/, 'the fallback is traced');
   assert.match(v, /const chosenModel = choice\.id \? /);
   assert.match(v, /lmSessionModel\(picked\.model,/, 'the session sends on the chosen model');

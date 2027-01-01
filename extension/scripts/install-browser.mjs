@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 // Installs the lab's pinned headless browser (chrome-headless-shell) into extension/.cache/browsers/.
 // Dev/test tooling only: the UI measurement gate uses it so it never depends on the desktop browser.
 // One-time network download at dev setup; nothing at runtime, never shipped in the VSIX.

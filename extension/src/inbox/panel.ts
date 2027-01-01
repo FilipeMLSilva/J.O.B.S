@@ -20,7 +20,7 @@ import { GhRepoResolver, JiraTicketSource } from '../live/ticketSource.js';
 import { registerReview } from '../review/panel.js';
 import type { SidecarManager } from '../sidecarManager.js';
 import { NodeCommandRunner } from '../wizard/nodePorts.js';
-import { InboxEngine } from './engine.js';
+import { InboxEngine, type InboxFilters } from './engine.js';
 import { hiddenTypesFrom, JiraBoard } from './board.js';
 import { backlogEvents } from '../backlog/register.js';
 import { notifyService } from '../notify/register.js';
@@ -49,6 +49,21 @@ import { chimeFor } from './sounds.js';
 import { GhPrLister, JiraTicketSearch } from './sources.js';
 
 const LAST_FETCH_KEY = 'jobs.inbox.lastFetch';
+
+/** What the cockpit hides from the lists, as the settings say now. */
+export const inboxFilters = (): InboxFilters => {
+  const cfg = vscode.workspace.getConfiguration('jobs');
+  const list = (k: string): string[] => {
+    const v = cfg.get<unknown>(k);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  };
+  return {
+    prs: liveSettings.prsIgnore(),
+    tickets: liveSettings.ticketsIgnore(),
+    hiddenTypes: [...hiddenTypesFrom((key) => cfg.get<unknown>(key)), ...list('po.hiddenTypes')],
+    hiddenLabels: list('po.hiddenLabels'),
+  };
+};
 
 let lmSources: { inbox: InboxEngine; tickets: TicketSourcePort } | undefined;
 /** E1: the inbox engine and ticket source, for the language-model tools to reuse. */
@@ -160,19 +175,7 @@ export function registerInbox(
     repos,
     prs: new GhPrLister(runner, cwd, (r) => ghw.qualify(r)),
     tickets: new JiraTicketSearch(jira, () => [vscode.workspace.getConfiguration('jobs').get<string>('jira.projectKey') ?? '', ...(projectMap()?.configuredProjectKeys() ?? [])]),
-    filters: () => {
-      const cfg = vscode.workspace.getConfiguration('jobs');
-      const list = (k: string): string[] => {
-        const v = cfg.get<unknown>(k);
-        return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-      };
-      return {
-        prs: liveSettings.prsIgnore(),
-        tickets: liveSettings.ticketsIgnore(),
-        hiddenTypes: [...hiddenTypesFrom((key) => cfg.get<unknown>(key)), ...list('po.hiddenTypes')],
-        hiddenLabels: list('po.hiddenLabels'),
-      };
-    },
+    filters: inboxFilters,
     clock: { now: () => Date.now() },
     timers: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) },
     state: {

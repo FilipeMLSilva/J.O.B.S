@@ -95,3 +95,18 @@ test('a group that does not exist is refused', async () => {
   assert.equal(r.ok, false);
   assert.equal(w.jira.writes().length, 0);
 });
+
+test('the question says what was found, never its id; it says the tag is added only when it is; one full stop after the reason', () => {
+  const w = world({ 'SHOP-41': [finding()], 'SHOP-43': [finding({ id: 'scope:ef56', kind: 'scope', severity: 'note', title: 'Something else' })] });
+  const text = (key: string, findingId: string): string => {
+    const a = w.registry.confirmationFor('overruleFinding', { key, findingId, reason: 'Legal confirmed.' });
+    assert.ok(a.ok);
+    return (a as { text: string }).text;
+  };
+  const blocker = text('SHOP-41', 'contradiction:ab12');
+  assert.match(blocker, /"Returns window differs" on SHOP-41, with your reason: "Legal confirmed"\. The developers see the reason\. It is a blocker, so the Refine by Devs tag is added to SHOP-41 too/);
+  assert.doesNotMatch(blocker, /contradiction:|\."\./);
+  const note = text('SHOP-43', 'scope:ef56');
+  assert.match(note, /"Something else" on SHOP-43/);
+  assert.doesNotMatch(note, /Refine by Devs|scope:/);
+});

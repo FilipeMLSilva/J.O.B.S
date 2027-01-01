@@ -220,6 +220,7 @@ export class PortalClient {
       t = next;
     }
     const url = budgetUrlOf(s);
+    let signedIn = false;
     for (let pass = 0; pass < 2; pass++) {
       let res: PortalResponse;
       try {
@@ -228,13 +229,20 @@ export class PortalClient {
         return this.fail('unreachable', `The developer portal could not be reached (${err instanceof Error ? err.name : 'error'}).`);
       }
       if (res.status === 401 && pass === 0) {
-        const next: PortalTokens | undefined = (await this.refresh(t, s)) ?? (await this.silentSignIn());
+        let next: PortalTokens | undefined = await this.refresh(t, s);
+        if (!next) signedIn = !!(next = await this.silentSignIn());
         if (!next) {
           await this.d.store.clear();
           return this.fail('signed-out', 'The developer portal refused the session and it could not be renewed. Run "J.O.B.S: Sign in to the developer portal".');
         }
         t = next;
         continue;
+      }
+      if (res.status === 401 && signedIn) {
+        // The sign-in worked and the portal refuses what it gave: another tab at the next read would end the same way, so the person is waited for
+        await this.d.store.clear();
+        this.paused = true;
+        return this.fail('refused', 'The developer portal refused the session of a sign-in that had just worked. Run "J.O.B.S: Sign in to the developer portal".');
       }
       if (res.status !== 200) return this.fail('refused', `The developer portal answered ${res.status} for the budget.`);
       if (res.html) return this.fail('unreadable', PORTAL_WEB_PAGE_TEXT);

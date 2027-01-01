@@ -8,13 +8,15 @@ export const LANE_FREE: ReadonlySet<string> = new Set([
   'jobs_secretScan', 'jobs_docsSearch', 'jobs_confluenceSearch', 'jobs_confluenceRead', 'jobs_jiraRead', 'jobs_awsWhoAmI', 'jobs_awsLogs', 'jobs_inbox',
   'jobs_archiveSearch', 'jobs_sessionContext', 'jobs_handoffContext', 'jobs_handoffNote', 'jobs_agentFacts', 'jobs_checkAgent', 'jobs_adhocStatus',
   'jobs_setupRead', 'jobs_configCatalog', 'jobs_itsmRead', 'jobs_poFocus', 'jobs_poPendingChanges', 'jobs_poOpenInJira', 'jobs_poOpenInChat', 'jobs_poOpenBoard',
-  'jobs_noticeScan', 'jobs_storyCheck',
+  'jobs_noticeScan', 'jobs_storyCheck', 'jobs_flowRead', 'jobs_flowPropose',
   // An agent's question waits for the person's answer: it never holds the ticket's lane
   'jobs_ask',
 ]);
 
 /** How long a write waits for the ticket's lane before it is told the ticket is busy (nothing done). */
 export const LANE_WAIT_MS = 10 * 60_000;
+/** How long a person's click waits for its turn. */
+export const CLICK_WAIT_MS = 2 * 60_000;
 
 /** The lane a tool call takes: its ticket (`ABC-12`) or ITSM record (`INC0012345`); undefined when it names none or only reads. */
 export function laneOf(tool: string, input: Record<string, unknown>): string | undefined {
@@ -24,6 +26,8 @@ export function laneOf(tool: string, input: Record<string, unknown>): string | u
     const s = typeof v === 'string' ? v.trim() : '';
     if (/^[A-Za-z][A-Za-z0-9_]{1,19}-\d{1,9}$/.test(s) || /^[A-Za-z]{2,8}\d{5,12}$/.test(s)) return s.toUpperCase();
   }
+  // a chat job with no ticket: its folder is the lane, so two chats never check or send one worktree at the same time
+  if (tool === 'jobs_pushChatJob' && typeof input.worktree === 'string' && input.worktree.trim()) return input.worktree.trim().replace(/\\/g, '/').replace(/\/+$/, '').toUpperCase();
   return undefined;
 }
 
@@ -128,7 +132,7 @@ export class TicketLanes {
   }
 
   /** A cockpit action on the ticket (a click): it takes its turn in the same lane as the tools, and is never dropped or joined. */
-  async serial<T>(lane: string, tool: string, fn: () => Promise<T>): Promise<T> {
+  async serial<T>(lane: string, tool: string, fn: () => Promise<T>, waitMs = CLICK_WAIT_MS): Promise<T> {
     const key = lane.toUpperCase();
     const before = this.tails.get(key) ?? Promise.resolve();
     let release!: () => void;
@@ -137,11 +141,18 @@ export class TicketLanes {
     const job: Job = { id: `${tool}:${this.now()}:${Math.random()}`, tool };
     this.jobs.set(key, [...(this.jobs.get(key) ?? []), job]);
     this.emit();
+    const ahead = (this.jobs.get(key) ?? []).filter((j) => j !== job && !j.yielded).map((j) => j.tool);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const inTime = await Promise.race([before.then(() => true), new Promise<false>((r) => (timer = setTimeout(() => r(false), waitMs)))]);
+    clearTimeout(timer);
     try {
-      await before;
+      // a tool that never ends must not hold the person's click for good: nothing is done, and it is said
+      if (!inTime) throw new Error(`${key} is still busy with ${ahead.join(', ') || 'another change'} after ${Math.max(1, Math.round(waitMs / 60_000))} min, so nothing was changed. Stop that in its chat, then try again.`);
       return await held.run(() => ((job.yielded = true), release(), this.emit()), fn);
     } finally {
-      release();
+      // given up: the calls behind this one still wait for what is ahead of it
+      if (inTime) release();
+      else void before.then(release);
       const left = (this.jobs.get(key) ?? []).filter((j) => j !== job);
       if (left.length) this.jobs.set(key, left);
       else this.jobs.delete(key);

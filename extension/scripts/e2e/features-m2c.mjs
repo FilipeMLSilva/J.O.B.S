@@ -4,7 +4,7 @@ import path from 'node:path';
 import { sleep, waitFor, journalLines } from './rig.mjs';
 import { cleanLayout } from './ui.mjs';
 import { openCockpit, selectAndRead, waitRowKeys } from './cockpit-ui.mjs';
-import { catalogue, homeCards, pressCard, showHome } from './cards.mjs';
+import { catalogue, homeCards, pressCard, showHome, tidy } from './cards.mjs';
 import * as W from './worlds.mjs';
 import { POS } from './features-m2b.mjs';
 
@@ -165,6 +165,7 @@ export async function runCommandMatrix(ctx) {
     for (const c of run) {
       f.step(c.id);
       await press(c.id);
+      await tidy(rig);
     }
     for (const [id, why] of Object.entries(SKIPS)) report.cmd(id, 'SKIP', 'not run', why);
 

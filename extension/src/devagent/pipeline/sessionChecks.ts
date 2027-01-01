@@ -11,6 +11,7 @@ import { resolve as resolvePath } from 'node:path';
 import { criteriaMarks, proofNote, type CriterionProof } from '../../acceptance/marks.js';
 import { autoProofs, passedSince } from './criterionProof.js';
 import { readJournal, runJournal } from './runJournal.js';
+import { checkKey } from './runMemory.js';
 import { checkTimeoutMs, runConfiguredChecks, type RepoCommands } from './checks.js';
 import { NO_FURTHER_CHANGE, type GateAnswer, type GateRepo } from './gates.js';
 import { tunable } from '../../resilience/tunables.js';
@@ -236,14 +237,22 @@ ${f.detail}` };
     const agentFresh = ctx.agentTested ? (await this.changeKey(ctx)).key === ctx.agentTested.diffKey : false;
     if (ctx.agentTested && !agentFresh) this.deps.trace('[jobs-devagent] checks: the Testing agent\'s findings were about an earlier change, so the checker does not read them');
     emitPhase(ctx.runId, 'checks', { id: 'checker', label: 'Criteria checker', status: 'running' });
+    const task = `${key}: ${ticket.title}\n\n${ticket.description}${refs.length ? `\n\nReference files (unchanged; the pattern the work says to follow, e.g. "the same way as the other lists"): ${refs.join(', ')}` : ''}${targetsUnchanged.length ? `\n\nFiles the approved plan targets that this change did not touch (read them: what the plan asks may already be there): ${targetsUnchanged.join(', ')}` : ''}`;
+    // The criteria are proven here, with what the Tests step ran on this change (the suites, the test validation per criterion, proofs)
+    const testSummary = [summary.length > 0 ? summary.join('; ') : 'not run', ctx.state ? this.testsEvidence(ctx, ctx.state, acceptance, agentFresh) : undefined].filter(Boolean).join('\n\nWhat the Tests step proved on this change:\n');
+    // The most expensive read of a run. A resume (after a declined commit, a failed push, a closed window) that would ask the very same question about the very
+    // same change uses the answer it has, and only when that answer was "every criterion is met": anything else is asked again.
+    const diffs = await Promise.all(targets.map(async (t) => (t.git ? (await Promise.all([t.git.branchDiff().catch(() => undefined), t.git.pendingDiff().catch(() => undefined)])) : [undefined])));
+    const asked = diffs.flat().some((d) => d === undefined) || !diffs.flat().some((d) => d?.trim()) ? undefined : checkKey({ task, acceptance, diffs: diffs.map((d) => d.map((x) => x!.trim()).filter(Boolean).join('\n')), tests: testSummary, ...(files ? { files } : {}) });
+    const kept = asked !== undefined && ctx.state?.memo?.checked?.key === asked ? ctx.state.memo.checked : undefined;
     try {
-      answer = await sidecar.request<ValidateAnswer>('devagent/validate', {
+      if (kept) this.deps.trace(`[jobs-devagent] checks: the criteria checker already read this very change (${new Date(kept.at).toISOString().slice(0, 16).replace('T', ' ')} UTC) and every criterion was met; it is not asked again`);
+      answer = kept ? { status: 'validated', verdicts: kept.verdicts } : await sidecar.request<ValidateAnswer>('devagent/validate', {
         storagePath: this.deps.storagePath,
-        task: `${key}: ${ticket.title}\n\n${ticket.description}${refs.length ? `\n\nReference files (unchanged; the pattern the work says to follow, e.g. "the same way as the other lists"): ${refs.join(', ')}` : ''}${targetsUnchanged.length ? `\n\nFiles the approved plan targets that this change did not touch (read them: what the plan asks may already be there): ${targetsUnchanged.join(', ')}` : ''}`,
+        task,
         acceptance,
         changedFiles: committed.filesChanged,
-        // The criteria are proven here, with what the Tests step ran on this change (the suites, the test validation per criterion, proofs)
-        testSummary: [summary.length > 0 ? summary.join('; ') : 'not run', ctx.state ? this.testsEvidence(ctx, ctx.state, acceptance, agentFresh) : undefined].filter(Boolean).join('\n\nWhat the Tests step proved on this change:\n'),
+        testSummary,
         ...(access ? { checkout: { cwd: access.cwd, addDirs: access.addDirs } } : { files }),
         ...budgetParams(checks.budget),
         ...contextParams(checks.maxContextChars),
@@ -254,6 +263,10 @@ ${f.detail}` };
     }
     if (answer.status !== 'validated' || !answer.verdicts) {
       return { ok: true, commands: ran, verdicts: [], unverified: [`the checker could not run (${answer.status}${answer.message ? `: ${answer.message}` : ''})`, ...notProven].join('; ') };
+    }
+    if (!kept && asked !== undefined && this.deps.memory && ctx.state?.memo && answer.verdicts.length > 0 && answer.verdicts.every((v) => v.met === true)) {
+      ctx.state.memo = { ...ctx.state.memo, checked: { key: asked, at: Date.now(), verdicts: answer.verdicts.map((v) => ({ acc: v.acc, met: true, reason: v.reason ?? '' })) } };
+      await this.deps.memory.write(key, ctx.state.memo).catch(() => undefined);
     }
     const verdicts = await this.withProofs(ctx, key, acceptance, targets, committed, this.withHandovers(ctx, key, acceptance, answer.verdicts.map((v) => ({ acc: v.acc, met: v.met === true, reason: v.reason ?? '' }))));
     // Caveat 4: the cockpit's criteria checklist shows the checker's verdict on each criterion (the person can override it there).

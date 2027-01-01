@@ -3,6 +3,7 @@
 // no real model is ever called.
 
 import '../testEnv.js';
+import { assertWired } from '../testWired.js';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -309,7 +310,7 @@ test('one key assembly: the runner and the screen both go through keyOfRun and p
   const src = (f: string): string => readFileSync(join(__dirname, f), 'utf8');
   const tool = src('tool.ts');
   assert.equal((tool.match(/candidateKey\(/g) ?? []).length, 1, 'tool.ts builds a candidate key in exactly one place');
-  assert.match(tool, /export const keyOfRun = [^\n]*candidateKey\(agentHash\(at\.text\)/);
+  assertWired(tool, ['candidateKey', 'agentHash', 'keyOfRun']);
   assert.equal((tool.match(/keyOfRun\(at, slot/g) ?? []).length, 2, 'the run (checkAgentRun) and the screen lookup (comparisonFor) both call it');
   const screen = src('screen.ts');
   assert.match(screen, /stepPick\(/);

@@ -338,8 +338,9 @@ export interface SyncRequest {
 
 /** Does this worktree hold uncommitted work (a pinned repo that keeps it stays pinned when other work is adopted)? */
 async function holdsChange(git: GitRunner, path: string): Promise<boolean> {
+  if (!(await fsp.stat(path).then((s) => s.isDirectory(), () => false))) return false; // the folder is gone: there is nothing to keep
   const r = await git.run('git', ['status', '--porcelain'], { cwd: path }).catch(() => undefined);
-  return Boolean(r && r.code === 0 && r.stdout.trim());
+  return !r || r.code !== 0 || r.stdout.trim() !== ''; // git could not say: kept, never taken for "no work here"
 }
 
 /** The adopted work in words: one place, or one line per repository. */

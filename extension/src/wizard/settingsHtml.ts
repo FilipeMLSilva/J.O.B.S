@@ -394,7 +394,7 @@ export function renderRow(def: SettingDef, state: SettingState, note?: { error?:
 
 // ---- the page ---------------------------------------------------------------------------------------------------------------------------------
 
-/** The seven switches as the design draws them: a warm card with its own header, the accountability line, the rows and "Turn all off". */
+/** The switches as the design draws them: a warm card with its own header, the accountability line, the rows and "Turn all off". */
 function warnCard(defs: readonly SettingDef[], store: SettingsStore, extras?: SettingsExtras): string {
   const by = new Map(defs.map((d) => [d.key, d]));
   const rows = AUTONOMY_SWITCHES.map((s) => by.get(skipSettingKey(s))).filter((d): d is SettingDef => d !== undefined);

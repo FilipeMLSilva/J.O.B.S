@@ -92,7 +92,7 @@ export function proofSections(e: Pick<ProofBundle, 'suites' | 'prepared' | 'arti
   }
   if (e.artifacts.length) {
     out.push('## Proof', '', `What the suites left on this change (kept by J.O.B.S; attached to ${key} in Jira when the PR is merged):`, '');
-    for (const a of e.artifacts.slice(0, 30)) out.push(`- ${a.kind === 'image' ? '🖼' : a.kind === 'video' ? '🎬' : '📄'} \`${a.repo ? `${a.repo}/` : ''}${a.rel}\` (${size(a.bytes)}, sha256 \`${a.sha256.slice(0, 12)}\`)`);
+    for (const a of e.artifacts.slice(0, 30)) out.push(`- ${a.kind === 'image' ? 'Screenshot' : a.kind === 'video' ? 'Video' : 'Report'}: \`${a.repo ? `${a.repo}/` : ''}${a.rel}\` (${size(a.bytes)}, sha256 \`${a.sha256.slice(0, 12)}\`)`);
     if (e.artifacts.length > 30) out.push(`- and ${e.artifacts.length - 30} more`);
     out.push('');
   }

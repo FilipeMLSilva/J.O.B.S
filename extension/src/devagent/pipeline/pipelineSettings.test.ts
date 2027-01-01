@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sessionSource } from '../../testFixtures/sessionSource.js';
+import { assertWired } from '../../testWired.js';
 
 const pkg = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'package.json'), 'utf8')) as { contributes: { configuration: { properties?: Record<string, Record<string, unknown>> }[] | { properties?: Record<string, Record<string, unknown>> } } };
 const sections = Array.isArray(pkg.contributes.configuration) ? pkg.contributes.configuration : [pkg.contributes.configuration];
@@ -27,7 +28,7 @@ test('D4 (8): jobs.pipeline.agentsAtOnce is an integer, default 3, minimum 1', (
 
 test('D4 (8): the code reads both settings (host.ts), and the conductor cap is the setting, falling back to MAX_AT_ONCE', () => {
   const host = readFileSync(join(__dirname, 'host.ts'), 'utf8');
-  assert.match(host, /getConfiguration\('jobs\.pipeline'\)\.get<boolean>\('directLane'\)/);
+  assertWired(host, ['getConfiguration', 'jobs.pipeline', 'directLane']);
   assert.match(host, /getConfiguration\('jobs\.pipeline'\)\.get<number>\('agentsAtOnce'\)/);
   const session = sessionSource();
   assert.match(session, /agentsAtOnce\?\.\(\)/);

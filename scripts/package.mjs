@@ -232,6 +232,11 @@ function remapPathPrefixFlags() {
   return mappings.map(([from, to]) => `--remap-path-prefix=${from}=${to}`);
 }
 
+/** Where cargo puts a build here: the folder the environment names, else target/. Read from the same place as cargo does, or an older program left in target/ is packed instead. */
+function cargoTargetDir() {
+  return process.env.CARGO_TARGET_DIR ? path.resolve(ROOT, process.env.CARGO_TARGET_DIR) : path.join(ROOT, 'target');
+}
+
 function buildBinary(targetKey, opts) {
   const { rustTriple } = TARGETS[targetKey];
   const host = hostRustTriple();
@@ -241,8 +246,8 @@ function buildBinary(targetKey, opts) {
 
   if (rustTriple === host) {
     log(`native build for ${rustTriple}`);
-    run('cargo', ['build', '--release', '--target', rustTriple, '-p', 'jobs-core'], { env });
-    return null; // default target dir (ROOT/target)
+    run('cargo', ['build', '--release', '--target', rustTriple, '-p', 'jobs-core', ...(TARGETS[targetKey].exe ? ['-p', 'jobs-helper'] : [])], { env });
+    return cargoTargetDir();
   } else if (process.platform === 'win32' && rustTriple === 'aarch64-apple-darwin') {
     const zigccDir = opts.zigccDir || process.env.JOBS_ZIGCC_DIR || 'C:\\zigcc';
     const linker = ensureZigWrapper(zigccDir);
@@ -269,15 +274,14 @@ function buildBinary(targetKey, opts) {
     // macOS/Linux host, cross target: cargo-zigbuild handles this directly,
     // no linker-wrapper quirk to work around outside this Windows lab.
     log(`cross build for ${rustTriple} via cargo zigbuild`);
-    run('cargo', ['zigbuild', '--release', '--target', rustTriple, '-p', 'jobs-core'], { env });
-    return null;
+    run('cargo', ['zigbuild', '--release', '--target', rustTriple, '-p', 'jobs-core', ...(TARGETS[targetKey].exe ? ['-p', 'jobs-helper'] : [])], { env });
+    return cargoTargetDir();
   }
 }
 
-function builtBinaryPath(targetKey, targetDirOverride) {
+function builtBinaryPath(targetKey, targetDir) {
   const { rustTriple, exe } = TARGETS[targetKey];
   const name = exe ? 'jobs-core.exe' : 'jobs-core';
-  const targetDir = targetDirOverride || path.join(ROOT, 'target');
   return path.join(targetDir, rustTriple, 'release', name);
 }
 
@@ -298,8 +302,8 @@ function stageSourceForVsix() {
   log(`staged source/ for the VSIX: ${r.files} files (${r.rewritten.length} with lab paths rewritten)`);
 }
 
-function bundleBinary(targetKey, targetDirOverride) {
-  const src = builtBinaryPath(targetKey, targetDirOverride);
+function bundleBinary(targetKey, targetDir) {
+  const src = builtBinaryPath(targetKey, targetDir);
   if (!fs.existsSync(src)) fail(`expected built binary at ${src}, not found`);
 
   const { exe } = TARGETS[targetKey];
@@ -312,6 +316,12 @@ function bundleBinary(targetKey, targetDirOverride) {
   if (!exe) fs.chmodSync(dest, 0o755);
   const size = fs.statSync(dest).size;
   log(`bundled ${dest} (${size} bytes)`);
+  // On Windows a second small program rides beside it (tokens, notices, the flows' start at sign-in; jobs-helper/src/main.rs)
+  if (exe) {
+    const helper = path.join(path.dirname(src), 'jobs-helper.exe');
+    if (!fs.existsSync(helper)) fail(`expected built binary at ${helper}, not found`);
+    fs.copyFileSync(helper, path.join(destDir, 'jobs-helper.exe'));
+  }
   return dest;
 }
 
@@ -373,7 +383,7 @@ function writeChecksum(vsixPath) {
   const buf = fs.readFileSync(vsixPath);
   const hash = createHash('sha256').update(buf).digest('hex');
   const shaPath = `${vsixPath}.sha256`;
-  fs.writeFileSync(shaPath, `${hash}  ${path.basename(vsixPath)}${os.EOL}`);
+  fs.writeFileSync(shaPath, `${hash}  ${path.basename(vsixPath)}\n`);
   log(`sha256: ${hash}`);
   log(`wrote ${shaPath}`);
   return hash;
@@ -461,8 +471,13 @@ function main() {
   } finally {
     fs.rmSync(SOURCE_STAGE, { recursive: true, force: true });
   }
-  if (target === UNIVERSAL) verifyUniversalVsix(vsixPath);
   const hash = writeChecksum(vsixPath);
+  try {
+    if (target === UNIVERSAL) verifyUniversalVsix(vsixPath);
+  } catch (err) {
+    fs.rmSync(`${vsixPath}.sha256`, { force: true }); // a package that failed its own look does not get to pass for a finished one
+    throw err;
+  }
   const lintPassed = runLint();
   if (target === 'darwin-arm64') writeRunOnMacDoc();
 

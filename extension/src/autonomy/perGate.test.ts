@@ -12,17 +12,17 @@ test('the five settings are named jobs.autonomous.skip.<gate>, and a value that 
   assert.deepEqual(readSkips((k) => (k === 'jobs.autonomous.skip.docs' ? true : k === 'jobs.autonomous.skip.pr' ? 'true' : undefined)), { ...NONE_SKIPPED, docs: true });
 });
 
-test('the chip is "Autonomous n of 7" with the seven switches; autonomous mode is on only when ALL SEVEN are', () => {
-  assert.deepEqual(autonomyChip(NONE_SKIPPED), { on: 0, of: 7, skips: NONE_SKIPPED });
-  assert.deepEqual(autonomyChip({ ...NONE_SKIPPED, planning: true, pr: true }), { on: 2, of: 7, skips: { ...NONE_SKIPPED, planning: true, pr: true } });
-  assert.equal(autonomyChip(ALL_SKIPPED).on, 7);
+test('the chip is "Autonomous n of 8" with the eight switches; autonomous mode is on only when ALL are', () => {
+  assert.deepEqual(autonomyChip(NONE_SKIPPED), { on: 0, of: 8, skips: NONE_SKIPPED });
+  assert.deepEqual(autonomyChip({ ...NONE_SKIPPED, planning: true, pr: true }), { on: 2, of: 8, skips: { ...NONE_SKIPPED, planning: true, pr: true } });
+  assert.equal(autonomyChip(ALL_SKIPPED).on, 8);
   assert.equal(allOn(ALL_SKIPPED), true);
   assert.equal(allOn({ ...ALL_SKIPPED, pr: false }), false);
   assert.equal(allOn({ ...ALL_SKIPPED, decisions: false }), false, 'the five pipeline questions alone are no longer autonomous mode');
   assert.equal(allOn({ ...ALL_SKIPPED, openOnClick: false }), false);
 });
 
-test('each pipeline question follows its own switch; the master meaning (ALL SEVEN, 2.1.0) covers every other action; nothing else is covered by one switch', () => {
+test('each pipeline question follows its own switch; the master meaning (ALL, 2.1.0) covers every other action; nothing else is covered by one switch', () => {
   assert.equal(gateOfAction('plan-approve'), 'planning');
   assert.equal(gateOfAction('validate'), 'validation');
   assert.equal(gateOfAction('docs-commit'), 'docs');
@@ -33,7 +33,7 @@ test('each pipeline question follows its own switch; the master meaning (ALL SEV
   assert.equal(skipsAction(onlyPlanning, 'plan-approve'), true);
   for (const a of APPROVAL_ACTIONS.filter((x) => x !== 'plan-approve')) assert.equal(skipsAction(onlyPlanning, a), false, `${a} is not answered by the planning switch`);
   const fourOn = { ...ALL_SKIPPED, pr: false };
-  assert.equal(skipsAction(fourOn, 'jira-transition'), false, 'a Jira write needs all seven (the master)');
+  assert.equal(skipsAction(fourOn, 'jira-transition'), false, 'a Jira write needs all of them (the master)');
   assert.equal(skipsAction(ALL_SKIPPED, 'jira-transition'), true);
   assert.equal(skipsAction({ ...ALL_SKIPPED, decisions: false }, 'jira-transition'), false, 'all five pipeline switches without the two new ones is not the master');
   assert.equal(skipsAction({ ...NONE_SKIPPED, validation: true }, 'git-commit'), false, 'skipping Validation does not skip the commit question');
@@ -69,17 +69,23 @@ test('the Activity line for a skipped gate', () => {
 
 test('the published state: the chip reads the confirmed switches, "all on" is the old autonomous flag, and the kill switch turns every one off', () => {
   setSkipState({ ...NONE_SKIPPED, planning: true, validation: true });
-  assert.deepEqual(autonomyChipState(), { on: 2, of: 7, skips: { ...NONE_SKIPPED, planning: true, validation: true } });
+  assert.deepEqual(autonomyChipState(), { on: 2, of: 8, skips: { ...NONE_SKIPPED, planning: true, validation: true } });
   setSkipState(ALL_SKIPPED);
   assert.deepEqual(skipState(), ALL_SKIPPED);
   setSuspended('the kill switch is engaged');
   assert.equal(autonomyChipState().on, 0, 'while stopped nothing is answered autonomously');
   setSuspended(undefined);
-  assert.equal(autonomyChipState().on, 7);
-  assert.equal(isAutonomous(), true, 'the AUTONOMOUS flag is on at all seven');
+  assert.equal(autonomyChipState().on, 8);
+  assert.equal(isAutonomous(), true, 'the AUTONOMOUS flag is on when all are');
   setSkipState({ ...ALL_SKIPPED, openOnClick: false });
-  assert.equal(isAutonomous(), false, 'six of seven is not autonomous mode');
+  assert.equal(isAutonomous(), false, 'all but one is not autonomous mode');
   setSkipState({ ...NONE_SKIPPED, planning: true, validation: true, docs: true, commitPush: true, pr: true });
   assert.equal(isAutonomous(), false, 'the five pipeline switches alone no longer switch the flag on (2026-10-26)');
   setSkipState(NONE_SKIPPED);
+});
+
+test('Posting a review follows its own switch, not the master; a merge is covered by none', () => {
+  assert.equal(skipsAction({ ...NONE_SKIPPED, reviews: true }, 'review-post'), true);
+  assert.equal(skipsAction({ ...ALL_SKIPPED, reviews: false }, 'review-post'), false);
+  assert.equal(skipsAction({ ...ALL_SKIPPED, reviews: false }, 'jira-transition'), false, 'the master needs every switch');
 });

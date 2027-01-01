@@ -403,7 +403,7 @@ export class Rig {
   overlayDist(distDir) {
     const inst = fs.readdirSync(this.w.ext).find((d) => /(^|\.)jobs-\d/.test(d));
     if (!inst) throw new Error('the jobs extension is not installed in the throwaway profile');
-    for (const f of ['jobs.js', 'extension.js']) fs.copyFileSync(path.join(distDir, f), path.join(this.w.ext, inst, 'dist', f));
+    for (const f of ['jobs.js', 'extension.js', 'background.js']) fs.copyFileSync(path.join(distDir, f), path.join(this.w.ext, inst, 'dist', f));
     // The manifest too: a command added since the installed VSIX was cut has no entry in its package.json, so Home would have no card for it.
     fs.copyFileSync(path.join(extRoot, 'package.json'), path.join(this.w.ext, inst, 'package.json'));
     // The extension agents (`contributes.chatAgents` paths) ship as files beside the manifest.
@@ -470,6 +470,7 @@ export class Rig {
       E2E_MODEL_SCRIPT: w.modelScript,
       E2E_MODEL_JOURNAL: w.modelJournal,
       E2E_BRIDGE_DIR: w.bridge,
+      JOBS_NO_SIGN_IN: '1', // the throwaway window never writes to what this PC starts at sign-in
       // Rust and node tools keep their real toolchain even though HOME is a throwaway (Expose: live build, toolchain check).
       CARGO_HOME: process.env.CARGO_HOME ?? path.join(real, '.cargo'),
       RUSTUP_HOME: process.env.RUSTUP_HOME ?? path.join(real, '.rustup'),

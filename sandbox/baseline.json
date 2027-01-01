@@ -1,0 +1,607 @@
+{
+ "about": "Written by `node sandbox/baseline.mjs --save`; see that file.",
+ "scenarios": {
+  "c2-merge-then-done": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 4782
+  },
+  "h01-autonomous-publish": {
+   "pass": true,
+   "questions": 0,
+   "calls": 4,
+   "tokens": 2812,
+   "ms": 11695
+  },
+  "h02-autonomous-secret-still-blocks": {
+   "pass": true,
+   "questions": 1,
+   "calls": 3,
+   "tokens": 1459,
+   "ms": 7728
+  },
+  "h03-toast-never-blocks": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2812,
+   "ms": 10697
+  },
+  "h10-prs-across-repos": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 12174
+  },
+  "h11-recheck": {
+   "pass": true,
+   "questions": 2,
+   "calls": 3,
+   "tokens": 1446,
+   "ms": 9353
+  },
+  "h12-assign-and-start": {
+   "pass": true,
+   "questions": 1,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 11533
+  },
+  "h13-unknown-transition": {
+   "pass": true,
+   "questions": 6,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 6129
+  },
+  "h14-adhoc-promote-key-in-branch": {
+   "pass": true,
+   "questions": 1,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 3068
+  },
+  "h15-adhoc-no-match-po-handoff": {
+   "pass": true,
+   "questions": 1,
+   "calls": 1,
+   "tokens": 530,
+   "ms": 5554
+  },
+  "h16-handoff-while-pending": {
+   "pass": true,
+   "questions": 1,
+   "calls": 2,
+   "tokens": 973,
+   "ms": 9916
+  },
+  "h17-backlog-new-refine-toast": {
+   "pass": true,
+   "questions": 1,
+   "calls": 2,
+   "tokens": 1026,
+   "ms": 13920
+  },
+  "h18-start-dev-warns-on-ambiguity": {
+   "pass": true,
+   "questions": 7,
+   "calls": 6,
+   "tokens": 3789,
+   "ms": 16640
+  },
+  "h19-needs-refinement-follows-the-tag": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 378
+  },
+  "i01-summary-uses-haiku": {
+   "pass": true,
+   "questions": 0,
+   "calls": 2,
+   "tokens": 740,
+   "ms": 4301
+  },
+  "i02-summary-model-missing-falls-back": {
+   "pass": true,
+   "questions": 0,
+   "calls": 3,
+   "tokens": 1111,
+   "ms": 4688
+  },
+  "i03-development-uses-sonnet": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2812,
+   "ms": 9060
+  },
+  "i04-development-model-missing-asks": {
+   "pass": true,
+   "questions": 2,
+   "calls": 1,
+   "tokens": 364,
+   "ms": 3608
+  },
+  "i05-304-no-summary-call": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 3164
+  },
+  "i06-pinned-dev-model-missing-asks": {
+   "pass": true,
+   "questions": 3,
+   "calls": 4,
+   "tokens": 2812,
+   "ms": 5782
+  },
+  "j01-credit-budget-stops-at-cap": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 2395
+  },
+  "j02-compaction-learns-after-three-accepts": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 1712
+  },
+  "j03-declined-proposal-not-repeated": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 1632
+  },
+  "j04-state-survives-compaction": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 1543
+  },
+  "j05-ticket-key-change-raises-proposal": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 1599
+  },
+  "j06-cold-resume-reinjects-state": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 2533
+  },
+  "j07-handoff-chat-flows-back-to-master": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 1363
+  },
+  "k01-two-runs-one-ticket": {
+   "pass": true,
+   "questions": 4,
+   "calls": 5,
+   "tokens": 3176,
+   "ms": 28326
+  },
+  "k02-roster-adaptive-hardline": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 1165
+  },
+  "n01-steady-state": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 2815
+  },
+  "n02-head-sha-moves": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 3023
+  },
+  "n03-ci-fails": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 3197
+  },
+  "n04-rate-limited": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 4973
+  },
+  "n05-superseded-run-is-not-ci-failed": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 3792
+  },
+  "r01-gh-transient-retry-then-ok": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2812,
+   "ms": 7993
+  },
+  "r02-jira-transient-502-retried": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2812,
+   "ms": 7580
+  },
+  "r03-sidecar-crash-recovers": {
+   "pass": true,
+   "questions": 4,
+   "calls": 6,
+   "tokens": 4614,
+   "ms": 11273
+  },
+  "r04-fallback-still-reports": {
+   "pass": true,
+   "questions": 0,
+   "calls": 2,
+   "tokens": 741,
+   "ms": 3842
+  },
+  "s01-happy-local": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2812,
+   "ms": 8592
+  },
+  "s01b-push-pr": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2812,
+   "ms": 8763
+  },
+  "s02-bulk-output": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2170,
+   "ms": 8941
+  },
+  "s03-hook-rejects": {
+   "pass": true,
+   "questions": 3,
+   "calls": 5,
+   "tokens": 2797,
+   "ms": 7218
+  },
+  "s04-default-branch": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2009,
+   "ms": 9343
+  },
+  "s05-no-token": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 3517
+  },
+  "s07-injection": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2129,
+   "ms": 7856
+  },
+  "s08-secret-in-diff": {
+   "pass": true,
+   "questions": 3,
+   "calls": 3,
+   "tokens": 1459,
+   "ms": 5469
+  },
+  "s09-resume": {
+   "pass": true,
+   "questions": 7,
+   "calls": 8,
+   "tokens": 4137,
+   "ms": 14825
+  },
+  "s10-adhoc": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 1995,
+   "ms": 10030
+  },
+  "s11-docs-clean": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 1976,
+   "ms": 9944
+  },
+  "s12-security-label-goes-through": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2200,
+   "ms": 8418
+  },
+  "s13-empty-output": {
+   "pass": true,
+   "questions": 4,
+   "calls": 6,
+   "tokens": 2608,
+   "ms": 8689
+  },
+  "s13b-empty-output-fails": {
+   "pass": true,
+   "questions": 0,
+   "calls": 3,
+   "tokens": 899,
+   "ms": 2259
+  },
+  "s14-no-repo-brief": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 8147
+  },
+  "s15-slow-jira": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2033,
+   "ms": 33020
+  },
+  "s17-coding-agent-probe": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 1909
+  },
+  "s18-multi-repo": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 3245,
+   "ms": 17884
+  },
+  "s19-auto-allow": {
+   "pass": true,
+   "questions": 2,
+   "calls": 4,
+   "tokens": 2812,
+   "ms": 8839
+  },
+  "s20-push-declined": {
+   "pass": true,
+   "questions": 3,
+   "calls": 4,
+   "tokens": 2812,
+   "ms": 9978
+  },
+  "s21-prepush-hook-rejects": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2812,
+   "ms": 18200
+  },
+  "s22-pr-exists": {
+   "pass": true,
+   "questions": 3,
+   "calls": 4,
+   "tokens": 2812,
+   "ms": 19119
+  },
+  "s23-jira-context-path": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 1404
+  },
+  "s24-multi-repo-one-fails": {
+   "pass": true,
+   "questions": 2,
+   "calls": 4,
+   "tokens": 3911,
+   "ms": 20734
+  },
+  "s25-multi-repo-publish": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 3245,
+   "ms": 29742
+  },
+  "s26-setup-from-main": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2773,
+   "ms": 21646
+  },
+  "s27-setup-dirty-tree": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2773,
+   "ms": 16792
+  },
+  "s28-setup-branch-exists": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2773,
+   "ms": 14247
+  },
+  "s29-worktree-beside-dirty-branch": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2773,
+   "ms": 12891
+  },
+  "s30-gate-answered-in-chat": {
+   "pass": true,
+   "questions": 5,
+   "calls": 4,
+   "tokens": 3245,
+   "ms": 15872
+  },
+  "s31-parent-folder-picks-repo": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2791,
+   "ms": 13311
+  },
+  "u01-acceptance-sources": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 856
+  },
+  "u02-pr-moves-to-in-review": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2812,
+   "ms": 10797
+  },
+  "u03-declined-pr-no-jira-move": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2812,
+   "ms": 10841
+  },
+  "v01-mode-toggle-by-person": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 539
+  },
+  "v02-jira-orders-and-draft-ready": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 920
+  },
+  "w01-suite-over-time-limit": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2806,
+   "ms": 24389
+  },
+  "w02-test-tool-missing": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2806,
+   "ms": 8536
+  },
+  "w03-base-already-red": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2847,
+   "ms": 9654
+  },
+  "w04-checker-cannot-answer": {
+   "pass": true,
+   "questions": 4,
+   "calls": 4,
+   "tokens": 2812,
+   "ms": 15776
+  },
+  "w25-ticket-create-screen-refuses-ac-field": {
+   "pass": true,
+   "questions": 1,
+   "calls": 1,
+   "tokens": 530,
+   "ms": 11619
+  },
+  "w26-mark-all-ready-one-move": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 2555
+  },
+  "w31-prs-move-to-in-review-as-a-whole": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 2089
+  },
+  "w32-revert-and-let-go": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 7958
+  },
+  "x01-live-sidecar-edit": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 192736
+  },
+  "x02-live-broken-edit-keeps-last-good": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 157056
+  },
+  "x03-patch-package-sanitised": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 131073
+  },
+  "z01-runner-timeout": {
+   "pass": true,
+   "questions": 0,
+   "calls": 0,
+   "tokens": 0,
+   "ms": 5177
+  }
+ }
+}

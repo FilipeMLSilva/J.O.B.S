@@ -29,6 +29,17 @@ export interface RunMemo {
   deliveredAt?: number;
   /** The last finished Self-Review of this ticket's change, so a resume does not review the same change again and a changed one keeps its history. */
   review?: RememberedReview;
+  /** The criteria proposed for a ticket that has none, until the person answers the plan: a resume shows the ones the plan was written against. */
+  proposed?: string[];
+  /** The criteria checker's last answer, only when every criterion was met: a resume that would ask the very same thing does not ask again. */
+  checked?: RememberedCheck;
+}
+
+export interface RememberedCheck {
+  /** What the checker was asked (`checkKey`). */
+  key: string;
+  at: number;
+  verdicts: { acc: string; met: boolean; reason: string }[];
 }
 
 export interface RememberedReview {
@@ -50,6 +61,12 @@ export interface RememberedReview {
 const sha = (s: string): string => createHash('sha1').update(s).digest('hex');
 export const reviewBasis = (plan: string, ticket: string): string => sha(`${plan}\0${ticket}`);
 export const reviewKey = (basis: string, diff: string): string => sha(`${basis}\0${diff}`);
+
+/** The question the criteria checker answers: the ticket, the criteria, the change itself and what its tests proved. When a suite ran is not part of it. */
+export function checkKey(q: { task: string; acceptance: readonly string[]; diffs: readonly string[]; tests: string; files?: readonly { path: string; content: string }[] }): string {
+  const tests = q.tests.replace(/ at \d\d:\d\d\b/g, '').replace(/; run record [^)\s]+/g, '');
+  return sha(JSON.stringify([q.task, q.acceptance, q.diffs.map((d) => d.trim()).filter(Boolean), tests, q.files ?? null]));
+}
 
 /** The longest delivered background kept (the newest part wins). */
 const DELIVERED_CHARS = 30_000;

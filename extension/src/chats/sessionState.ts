@@ -56,9 +56,9 @@ export async function readSessions(dbPath: string): Promise<SessionInfo[] | unde
   }
 }
 
-/** An item title J.O.B.S gives a chat it opened with an opener (`Review - KEY`, `Dev - KEY`, `PO - KEY`, `ITSM - INC0012345`, ..., `Scaffold Agent - <repo>` and `Scaffold Agent - <repo> - <action>`, the Setup chats `Agentic Setup Wizard` and `Configure J.O.B.S`): such a chat's own title starts with it. */
+/** An item title J.O.B.S gives a chat it opened with an opener (`Review - KEY`, `Dev - KEY`, `PO - KEY`, `ITSM - INC0012345`, ..., `Scaffold Agent - <repo>` and `Scaffold Agent - <repo> - <action>`, the chats `Agentic Setup Wizard`, `Configure J.O.B.S` and `J.O.B.S Flow`): such a chat's own title starts with it. */
 export function isOpenedTitle(title: string): boolean {
-  return /^(Review|Dev|PO|Check|Docs|ITSM) - \S+$/.test(title) || /^Scaffold Agent - \S+( - \S.*)?$/.test(title) || title === 'Agentic Setup Wizard' || title === 'Configure J.O.B.S';
+  return /^(Review|Dev|PO|Check|Docs|ITSM) - \S+$/.test(title) || /^Scaffold Agent - \S+( - \S.*)?$/.test(title) || title === 'Agentic Setup Wizard' || title === 'Configure J.O.B.S' || title === 'J.O.B.S Flow';
 }
 
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase();

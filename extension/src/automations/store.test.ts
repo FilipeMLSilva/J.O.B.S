@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, utimesSync, readFileSync, writeFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { FileStore } from './fileStore.js';
@@ -212,4 +212,22 @@ test('no automations source reaches a write path: no gh/git/Jira/post calls, and
     assert.ok(!/child_process|execFile|spawn\(|poster\.|\.post\(|addWorklog|add_worklog|jira_(create|update|transition)/i.test(code), `${f} must not reach a write path`);
     if (f !== 'panel.ts') assert.ok(!/from 'vscode'/.test(text), `${f} must not import vscode`);
   }
+});
+
+test('a start is claimed once, whoever asks and however many ask at the same moment', async () => {
+  const dir = tmp();
+  const windows = [new FileStore(dir), new FileStore(dir), new FileStore(dir)];
+  for (let slot = 0; slot < 20; slot++) {
+    const won = await Promise.all(windows.map((w) => w.claim(`time|fetch|${slot}`)));
+    assert.equal(won.filter(Boolean).length, 1);
+  }
+  assert.equal(await new FileStore(dir).claim('time|fetch|3'), false, 'also after a restart');
+  const claims = path.join(dir, 'automations', 'claims');
+  const [oldest] = readdirSync(claims);
+  const longAgo = new Date(Date.now() - 100 * 24 * 3600 * 1000);
+  utimesSync(path.join(claims, oldest), longAgo, longAgo);
+  assert.equal(await windows[0].claim('something new'), true);
+  assert.ok(!existsSync(path.join(claims, oldest)), 'claims too old to matter are cleared away');
+  assert.equal(readdirSync(claims).length, 20);
+  rmSync(dir, { recursive: true });
 });

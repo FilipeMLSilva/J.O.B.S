@@ -1,6 +1,7 @@
 // The editor side of chatActivity.ts: the chat of a title (its recorded session), the Copilot session behind it, and the end of that
 // session's event log, read again only when the file changed. Never imported by a test.
 
+import { pace } from '../pace/shared.js';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -59,12 +60,22 @@ async function tailLines(file: string): Promise<string[] | undefined> {
   }
 }
 
+const toldPace = new Map<string, number>();
+/** A chat Copilot runs by itself met the model's limit. It is the limit of all of them, so nothing else is begun before it passes. Told once. */
+function tellPace(title: string, since: number, until: number | undefined, now: number): void {
+  if (toldPace.get(title) === since) return;
+  toldPace.set(title, since);
+  const left = (until ?? since + 60_000) - now;
+  if (left > 0) pace().limited({ service: 'ai' }, until === undefined ? undefined : left);
+}
+
 /** What the chat of `title` is doing now (read from disk). Undefined: not a recorded agent chat, or nothing readable. Never throws. */
 export async function readChatActivity(title: string, now = Date.now()): Promise<ChatActivity | undefined> {
   try {
     const file = await eventsFileOf(title);
     const lines = file ? await tailLines(file) : undefined;
     const out = lines ? chatActivityOf(lines, now) : undefined;
+    if (out?.kind === 'idle' && out.limited) tellPace(title, out.since, out.limited.until, now);
     last.set(title, out);
     return out;
   } catch {

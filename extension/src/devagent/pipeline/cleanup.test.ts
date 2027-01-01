@@ -5,10 +5,10 @@ import '../../testEnv.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { DISABLED_PUSH_URL } from '../../adhoc/chatWorktree.js';
-import { cleanupGitRefusal, cleanupMerged, planBranch, planReview, reviewInUseElsewhere, reviewOwnerFile, type CleanupPorts, type PrFact } from './cleanup.js';
+import { cleanupGitRefusal, cleanupMerged, planBranch, planReview, reviewInUseElsewhere, reviewOwnerFile, usedInWindow, type CleanupPorts, type PrFact } from './cleanup.js';
 import { withRepoLock } from './worktree.js';
 import { SetupState } from './setup.js';
 
@@ -298,6 +298,30 @@ test('closed without a merge: removed only while origin has the branch and the l
   }
 });
 
+test('closed without a merge, and commits pushed after it closed: this clone still lists the branch on origin, no pull request holds them, so they stay', async () => {
+  const w = world();
+  try {
+    w.git.addWorktree(WT, BR);
+    w.git.remotes.set(BR, H);
+    w.git.merged.add(BR); // git itself would take -d
+    w.prs.set(BR, [{ number: 5, state: 'closed', headSha: 'c'.repeat(40) }]);
+    await recordRun(w);
+    const s = await cleanupMerged(w.ports);
+    assert.deepEqual(s.removed, []);
+    assert.match(s.kept.join('\n'), /has commits that are not on the remote/);
+  } finally {
+    w.done();
+  }
+});
+
+test('a worktree is in use when it, or a folder in it, is open, or a file in it is unsaved; the folder above it is not', () => {
+  const wt = resolve('/work/app-worktrees/ABC-1');
+  assert.equal(usedInWindow(wt, [wt], []), true);
+  assert.equal(usedInWindow(wt, [join(wt, 'packages', 'web')], []), true);
+  assert.equal(usedInWindow(wt, [], [join(wt, 'src', 'a.ts')]), true);
+  assert.equal(usedInWindow(wt, [dirname(wt), `${wt}-other`], [resolve('/work/app/src/a.ts')]), false);
+});
+
 test('a worktree removed earlier (after delivery): the merged branch goes and the record is forgotten; already all gone: only forgotten', async () => {
   const w = world();
   try {
@@ -446,5 +470,25 @@ test('A review copy another window may still use is kept; an owner marker decide
     void utimesSync;
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a commit made on the branch after its pull request was checked keeps the branch', async () => {
+  const w = world();
+  try {
+    w.git.addWorktree(WT, BR);
+    w.prs.set(BR, [{ number: 5, state: 'merged', headSha: H }]);
+    await recordRun(w);
+    const run = w.ports.runner.run;
+    w.ports.runner.run = async (cmd, args, opts) => {
+      const r = await run(cmd, args, opts);
+      if (args[0] === 'branch' && args[1] === '-d') w.git.heads.set(BR, H2); // someone commits right then
+      return r;
+    };
+    const s = await cleanupMerged(w.ports);
+    assert.ok(w.git.heads.has(BR));
+    assert.match(s.kept.join('\n'), /it has a new commit since its pull request was checked/);
+  } finally {
+    w.done();
   }
 });

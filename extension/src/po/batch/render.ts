@@ -26,6 +26,8 @@ import { BATCH_STEPS, type BatchViewData, type GapGroup } from './service.js';
 import type { ShapeKind } from './shape.js';
 
 export interface BatchViewState {
+  /** The page Back goes to, by its name. */
+  backTo?: string;
   data: BatchViewData;
   projectName?: string;
   lists?: ProjectLists;
@@ -436,7 +438,7 @@ function sharedBlock(s: BatchViewState): string {
 // ---------------------------------------------------------------------------------------------------------------------- the views
 
 const crumbOf = (s: BatchViewState, here: string): string =>
-  poCrumb({ back: { label: 'Overview' }, ...(s.ticket ? { trail: [{ label: s.data.record.id, act: 'po-batch', data: 'whole' }] } : {}), here, ...(s.filled ? { right: filledTag(s.filled) } : {}) });
+  poCrumb({ back: { label: s.backTo ?? 'Overview' }, ...(s.ticket ? { trail: [{ label: s.data.record.id, act: 'po-batch', data: 'whole' }] } : {}), here, ...(s.filled ? { right: filledTag(s.filled) } : {}) });
 
 /** The whole batch: the header first, then What's left beside the question card and the tickets. */
 export function renderBatch(s: BatchViewState): string {

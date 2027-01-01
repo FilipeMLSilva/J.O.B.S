@@ -28,7 +28,7 @@ export const walk = (dir) => {
 export const TICKET_MODEL = [
   { match: 'refining a development ticket', answer: 'Replace the deprecated `request` HTTP client in src/client.js with the built-in fetch, drop it from package.json, keep the existing tests green. Files named: src/client.js, package.json.', label: 'ticket brief (refine)' },
   {
-    match: 'careful developer making a small change',
+    match: 'careful developer making a small change|You are the developer of a planned change',
     answer: {
       summary: 'Replace the deprecated request client with built-in fetch and drop the dependency.',
       plan: ['Rewrite src/client.js on fetch', 'Remove request from package.json'],
@@ -43,6 +43,17 @@ export const TICKET_MODEL = [
     match: 'checking a change against its acceptance criteria',
     answer: { verdicts: [{ acc: 'ACC-1', met: true, reason: 'src/client.js has no require(request): read the file.' }, { acc: 'ACC-2', met: true, reason: 'package.json lists no dependencies: read the file.' }, { acc: 'ACC-3', met: true, reason: 'src/client.js calls the built-in fetch: read the file.' }, { acc: 'ACC-4', met: true, reason: 'the test run in the prompt passed.' }] },
     label: 'ticket checker',
+  },
+  { match: 'You are the self-reviewer of a coding pipeline', answer: { verdict: 'pass', summary: 'The client uses fetch and the dependency is gone.', criteria: [], findings: [] }, label: 'self-review' },
+  {
+    match: 'You are the Testing step. For each acceptance criterion',
+    answer: { plan: ['ACC-1', 'ACC-2', 'ACC-3', 'ACC-4'].map((acc) => ({ acc, status: 'probe', approach: 'run the tests', how: 'the package tests cover the client', commands: ['npm test'], manual: 'read src/client.js' })) },
+    label: 'testing: what to run',
+  },
+  {
+    match: 'You are the Testing step. J.O.B.S ran the commands',
+    answer: { verdicts: ['ACC-1', 'ACC-2', 'ACC-3', 'ACC-4'].map((acc) => ({ acc, status: 'proven', how: 'npm test passed', manual: 'read src/client.js' })) },
+    label: 'testing: what it showed',
   },
 ];
 

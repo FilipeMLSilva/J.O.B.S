@@ -44,7 +44,7 @@ import { liveCheck } from '../devagent/liveCheck.js';
 import { notifyService } from '../notify/register.js';
 import { FileRunMemory, ticketHash } from '../devagent/pipeline/runMemory.js';
 import { getModelServices } from '../models/register.js';
-import { suspendedReason } from '../autonomy/state.js';
+import { flowIsAtWork, suspendedReason } from '../autonomy/state.js';
 import { FileItsmLinkStore, ItsmLinks } from '../itsm/links.js';
 import { shortPrRef } from '../review/siblings.js';
 import { sessionLog } from './session.js';
@@ -84,6 +84,8 @@ import { discoverCheckouts } from '../devagent/pipeline/repoDiscover.js';
 import { readRouting } from '../live/settings.js';
 import type { PrActions } from '../viewers/prActions.js';
 import { SETUP_TOOLS } from './setupTools.js';
+import { FLOW_TOOLS } from '../flows/agentTools.js';
+import { FLOW_CHAT_TITLE } from '../flows/chat.js';
 import { ITSM_TOOLS, itsmChatOf } from './itsmTools.js';
 import { ATLASSIAN_TOOLS } from './atlassianTools.js';
 import { AWS_TOOLS } from './awsTools.js';
@@ -476,13 +478,22 @@ export function registerLmTools(
     if (picked === REFINE_POST_OPTIONS.post && !person && !(a.action === 'approve' && a.auto)) return void L.refineStage(t.key, 'draft', 'a yes from a chat nobody has open is not a yes from the person: record it again and the person answers on the card');
     if (picked === REFINE_POST_OPTIONS.change) return void L.refineStage(t.key, 'investigate', `sent back to change it${a.action === 'revise' ? `: ${a.instructions}` : ''}`);
     if (picked !== REFINE_POST_OPTIONS.post) return L.finishRefine(t.key, 'not-posted', 'you chose not to post it; the refinement stays in the chat');
+    await postRefinement(t, L, '');
+  };
+  /** Posts it and closes its record; why it was not posted, or undefined. */
+  const postRefinement = async (t: TechRefinement, L: NonNullable<ReturnType<typeof workLedger>>, by: string): Promise<string | undefined> => {
     L.refineStage(t.key, 'post', 'posting the comment on the ticket');
     const refiner = backlogRefiner();
-    if (!refiner) return L.finishRefine(t.key, 'failed', 'the ticket services were not ready, so nothing was posted: record it again in a moment');
-    const out = await refiner.postTechnicalRefinement(t, { approvals: answeredOnQuestion((l) => console.log(l)) }).catch((err: unknown) => ({ status: 'error' as const, message: err instanceof Error ? err.message : String(err) }));
+    if (!refiner) {
+      const why = 'the ticket services were not ready, so nothing was posted: record it again in a moment';
+      L.finishRefine(t.key, 'failed', why);
+      return why;
+    }
+    const out = await refiner.postTechnicalRefinement(t, { approvals: answeredOnQuestion((l) => console.log(`${by}${l}`)) }).catch((err: unknown) => ({ status: 'error' as const, message: err instanceof Error ? err.message : String(err) }));
     if (out.status === 'written') L.finishRefine(t.key, 'posted', `${techRefinementLine(t)}. ${out.note ?? 'The product owner sees it as Refined.'}`);
     else L.finishRefine(t.key, 'failed', `not posted: ${out.message}`);
     notifyService()?.raise({ type: 'completion', item: t.key, title: t.key, text: out.status === 'written' ? `Refinement posted on ${t.key}` : `The refinement of ${t.key} was not posted`, tone: out.status === 'written' ? 'good_news' : 'needs_you', target: { command: 'jobs.cockpit.select', args: { key: t.key }, kind: 'pipeline', item: t.key } });
+    return out.status === 'written' ? undefined : out.message;
   };
   context.subscriptions.push({ dispose: () => (unbindDecisions(), unbindAsks(), setDecisionLog(undefined)) });
   /** Follows an agent's question: at once with ask_user instructions when the person is in the chat, else until it is answered (or the cap). */
@@ -708,6 +719,11 @@ export function registerLmTools(
       const registry = gateRegistry();
       // a draft recorded again replaces the one still waiting for its Approve
       for (const g of registry.pendingFor(t.key)) if (g.ask?.purpose === 'refine-post') registry.answer(g.runId, g.gateId, { action: 'decline' }, 'replaced: recorded again');
+      // With Flow at work the refinement is one of the small Jira writes the person agreed to when they started it; a chat they sit in still asks them
+      if (L && flowIsAtWork() && where?.present !== true) {
+        const why = await postRefinement(t, L, '[Flow is at work] ');
+        return why !== undefined ? `The refinement of ${t.key} was not posted: ${why}` : `Posted on ${t.key}: Flow is at work, so J.O.B.S posts it by itself. Nothing else to do here.`;
+      }
       const label = vscode.workspace.getConfiguration('jobs.po').get<{ refineByDevs?: string }>('lifecycle')?.refineByDevs?.trim() || undefined;
       const spec = refinePostAsk(t, label);
       const rec = L?.list().find((r) => r.id === L.agentId('refine', { key: t.key }));
@@ -1087,6 +1103,17 @@ export function registerLmTools(
               return { invocationMessage: `J.O.B.S: ${def.name}`, confirmationMessages: { title: c.title, message: c.message } };
             }
           : undefined,
+      }),
+    );
+  }
+  // The two tools of J.O.B.S Flow. They read, and show a proposal the person keeps or discards on the canvas, so neither asks before it runs.
+  for (const def of FLOW_TOOLS) {
+    context.subscriptions.push(
+      contextToolRegistrar(context).register(def.name, {
+        async invoke(options) {
+          captureChat(FLOW_CHAT_TITLE, options.toolInvocationToken, { needExpected: true });
+          return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(await def.run((options.input ?? {}) as Record<string, unknown>))]);
+        },
       }),
     );
   }

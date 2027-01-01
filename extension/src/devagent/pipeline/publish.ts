@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { createApprovalPort, saidNo, AUTONOMOUS_SETTING, type ApprovalPort, type AutonomousRecord } from '../../autonomy/approvals.js';
 import type { PublishLifecycle } from '../../jira/lifecycleFeed.js';
 import type { CommandRunner } from '../../live/ports.js';
-import { hasProvenanceMarker, markWrite } from '../../provenance/index.js';
+import { afterProvenanceMarker, hasProvenanceMarker, markWrite } from '../../provenance/index.js';
 import { parseRepoRef } from '../../repoRef.js';
 import type { DevAgentUi } from '../engine.js';
 import { protectedBy } from './branchGuard.js';
@@ -16,6 +16,7 @@ import { skippedLine } from '../../autonomy/perGate.js';
 import { emitPhase } from './progress.js';
 import { provisionedLines } from '../../provision/handover.js';
 import { proofSections, type ProofBundle } from '../../testing/proof.js';
+import { isHandedOver } from '../../acceptance/marks.js';
 import { withUpdates } from './prUpdates.js';
 
 export const DEFAULT_PR_TITLE = '[{TICKET}] - {title}';
@@ -126,7 +127,7 @@ export function renderPrBody(f: VerifiedFacts, diffStat: string): string {
     '',
     // A table, with who proved each criterion (the tests the checker read, a person's tick, an outside proof)
     ...(f.verdicts.length
-      ? ['| Criterion | Result | Proved by | How |', '|---|---|---|---|', ...f.verdicts.map((v) => `| ${v.acc} | ${v.met ? 'Met' : 'Not met'} | ${v.proof ? v.proof.who : v.met ? (f.commands.length ? 'J.O.B.S (the tests and the code)' : 'J.O.B.S (the code; no check ran)') : '-'} | ${(v.proof ? `${v.proof.what}${v.proof.ref ? ` (${v.proof.ref})` : ''}` : v.reason).replace(/\s+/g, ' ').replace(/\|/g, '\\|').slice(0, 300) || '-'} |`)]
+      ? ['| Criterion | Result | Proved by | How |', '|---|---|---|---|', ...f.verdicts.map((v) => `| ${v.acc} | ${isHandedOver(v) ? 'Handed over, not built here' : v.met ? 'Met' : 'Not met'} | ${v.proof ? v.proof.who : isHandedOver(v) ? '-' : v.met ? (f.commands.length ? 'J.O.B.S (the tests and the code)' : 'J.O.B.S (the code; no check ran)') : '-'} | ${(v.proof ? `${v.proof.what}${v.proof.ref ? ` (${v.proof.ref})` : ''}` : v.reason).replace(/\s+/g, ' ').replace(/\|/g, '\\|').slice(0, 300) || '-'} |`)]
       : [f.unverified ? `- not judged: ${f.unverified}` : '- none written on the ticket']),
     '',
     // Beyond the criteria, technically, for the reviewer: where it is and what covers it
@@ -289,6 +290,8 @@ export interface Publisher {
   runId?: string;
   /** Stage M: the one Commit & Push question was already answered (Yes), so the push is not asked again. Absent: the push asks, as before. */
   pushApproval?: PushApproval;
+  /** Flow is at work: a change that is not verified opens its pull request (which says so); the person decides at the merge. */
+  unverifiedGoes?: boolean;
 }
 
 /** The port this publisher decides with: the host's, else one that asks and honours the allow-all setting. */
@@ -458,7 +461,8 @@ async function executeDelivery(p: Publisher, prepared: { sub: Submission; plan: 
     // A description J.O.B.S wrote says
     // what THIS delivery proved; one the person wrote (no J.O.B.S marker) is left as it is
     if (typeof existing.number === 'number' && typeof existing.body === 'string' && hasProvenanceMarker(existing.body) && existing.body.trim() !== body.trim()) {
-      const edited = await p.publish.gh.run('gh', ['pr', 'edit', String(existing.number), '--repo', repo, '--body', body], { cwd: p.publish.cwd }).catch((err: unknown) => ({ code: 1, stdout: '', stderr: messageOf(err) }));
+      const added = afterProvenanceMarker(existing.body); // what a person wrote under it stays
+      const edited = await p.publish.gh.run('gh', ['pr', 'edit', String(existing.number), '--repo', repo, '--body', added ? `${body}\n\n${added}` : body], { cwd: p.publish.cwd }).catch((err: unknown) => ({ code: 1, stdout: '', stderr: messageOf(err) }));
       trace(edited.code === 0 ? `[jobs-devagent] pipeline: the description of ${existing.url} now says what this delivery proved` : `[jobs-devagent] pipeline: the description of ${existing.url} could not be updated (${edited.stderr.trim().slice(0, 200)})`);
     }
     const movedReused = await ticketMove(p, facts.key, { repo, url: existing.url, title });
@@ -473,7 +477,7 @@ async function executeDelivery(p: Publisher, prepared: { sub: Submission; plan: 
     title: `J.O.B.S: open a pull request on ${plan.host}?`,
     repos: [{ repo: plan.repo, files: [`${facts.branch} into ${base}`, title] }],
     label: 'Open pull request',
-    ...unverifiedGuard(facts.unverified),
+    ...unverifiedGuard(p, facts.unverified),
     detail: `Repository: ${repo}\nFrom ${facts.branch} into ${base}\nTitle: ${title}\n\nBody:\n${clip(body, MAX_PROMPT_BODY)}\n\nJ.O.B.S never merges it. The exact command is in ${SUBMISSION_FILE}.${reviewLine ? `\n\n${reviewLine}` : ''}`,
   });
   sub.pr.approval = prQ.approval;
@@ -541,7 +545,7 @@ async function ghAsking<T>(p: Omit<Publisher, 'git'>, plan: Plan, what: string, 
       title: `J.O.B.S: ${what} failed. Try again?`,
       repos: [{ repo: plan.repo, files: [`${plan.facts.branch} into ${plan.base}`] }],
       label: 'Try again',
-      ...unverifiedGuard(plan.facts.unverified),
+      ...unverifiedGuard(p, plan.facts.unverified),
       detail: `${done.why}\n\n${plan.facts.branch} is pushed. Fix the cause (the \`gh\` sign-in, the network), then try again; or stop here.`,
     });
     if (again.answer.action === 'revise') return { revise: again.answer.instructions };
@@ -751,7 +755,7 @@ async function executeBatch(
         .map((x) => `${x.d.repo}\nRepository: ${x.plan.repo}\nFrom ${x.plan.facts.branch} into ${x.plan.base}\nTitle: ${x.plan.title}\n\nBody:\n${clip(x.plan.body, Math.max(400, Math.floor(MAX_PROMPT_BODY / need.length)))}`)
         .join('\n\n')}\n\nJ.O.B.S never merges them. The exact commands are in ${SUBMISSION_FILE}.${reviewLine ? `\n\n${reviewLine}` : ''}`,
       label: need.length === 1 ? 'Open pull request' : 'Open pull requests',
-      ...unverifiedGuard(need.map((x) => x.d.facts.unverified).find((u) => u?.trim())),
+      ...unverifiedGuard(p, need.map((x) => x.d.facts.unverified).find((u) => u?.trim())),
       repos: need.map((x) => ({ repo: x.d.repo, files: [`${x.plan.facts.branch} into ${x.plan.base}`, x.plan.title] })),
     });
     for (const x of need) x.sub.pr.approval = prQ.approval;
@@ -803,8 +807,8 @@ export const NO_REVIEWER_NOTE = 'Self-Review not run (no reviewer in this host)'
 /**
  * A pull request for a change that is not verified is the person's to open; nobody answers it for them.
  */
-function unverifiedGuard(unverified: string | undefined): { guard?: string } {
-  return unverified?.trim() && unverified !== NO_REVIEWER_NOTE ? { guard: `the change is not verified (${unverified.trim().slice(0, 200)})` } : {};
+function unverifiedGuard(p: Pick<Publisher, 'unverifiedGoes'>, unverified: string | undefined): { guard?: string } {
+  return !p.unverifiedGoes && unverified?.trim() && unverified !== NO_REVIEWER_NOTE ? { guard: `the change is not verified (${unverified.trim().slice(0, 200)})` } : {};
 }
 
 /** How many times a rejected push (or a failed `gh` step) is put to the person before the run ends on it. */

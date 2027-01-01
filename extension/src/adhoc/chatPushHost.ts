@@ -4,6 +4,7 @@
 import { promises as fsp } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { quarantine, writeAtomic } from '../resilience/storage.js';
 import { createHash } from 'node:crypto';
 import { docsGap, layoutOf } from '../devagent/pipeline/docsLayout.js';
 import { checkTimeoutMs, failureOf, type CheckRunner } from '../devagent/pipeline/checks.js';
@@ -212,25 +213,33 @@ export function withJobPlan(pipelinePlan: string, job: string | undefined): stri
   ].join('\n\n');
 }
 
+let decisionWrites: Promise<void> = Promise.resolve();
+
 /** The decisions store (one JSON file, by ticket) and the gate the person confirms each one on. */
 function decisionsPort(d: ChatPushHostDeps, file: string): NonNullable<ChatPushPorts['decisions']> {
   const readAll = async (): Promise<Record<string, { text: string; at: number }[]>> => {
+    const text = await fsp.readFile(file, 'utf8').catch(() => undefined);
+    if (text === undefined) return {};
     try {
-      const v = JSON.parse(await fsp.readFile(file, 'utf8')) as unknown;
-      return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, { text: string; at: number }[]>) : {};
+      const v = JSON.parse(text) as unknown;
+      if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, { text: string; at: number }[]>;
     } catch {
-      return {};
+      // put aside below, never written over
     }
+    quarantine('the decisions on a ticket', file, 'it is not the JSON J.O.B.S wrote');
+    return {};
   };
   return {
     read: async (key) => ((await readAll())[key.toUpperCase()] ?? []).filter((x) => typeof x?.text === 'string').map((x) => x.text),
-    add: async (key, text) => {
-      const all = await readAll();
-      const k = key.toUpperCase();
-      if (!(all[k] ?? []).some((x) => x.text === text)) all[k] = [...(all[k] ?? []), { text, at: Date.now() }];
-      await fsp.mkdir(dirname(file), { recursive: true });
-      await fsp.writeFile(file, `${JSON.stringify(all, null, 2)}\n`);
-    },
+    // one at a time, and whole or not at all: two pushes at once lose no decision, and a closed window leaves no half file
+    add: (key, text) =>
+      (decisionWrites = decisionWrites.catch(() => undefined).then(async () => {
+        const all = await readAll();
+        const k = key.toUpperCase();
+        if (!(all[k] ?? []).some((x) => x.text === text)) all[k] = [...(all[k] ?? []), { text, at: Date.now() }];
+        await fsp.mkdir(dirname(file), { recursive: true });
+        await writeAtomic('the decisions on a ticket', file, `${JSON.stringify(all, null, 2)}\n`);
+      })),
     confirm: async (c) => {
       const opened = d.registry().register({
         runId: `${gateRunId(c.worktree, c.branch)}-decision`,
@@ -379,7 +388,11 @@ export function createChatPushTool(d: ChatPushHostDeps): (input: { worktree: str
           : `The plain git push is now disabled in ${input.worktree} (only there: your own checkout is unchanged). Next, before editing anything: read each comment and the code it points at, then record your plan with jobsPushChatJob action "plan". When the work is committed, call it with action "send": J.O.B.S checks it, asks the person, and pushes it itself.`
         : `Not guarded: ${g.reason}`;
     }
-    const pushed = await pushChatJob({ ...ports, note }, { worktree: input.worktree, ...(input.key ? { key: input.key } : {}), ...(input.decision ? { decision: input.decision } : {}) });
+    const pushed = await pushChatJob({ ...ports, note }, {
+      worktree: input.worktree,
+      // "no job matches" is not "no plan is needed": the person is told, and answers
+      ...(ledger?.chatJobPlanned && planned === undefined ? { caution: 'No running chat job of J.O.B.S matches this worktree, so no plan was recorded for this work.' } : {}),
+      ...(input.key ? { key: input.key } : {}), ...(input.decision ? { decision: input.decision } : {}) });
     // A push after the pull request was opened is said in its description (only one J.O.B.S wrote)
     if (pushed.status !== 'pushed') return describeChatPush(pushed);
     const updated = await refreshPrDescription(

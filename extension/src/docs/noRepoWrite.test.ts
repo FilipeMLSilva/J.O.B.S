@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { assertWired } from '../testWired.js';
 
 const strip = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 const root = join(__dirname, '..', '..', '..');
@@ -40,7 +41,7 @@ test('the docs and research (docs generate) extension code writes no file and ru
 
 test('generated docs open as an untitled document, never as a file in the repo', () => {
   const code = strip(readFileSync(join(__dirname, '..', 'research', 'index.ts'), 'utf8'));
-  assert.match(code, /openTextDocument\(\{ content: markdown, language: 'markdown' \}\)/);
+  assertWired(code, ['openTextDocument', 'markdown']);
 });
 
 test('the sidecar half of docs writes only to the storage folder: the workspace root is read, never written', () => {

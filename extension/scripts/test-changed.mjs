@@ -40,14 +40,17 @@ const inGraph = (f) => isTs(f) && GRAPH_ROOTS.some((r) => f.startsWith(`${r}/`))
 export function scansOwnFolder(text) {
   return /readdirSync|globSync|\.glob\(|readdir\(/.test(text) && /__dirname|import\.meta\.url|fileURLToPath|process\.cwd\(\)/.test(text);
 }
-/** A test that reaches OUT of its own folder to scan the tree (the always-run set must contain it, or the guard test fails). */
+/** A test that reaches OUT of its own folder to scan the tree (it joins the always-run set by itself, unless exempt). */
 export function scansWholeTree(text) {
   return scansOwnFolder(text) && (/\.\.['"],\s*['"]\.\.|['"]\.\.\/\.\./.test(text) || /walk\(|listSrc\(|srcFiles|allSources|sourceFiles/.test(text) || /join\(__dirname,\s*['"]\.\.['"]\)\s*,|resolve\(__dirname,\s*['"]\.\.['"]/.test(text));
 }
 
+/** The always-run set: the tests found scanning the tree, plus the listed ones the rule above cannot see, minus the exempt. */
 export function loadAlways(root) {
-  const f = path.join(root, 'extension', 'scripts', 'test-always.json');
-  return JSON.parse(fs.readFileSync(f, 'utf8')).always.map((e) => e.test);
+  const doc = JSON.parse(fs.readFileSync(path.join(root, 'extension', 'scripts', 'test-always.json'), 'utf8'));
+  const exempt = new Set(doc.exempt.map((e) => e.test));
+  const found = listGraphFiles(root).filter((t) => isTest(t) && !exempt.has(t) && scansWholeTree(fs.readFileSync(path.join(root, t), 'utf8')));
+  return [...new Set([...doc.always.map((e) => e.test), ...found])].sort();
 }
 
 /** deps: file -> Set of files it imports (only graph files). */

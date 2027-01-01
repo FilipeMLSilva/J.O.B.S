@@ -184,10 +184,13 @@ export class RunLedger {
    */
   private sampleKey(key: string): void {
     const k = key.toUpperCase();
-    const base = this.chatBase.get(k);
-    if (base === undefined) return;
+    const mine = this.chatBase.get(k);
+    if (mine === undefined) return;
     const now = this.readChats(key);
-    if (now === undefined) return;
+    if (now === undefined || Math.abs(now - mine) < 0.01) return;
+    // another window on this storage may have charged these turns already: the log's last baseline counts, not the one this window remembers
+    const base = this.storedBase(k) ?? mine;
+    this.chatBase.set(k, base);
     if (now < base) {
       this.emit({ t: 'chatbase', key: k, at: this.now(), credits: now });
       return;
@@ -198,6 +201,18 @@ export class RunLedger {
       .sort((a, b) => b.at - a.at)[0];
     if (!run) return;
     this.emit({ t: 'cost', id: run.id, at: this.now(), step: CHAT_STEP, model: CHAT_STEP, usd: (now - base) * USD_PER_CREDIT, chat: now });
+  }
+
+  /** The baseline of a ticket's chats as the log has it now, with what other windows wrote. */
+  private storedBase(k: string): number | undefined {
+    const ids = new Map<string, string>();
+    let base: number | undefined;
+    for (const e of this.d.store.load()) {
+      if (e.t === 'begin') ids.set(e.id, e.key.toUpperCase());
+      else if (e.t === 'chatbase') base = e.key.toUpperCase() === k ? e.credits : base;
+      else if (typeof e.chat === 'number' && ids.get(e.id) === k) base = e.chat;
+    }
+    return base;
   }
 
   /** Reads the chats of every ticket whose newest run was active within CHAT_WINDOW_MS. Never throws. */

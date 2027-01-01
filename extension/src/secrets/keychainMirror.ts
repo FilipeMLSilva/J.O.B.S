@@ -3,9 +3,9 @@
 // person had to paste their Jira and Confluence tokens again after every such update.
 //
 // The long-lived tokens are mirrored into the operating system's own keychain, outside the extension's install: the macOS login keychain
-// (`security`) or the Secret Service on Linux (`secret-tool`). On start, a token SecretStorage lacks is put back from the mirror; a token stored
+// (`security`), the Secret Service on Linux (`secret-tool`) or, since 2.6.0, Windows' Credential Manager (`jobs-helper`). On start, a token SecretStorage lacks is put back from the mirror; a token stored
 // or deleted in SecretStorage is mirrored or removed. The token never goes on a command line (it goes through stdin) and never into a file,
-// a log line or a message. Windows has no stdin-only keychain CLI, so the mirror is off there. `vscode`-free: the process runner is a port.
+// a log line or a message. `vscode`-free: the process runner is a port.
 
 export const KEYCHAIN_SERVICE = 'J.O.B.S';
 
@@ -37,7 +37,7 @@ function quoted(v: string): string | undefined {
 }
 
 /** The mirror for this platform, or undefined where there is none. */
-export function keychainMirror(platform: NodeJS.Platform, runner: MirrorRunner): KeychainMirror | undefined {
+export function keychainMirror(platform: NodeJS.Platform, runner: MirrorRunner, helper?: string): KeychainMirror | undefined {
   if (platform === 'darwin') {
     return {
       get: async (key) => {
@@ -64,6 +64,17 @@ export function keychainMirror(platform: NodeJS.Platform, runner: MirrorRunner):
       },
       set: async (key, value) => (await runner.run('secret-tool', ['store', `--label=${KEYCHAIN_SERVICE} ${key}`, 'service', KEYCHAIN_SERVICE, 'account', key], value)).code === 0,
       remove: async (key) => void (await runner.run('secret-tool', ['clear', 'service', KEYCHAIN_SERVICE, 'account', key])),
+    };
+  }
+  // Windows has no keychain program that takes a value from stdin: J.O.B.S's own small one does (jobs-helper), for this person's Credential Manager
+  if (platform === 'win32' && helper) {
+    return {
+      get: async (key) => {
+        const r = await runner.run(helper, ['secret', 'get', key]);
+        return r.code === 0 && r.stdout ? r.stdout : undefined;
+      },
+      set: async (key, value) => (await runner.run(helper, ['secret', 'set', key], value)).code === 0,
+      remove: async (key) => void (await runner.run(helper, ['secret', 'remove', key])),
     };
   }
   return undefined;

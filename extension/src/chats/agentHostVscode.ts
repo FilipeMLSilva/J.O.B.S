@@ -11,6 +11,7 @@ import { noteTurn, readTurns } from '../budget/turnLog.js';
 import { workLedger } from '../cockpit/ledgerHub.js';
 import { notifyService } from '../notify/register.js';
 import { noteReplacedChat } from './archivedChat.js';
+import { settledApprovals } from './switch.js';
 import { approvalsOf, BackgroundChats, connectAhp, parseEntry, type PluginRef, type ToolDecl } from './agentHost.js';
 
 let chats: BackgroundChats | undefined;
@@ -56,6 +57,7 @@ export function backgroundChats(context: vscode.ExtensionContext): BackgroundCha
     },
     replaced: (title, oldUri) => noteReplacedChat(title, oldUri),
     // The chats J.O.B.S opens start on Allow all unless `jobs.dispatch.chatApprovals` says otherwise
+    approvalsSettled: settledApprovals(context.globalState),
     approvals: () => approvalsOf(vscode.workspace.getConfiguration('jobs.dispatch').get<string>('chatApprovals', 'allowAll')),
     invoke: async (name, input, signal) => {
       const id = byRef.get(name);

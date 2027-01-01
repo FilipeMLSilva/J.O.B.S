@@ -86,9 +86,9 @@ export class CreateView {
     return d !== undefined && d.status !== 'created';
   }
 
-  html(id: string): string {
+  html(id: string, backTo?: string): string {
     const st = this.state(id);
-    return st ? renderCreate(st) : '';
+    return st ? renderCreate(backTo ? { ...st, backTo } : st) : '';
   }
 
   /** The template's sections alone, for a batch ticket followed on its own (its header and decision card are the batch's). */

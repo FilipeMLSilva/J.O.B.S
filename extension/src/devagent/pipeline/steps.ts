@@ -42,9 +42,10 @@ const QUESTION_ONLY: ReadonlySet<RunStep['id']> = new Set([]);
 export const CHECKOUT_STEP: RunStep = { id: 'checkout-pull', label: 'Checkout & Pull' };
 
 /** The run's step list, fixed from the skips as they are when the run STARTS. A takeover run starts with Checkout & Pull. */
-export function buildSteps(skips: SkipSettings, opts: { takeover?: boolean } = {}): RunStep[] {
+export function buildSteps(skips: SkipSettings, opts: { takeover?: boolean; /** Left out in the person's flow "Develop a ticket": they are not on the bar. */ without?: readonly string[] } = {}): RunStep[] {
   const out: RunStep[] = opts.takeover ? [{ ...CHECKOUT_STEP }] : [];
   for (const def of STEP_DEFS) {
+    if (opts.without?.includes(def.id)) continue;
     const skip = SKIP_OF[def.id];
     const skipped = skip !== undefined && skips[skip];
     if (skipped && QUESTION_ONLY.has(def.id)) continue;

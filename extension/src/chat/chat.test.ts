@@ -215,7 +215,7 @@ test('/inbox: reads the inbox through the inbox tool in either mode', async () =
     const h = host({ mode });
     await ask(h, 'inbox');
     assert.deepEqual(h.tools.map((t) => t.name), ['jobs_inbox']);
-    assert.match(h.text(), /1 PR\(s\)/);
+    assert.match(h.text(), /1 ticket and 1 pull request/);
     assert.ok(h.buttons.includes('jobs.openInbox'));
   }
 });

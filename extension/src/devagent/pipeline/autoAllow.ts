@@ -4,6 +4,9 @@
 // setting only while it is remembered, so a value edited into settings.json by hand still has to be confirmed before it
 // does anything. Turning the setting off forgets the confirmation. Pure over its ports; no `vscode` import.
 
+/** Where the confirmation is remembered (global state). */
+export const AUTO_ALLOW_ACK_KEY = 'jobs.dev.autoAllowAccepted';
+
 export interface AutoAllowPorts {
   /** Has the person confirmed the warning for the setting's current "on" period? */
   acked(): boolean;

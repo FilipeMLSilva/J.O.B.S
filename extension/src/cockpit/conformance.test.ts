@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { COCKPIT_CSS as CSS, renderQueue, renderTopLeft, renderTopRight, renderFocusRegion } from './render.js';
 import { startViewOf } from './startControl.js';
+import { assertWired } from '../testWired.js';
 
 const NOW = Date.parse('2026-10-18T12:00:00Z');
 const queue = buildQueue({
@@ -59,11 +60,11 @@ test('top bar: the bell chip sits before Stop all, has no count span at 0, is hi
 // Changed ON PURPOSE: J.O.B.S's own page at its Autonomous mode card, not VS Code's settings editor. the card moved to the Agents screen.
 test('the Autonomous chip opens the J.O.B.S Agents screen at the Autonomous mode card, not a drop-down and not VS Code\'s settings editor', () => {
   const panel = readFileSync(join(__dirname, 'panel.ts'), 'utf8');
-  assert.match(panel, /case 'autonomous':[\s\S]{0,500}'jobs\.openAgents', \{ section: 'autonomy' \}/);
+  assertWired(panel, ['autonomous', 'jobs.openAgents', 'autonomy']);
   assert.doesNotMatch(panel.slice(panel.indexOf("case 'autonomous':"), panel.indexOf("case 'autonomous':") + 600), /'jobs\.openSettings', \{ section: 'autonomy' \}/);
   assert.doesNotMatch(panel.slice(panel.indexOf("case 'autonomous':"), panel.indexOf("case 'autonomous':") + 600), /workbench\.action\.openSettings/);
   // The switch is shown at once and the clicked mode is what is asked for
-  assert.match(panel, /case 'mode': \{[\s\S]{0,900}'jobs\.toggleMode', want\)/);
+  assertWired(panel, ['mode', 'jobs.toggleMode']);
 });
 
 test('queue: a full-width freshness button, a segmented All/Tickets/PRs/Backlog, labelled groups, compact rows with a dot, key + meta over the title', () => {
@@ -124,4 +125,20 @@ test('The budget and ITSM refresh on the same triggers as PRs and tickets (open,
   assert.match(panel, /onInboxPoll\(\(manual\) => void budgetRefresh\.trigger/);
   assert.match(panel, /onInboxPoll\(\(manual\) => void itsmRefresh\.trigger/);
   assert.match(panel, /Promise\.allSettled\(\[prsRefresh\.trigger\('manual'\), ticketsRefresh\.trigger\('manual'\), itsmRefresh\.trigger\('manual'\), budgetRefresh\.trigger\('manual'\)\]\)/, 'Refresh starts all four at once');
+});
+
+// CHANGELOG 2.4.2: a PO chip and the Start button share the class name `lab`, and the chip's dark ground showed through. Whatever rule is added later, the one that wins must draw plain text.
+test('the label of Start is plain text in the button, never a chip', () => {
+  const rules = [...CSS.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, sel, body]) => sel!.split(',').map((s) => ({ sel: s.trim(), body: body! })));
+  const win = (prop: string): string | undefined => {
+    let best: { w: number; v: string } | undefined;
+    for (const r of rules) {
+      if (!/^(?:button)?(?:\.start(?:\.\w+)?\s+)?(?:span)?\.lab$/.test(r.sel)) continue;
+      const v = [...r.body.matchAll(new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`, 'g'))].at(-1)?.[1]?.trim();
+      const w = (r.sel.match(/\./g) ?? []).length;
+      if (v !== undefined && (!best || w >= best.w)) best = { w, v };
+    }
+    return best?.v;
+  };
+  assert.deepEqual([win('background'), win('color'), win('padding')], ['none', 'inherit', '0']);
 });

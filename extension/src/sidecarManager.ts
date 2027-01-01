@@ -10,6 +10,7 @@ import { connectLocal, listenLocal, type LocalServer, type LocalSocket } from '.
 import { FrameDecoder, JsonRpcConnection, RpcError, encodeFrame, type RequestHandler } from './rpc.js';
 import { asModelRequestParams, type ModelProvider } from './modelProvider.js';
 import { PROTOCOL_VERSION } from './protocol.js';
+import { inScopeOf, withScope } from './sidecarScope.js';
 import type { SidecarLock } from './lock.js';
 import type { SidecarCommand } from './sidecarCommand.js';
 
@@ -318,7 +319,7 @@ export class SidecarManager {
 
     const connection = new JsonRpcConnection({ write: (chunk) => child.stdin.write(chunk) });
     connection.onRequest('model/request', (params) =>
-      this.options.modelProvider.requestCompletion(asModelRequestParams(params)),
+      inScopeOf(params, (p) => this.options.modelProvider.requestCompletion(asModelRequestParams(p))),
     );
     for (const [method, handler] of this.extraHandlers) {
       connection.onRequest(method, handler);
@@ -424,6 +425,7 @@ export class SidecarManager {
 
   /** Send a request to the sidecar, waiting for readiness (through restarts) first. */
   async request<T = unknown>(method: string, params: unknown): Promise<T> {
+    const scoped = method === 'ping' ? params : withScope(params);
     await this.ready();
     if (!this.connection) {
       throw new Error('sidecar has no active connection');
@@ -432,7 +434,7 @@ export class SidecarManager {
     const token = method === 'ping' ? undefined : ++this.busySeq;
     if (token !== undefined) this.busy.set(token, Date.now());
     try {
-      return await this.connection.sendRequest<T>(method, params);
+      return await this.connection.sendRequest<T>(method, scoped);
     } finally {
       if (token !== undefined) this.busy.delete(token);
     }

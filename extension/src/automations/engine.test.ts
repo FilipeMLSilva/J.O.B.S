@@ -379,3 +379,53 @@ test('delete removes the recipe and its state; pause stops Run-now neither', asy
   assert.equal(engine.list().length, 0);
   assert.equal(h.store.state.fetch, undefined);
 });
+
+test('two windows on one storage folder: each due time and each event runs once, in one of them', async () => {
+  const pr: Recipe = fetchRecipe({ id: 'on-pr', name: 'On a new PR', trigger: { type: 'event', event: 'prOpened' } });
+  const recipes = [fetchRecipe(), pr];
+  const one = makeHarness(recipes, utc('2026-10-01T09:59:00Z'));
+  const two = makeHarness(recipes, utc('2026-10-01T09:59:00Z'));
+  two.ports.store = one.store; // the same folder; each window keeps its own memory
+  const a = new AutomationEngine(one.ports);
+  const b = new AutomationEngine(two.ports);
+  await Promise.all([a.start(), b.start()]);
+  const runs = () => one.executed.length + two.executed.length;
+  one.clock.ms = two.clock.ms = utc('2026-10-01T10:00:05Z');
+  await Promise.all([a.tick(), b.tick()]);
+  assert.equal(runs(), 1, 'ten o\'clock, once');
+  await Promise.all([a.onEvent('prOpened', '41'), b.onEvent('prOpened', '41')]);
+  assert.equal(runs(), 2, 'one pull request, one run');
+  await b.onEvent('prOpened', '42');
+  assert.equal(runs(), 3, 'the next one is a new start');
+  one.clock.ms = two.clock.ms = utc('2026-10-02T10:00:05Z');
+  await Promise.all([a.tick(), b.tick()]);
+  assert.equal(runs(), 4, 'the next day, once again');
+});
+
+test('a run missed by two windows is caught up, and told, once', async () => {
+  const before = makeHarness([fetchRecipe()], utc('2026-10-01T08:00:00Z'));
+  const first = new AutomationEngine(before.ports);
+  await first.start();
+  first.stop();
+  const other = makeHarness([fetchRecipe()], utc('2026-10-01T13:20:00Z'));
+  other.ports.store = before.store;
+  before.clock.ms = utc('2026-10-01T13:20:00Z');
+  await Promise.all([new AutomationEngine(before.ports).start(), new AutomationEngine(other.ports).start()]);
+  assert.equal(before.executed.length + other.executed.length, 1);
+  assert.equal([...before.notices, ...other.notices].filter((n) => n.message.includes('while VS Code was not running')).length, 1);
+});
+
+test('a start that cannot be claimed says so and holds back only its own recipe', async () => {
+  const h = makeHarness([fetchRecipe({ id: 'one', name: 'One' }), fetchRecipe({ id: 'two', name: 'Two' })], utc('2026-10-01T09:59:30Z'));
+  const claim = h.store.claim.bind(h.store);
+  h.store.claim = async (key) => {
+    if (key.startsWith('time|one|')) throw new Error('EIO');
+    return claim(key);
+  };
+  const engine = new AutomationEngine(h.ports);
+  await engine.start();
+  h.clock.ms = utc('2026-10-01T10:00:05Z');
+  await engine.tick();
+  assert.deepEqual(h.store.runs.map((r) => r.recipeId), ['two']);
+  assert.ok(h.notices.some((n) => /"One" did not run: .* EIO/.test(n.message)));
+});

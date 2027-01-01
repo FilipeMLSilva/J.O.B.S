@@ -3,12 +3,15 @@
 // files under `automations/` for state, the run log and the trace.
 // Free of `vscode`; node fs only.
 
+import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { RECIPES_FILE, SCHEMA_FILE, parseRecipesFile, recipesSchema, seededFile, type RecipesFile } from './model.js';
 import type { AutomationStore, LoadedRecipes, RunRecord, StateFile } from './ports.js';
 
 const MAX_LOG_BYTES = 512 * 1024;
+/** A claim outlives anything that could ask for the same start again (a schedule looks back at most to the last start of the editor). */
+const CLAIM_KEPT_MS = 90 * 24 * 3600 * 1000;
 
 async function writeAtomic(file: string, text: string): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true });
@@ -74,6 +77,30 @@ export class FileStore implements AutomationStore {
 
   async saveState(state: StateFile): Promise<void> {
     await writeAtomic(path.join(this.dataDir, 'state.json'), `${JSON.stringify(state, null, 2)}\n`);
+  }
+
+  /** One empty file per start, made with an exclusive create: the file system lets only one window succeed. */
+  async claim(key: string): Promise<boolean> {
+    const dir = path.join(this.dataDir, 'claims');
+    await fs.mkdir(dir, { recursive: true });
+    const file = path.join(dir, createHash('sha256').update(key).digest('hex').slice(0, 32));
+    try {
+      await (await fs.open(file, 'wx')).close();
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') return false;
+      throw err; // could not tell: the caller says so and runs nothing
+    }
+    await this.dropOldClaims(dir);
+    return true;
+  }
+
+  private async dropOldClaims(dir: string): Promise<void> {
+    const limit = Date.now() - CLAIM_KEPT_MS;
+    for (const name of await fs.readdir(dir).catch(() => [] as string[])) {
+      const file = path.join(dir, name);
+      const stat = await fs.stat(file).catch(() => undefined);
+      if (stat && stat.mtimeMs < limit) await fs.rm(file, { force: true }).catch(() => undefined);
+    }
   }
 
   private async appendLine(name: string, value: unknown): Promise<void> {

@@ -5,6 +5,7 @@
 // or clicked there); from a chat tool or a command the call counts with the person's yes for exactly the words shown (`personsYes`). A model path that proposes
 // (`proposeSection`) can only put a suggestion BESIDE the person's text: the store has no door for it into the field (po/create/store.ts).
 
+import { pickTeam, sameNameText } from '../../jira/team.js';
 import { validateTitle } from '../create/model.js';
 import { DRAFT_NUMBER_RE } from '../tracker/creations.js';
 import { PoRefuse } from './refuse.js';
@@ -388,7 +389,7 @@ export const CREATE_ACTIONS: readonly PoActionDef[] = [
       "Set the team (the Team field of Jira's Plans tab) of a ticket draft, of every ticket of a batch, or of a ticket in Jira: a team name or id in use on this Jira, or none for no team. Use it when Create asks which team owns a ticket. On a draft nothing is written to Jira until the ticket is created; on a ticket it is a Jira write. The person is asked first.",
     params: {
       key: { type: 'string', required: true, maxLength: 40, draftOk: true, description: 'The Jira ticket key, for example SHOP-41, or a draft that is not in Jira yet: Ticket #7, or Batch #3 for every ticket of that batch.' },
-      team: { type: 'string', required: true, description: 'The team as Jira shows it, for example Falcon Team, or its id, for example 40197. "none" for no team.', maxLength: 120 },
+      team: { type: 'string', required: true, description: 'The team as Jira shows it, for example Falcon Team, or its id, for example 501. "none" for no team.', maxLength: 120 },
     },
     confirm: (p) => {
       const key = str(p, 'key');
@@ -408,7 +409,9 @@ export const CREATE_ACTIONS: readonly PoActionDef[] = [
         const lists = project && tickets ? await tickets.lists(project).catch(() => undefined) : undefined;
         if (tickets && lists && !lists.team) throw new PoRefuse('invalid', 'This Jira has no Team field (Advanced Roadmaps) J.O.B.S can read, so no team was set.');
         const known = lists?.team?.known ?? [];
-        team = known.find((t) => t.id === asked) ?? known.find((t) => t.name.toLowerCase() === asked.toLowerCase()) ?? (/^\d+$/.test(asked) ? { id: asked, name: asked } : null);
+        const got = pickTeam(known, asked);
+        if (got && 'several' in got) throw new PoRefuse('invalid', `No team was set: ${sameNameText(asked, got.several)}.`);
+        team = got ?? null;
         if (!team) throw new PoRefuse('invalid', `No team "${asked}" is in use on this Jira's recent tickets${known.length ? `. Teams in use: ${known.slice(0, 12).map((t) => t.name).join(', ')}` : ''}. Name one of them, or give the team's id.`);
       }
       if (DRAFT_NUMBER_RE.test(key)) {

@@ -3,9 +3,11 @@
 
 import { spawn } from 'node:child_process';
 import * as vscode from 'vscode';
+import { helperPath } from '../sidecarCommand.js';
 import { FIXED_KEYS, keychainMirror, restoreFromMirror, syncToMirror, type MirrorRunner } from './keychainMirror.js';
 
-const nodeRunner: MirrorRunner = {
+/** Runs a helper with the value on its stdin, never on its command line. */
+export const nodeRunner: MirrorRunner = {
   run: (file, args, input) =>
     new Promise((resolve) => {
       try {
@@ -16,6 +18,7 @@ const nodeRunner: MirrorRunner = {
         child.stdout.on('data', (c: string) => (out += c));
         child.on('error', () => (clearTimeout(timer), resolve({ code: 127, stdout: '' })));
         child.on('close', (code) => (clearTimeout(timer), resolve({ code: code ?? 1, stdout: out })));
+        child.stdin.on('error', () => undefined); // a helper that is not there closes it first
         child.stdin.end(input ?? '');
       } catch {
         resolve({ code: 127, stdout: '' });
@@ -25,7 +28,7 @@ const nodeRunner: MirrorRunner = {
 
 export function wireKeychainMirror(context: vscode.ExtensionContext): void {
   const on = (): boolean => vscode.workspace.getConfiguration('jobs').get<boolean>('secrets.keychainMirror') !== false;
-  const mirror = keychainMirror(process.platform, nodeRunner);
+  const mirror = keychainMirror(process.platform, nodeRunner, helperPath(context.extensionPath));
   if (!mirror) return;
   if (on()) {
     void restoreFromMirror(context.secrets, mirror).then(async (keys) => {

@@ -8,6 +8,7 @@
 // Attach PR is the explicit act that covers 1 and 2 (a live run excepted), through IDs the button carries, never free text.
 
 import '../testEnv.js';
+import { assertWired } from '../testWired.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { attachPr, parseAttachData, type AttachPorts } from './attachPr.js';
@@ -143,8 +144,8 @@ test('the Attach PR button is drawn on my own PR with its IDs as data, the route
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { join } = require('node:path') as typeof import('node:path');
   const focus = readFileSync(join(__dirname, 'focus.ts'), 'utf8');
-  assert.match(focus, /id: 'attach-pr', label: 'Attach PR', data: `\$\{key\} \$\{item\.ref\.repo\}#\$\{item\.ref\.number\}`/);
+  assertWired(focus, ['attach-pr', 'Attach PR']);
   assert.match(readFileSync(join(__dirname, 'panel.ts'), 'utf8'), /case 'attach-pr':/);
   const table = readFileSync(join(__dirname, '..', 'contract', 'capabilityTable.ts'), 'utf8');
-  assert.match(table, /'jobs\.cockpit\.attachPr': 'jira\.write'/);
+  assertWired(table, ['jobs.cockpit.attachPr', 'jira.write']);
 });

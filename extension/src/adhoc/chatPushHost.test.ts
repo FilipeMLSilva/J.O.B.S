@@ -4,7 +4,7 @@
 import '../testEnv.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -378,4 +378,17 @@ test('The guard row is no plan (addressed and send stay refused), and a failure 
   l.noteChatJobStep(m, 'checks', 'running', 'J.O.B.S runs them again');
   l.noteChatJobStep(m, 'checks', 'done', 'lint passed', undefined, true);
   assert.deepEqual(l.get(id)!.progress!.find((p) => p.step === 'chat-checks')!.phases.map((p) => p.status), ['redone', 'done', 'done'], 'a new run redoes the old failure');
+});
+
+test('decisions recorded at the same moment are all kept, and a file that cannot be read is put aside, not written over', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'jobs-decided-'));
+  const file = join(dir, 'decisions.json');
+  const port = () => createChatPushPorts(deps({ decisionsFile: file })).decisions!;
+  await Promise.all(['one', 'two', 'three'].map((x) => port().add('abc-1', x)));
+  assert.deepEqual((await port().read('ABC-1')).sort(), ['one', 'three', 'two']);
+  writeFileSync(file, '{ "ABC-1": [');
+  await port().add('ABC-1', 'four');
+  assert.deepEqual(await port().read('ABC-1'), ['four']);
+  assert.equal(readdirSync(dir).filter((f) => f.includes('.corrupt-')).length, 1);
+  rmSync(dir, { recursive: true, force: true });
 });

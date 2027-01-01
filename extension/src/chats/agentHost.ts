@@ -239,6 +239,8 @@ export interface BackgroundPorts {
   replaced?(title: string, oldUri: string): void;
   /** The approvals a chat J.O.B.S opens starts with (`jobs.dispatch.chatApprovals`), read at each job; unset: VS Code's own default. */
   approvals?(): ChatApprovals | undefined;
+  /** The sessions whose approvals J.O.B.S has set once (at their start, or moving an old one), kept across window reloads: from then on the choice is the person's. */
+  approvalsSettled?: { has(session: string): boolean; add(session: string): void };
 }
 
 /** The agent host's archived bit (`session/isArchivedChanged`). */
@@ -356,8 +358,8 @@ export class BackgroundChats {
   private readonly waiting = new Map<string, ReturnType<typeof setTimeout>>();
   /** Tool calls already served (a call is run once, whatever the host sends again for it). */
   private readonly served = new Set<string>();
-  /** The sessions whose approvals were moved to the setting's this window (once each). */
-  private readonly approvalsSet = new Set<string>();
+  /** The sessions whose approvals J.O.B.S has set (once each, for good when the port keeps them). */
+  private readonly approvalsSet: { has(session: string): boolean; add(session: string): unknown };
   private readonly inflight = new Map<string, Promise<{ uri: string; created: boolean }>>();
   private readonly acks = new Map<number, (reason: string | undefined) => void>();
   /** Tool call id -> the tool's name, from `chat/toolCallStart`. */
@@ -368,6 +370,7 @@ export class BackgroundChats {
 
   constructor(private readonly p: BackgroundPorts, clientId = `jobs-${randomUUID()}`) {
     this.clientId = clientId;
+    this.approvalsSet = p.approvalsSettled ?? new Set<string>();
   }
 
   private get provider(): string {
@@ -642,9 +645,10 @@ export class BackgroundChats {
       await this.act(c, ahpSession(id), { type: 'session/titleChanged', title: req.title });
     }
     const session = ahpSession(id);
-    // A chat J.O.B.S made before, still on Manual permissions (the old default), takes the setting's approvals once per window; a choice the person
-    // made in its picker (Assisted, Allow all) is never changed, and Manual chosen again afterwards stays
+    // A chat J.O.B.S made before, still on Manual permissions (the old default), takes the setting's approvals once; a choice the person
+    // made in its picker (Assisted, Allow all) is never changed, and Manual chosen again afterwards stays, also after a reload
     const wanted = this.p.approvals?.();
+    if (created) this.approvalsSet.add(session);
     if (!created && wanted && wanted !== 'default' && !this.approvalsSet.has(session) && (st?.config?.values?.autoApprove ?? 'default') === 'default') {
       this.approvalsSet.add(session);
       await this.act(c, session, { type: 'session/configChanged', config: { autoApprove: wanted } }).catch((err: unknown) => this.p.trace(`[jobs-chats] ${req.title}: the chat's approvals could not be set (${err instanceof Error ? err.message : String(err)})`));

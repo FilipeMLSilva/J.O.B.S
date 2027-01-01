@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { makeRig, type Rig } from '../../src/context/testRig';
 import { HANDOFF_ROLES } from '../../src/context/types';
 import { agentOpenerQuery, chatModeOf, chatTitle, HANDOFF_AGENT, HandoffThreads, openHandoffChat, type OpenPorts } from '../../src/handoff/chat';
+import { FLOW_TOOLS } from '../../src/flows/agentTools';
 import { agentForMode, HIDDEN_AGENTS, VISIBLE_AGENTS } from '../../src/chats/agents';
 import { DEFAULT_MODE_SETTING, defaultAgentWrite } from '../../src/chats/defaultAgent';
 import { acceptanceFrom, diffSummary, extrasText } from '../../src/handoff/context';
@@ -51,7 +52,7 @@ const BUILTIN = new Set(['execute', 'read', 'edit', 'search', 'agent', 'web', 't
 const PENDING = new Set<string>();
 const LIVE_WRITES = ['jobsAwsWrite', 'jobsItsmComment', 'jobsItsmWorkNote', 'jobsItsmAssign', 'jobsItsmSetState', 'jobsItsmResolve', 'jobsItsmCreate'];
 
-test('The manifest ships seven J.O.B.S agents: only J.O.B.S Dev and J.O.B.S PO are in the picker, the rest are hidden sub-agents', () => {
+test('Of the J.O.B.S agents the manifest ships only J.O.B.S Dev and J.O.B.S PO are in the picker, the rest are hidden sub-agents', () => {
   const agents = manifest.contributes.chatAgents ?? [];
   const byName = new Map(
     agents.map((a) => {
@@ -127,7 +128,7 @@ test('the two handoff tools are declared, named like their definitions, and say 
   }
   assert.deepEqual(declared.get('jobs_handoffNote')!.inputSchema.required, ['handoff', 'note']);
   // Every declared tool has a definition and the other way round.
-  assert.deepEqual([...declared.keys()].sort(), [...LM_TOOLS, ...SETUP_TOOLS, ...ITSM_TOOLS, ...ATLASSIAN_TOOLS, ...AWS_TOOLS].map((d) => d.name).concat(PO_TOOL_NAMES).sort()); // + the three read-only AWS tools and Dev's Planner-checked jobs_awsWrite; + the three read-only Jira/Confluence tools; Stage G: + the Setup tools; + the six ITSM tools; + the PO tools, from the registry (po/actions/registry.test.ts pins their schemas)
+  assert.deepEqual([...declared.keys()].sort(), [...LM_TOOLS, ...SETUP_TOOLS, ...FLOW_TOOLS, ...ITSM_TOOLS, ...ATLASSIAN_TOOLS, ...AWS_TOOLS].map((d) => d.name).concat(PO_TOOL_NAMES).sort()); // + the three read-only AWS tools and Dev's Planner-checked jobs_awsWrite; + the three read-only Jira/Confluence tools; + the Setup tools; 2.4.0 B2b: + the six ITSM tools; + the PO tools, from the registry (po/actions/registry.test.ts pins their schemas)
 });
 
 test('@jobs stays sticky (the fallback layer) and the route setting is declared: agent by default, participant allowed', () => {

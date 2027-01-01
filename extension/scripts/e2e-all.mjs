@@ -19,7 +19,7 @@ const args = process.argv.slice(2);
 const opt = (n, d) => (args.includes(n) ? args[args.indexOf(n) + 1] : d);
 
 /** The parts in the order they run: what each part checks (the versions that introduced the features) is in TESTING.md "E2E portfolio". */
-export const PARTS = ['cockpit', 'worktree', 'expose', 'v201', 'v210', 'v210h', 'v210k', 'v220', 'v230', 'v240'];
+export const PARTS = ['cockpit', 'flow', 'worktree', 'expose', 'v201', 'v210', 'v210h', 'v210k', 'v220', 'v230', 'v240'];
 
 const utc = new Date().toISOString().replace(/\.\d+Z$/, 'Z').replace(/:/g, '-');
 const out = path.resolve(opt('--out', path.join(extRoot, 'e2e-output', `portfolio-${utc}`)));

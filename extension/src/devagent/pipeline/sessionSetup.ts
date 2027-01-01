@@ -94,7 +94,7 @@ export abstract class SessionSetup extends SessionBase {
     }
     const takeover = (await Promise.resolve(this.deps.takeover?.applies(key)).catch(() => false)) === true;
     if (takeover) this.takingOver.add(key.toUpperCase());
-    this.begin(takeover);
+    this.begin(takeover, ctx.recipe?.without);
     const gate = await this.deps.startGate?.(key);
     if (gate && !gate.go) return { result: { kind: 'refused', reason: gate.reason } };
     const settings = this.deps.settings();

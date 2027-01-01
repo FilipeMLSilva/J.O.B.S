@@ -8,7 +8,7 @@ import { buildFocus, focusActionsOf, hasStoppableRun, PANE_ONLY_ACTS, renderFocu
 import type { WorkRecord } from './ledger.js';
 import type { MergeView } from './mergeControl.js';
 import { renderFocusRegion, renderQueue, type CockpitViewState } from './render.js';
-import { BULK_ACTS, bulkSummary, commonActions, drawnRowIds, keepVisible, LAUNCH_ACTS, launchActionOf, launchAll, launchConfirm, launchSummary, menuActionsOf, nextSelection, renderRowMenu, renderSetMenu, runBulk, saidOutcome } from './rowMenu.js';
+import { BULK_ACTS, bulkSummary, commonActions, drawnRowIds, heard, hearOne, keepVisible, LAUNCH_ACTS, launchActionOf, launchAll, launchConfirm, launchSummary, menuActionsOf, nextSelection, renderRowMenu, renderSetMenu, runBulk, saidOutcome } from './rowMenu.js';
 import { startViewOf } from './startControl.js';
 
 const NOW = Date.parse('2026-10-18T12:00:00Z');
@@ -300,4 +300,19 @@ test('Stop on a running row: in the pane and the menu; several running rows are 
   assert.equal(hasStoppableRun({ record: { ...record, status: 'waiting', gate: 'stopped' } }), false);
   assert.equal(hasStoppableRun({ record: { ...record, kind: 'agent', agent: 'review', status: 'running' } }), true);
   assert.equal(hasStoppableRun({ ticketReview: { key: 'ABC-1', chat: 'Review - ABC-1', running: true, background: { status: 'running', step: 'Check out the repos' } } }), true);
+});
+test('a bulk row\'s outcome is what its own action said, not what something else said meanwhile', async () => {
+  let go!: () => void;
+  const wait = new Promise<void>((r) => (go = r));
+  const row = hearOne(async () => {
+    await wait;
+    heard('ABC-1 is yours.');
+    await new Promise((r) => setTimeout(r, 5));
+  });
+  heard('Failed: the background read timed out');
+  go();
+  await new Promise((r) => setTimeout(r, 1));
+  heard('Failed: another background read');
+  assert.equal(await row, 'ABC-1 is yours.');
+  assert.equal(await hearOne(async () => undefined), undefined, 'an action that says nothing did it');
 });

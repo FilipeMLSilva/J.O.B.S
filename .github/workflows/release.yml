@@ -61,10 +61,14 @@ jobs:
           home="${USERPROFILE:-$HOME}"
           export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${home}/.cargo=/cargo-home${sep}--remap-path-prefix=${home}/.rustup=/rustup-home${sep}--remap-path-prefix=${GITHUB_WORKSPACE}=/jobs"
           cargo build --release --target ${{ matrix.triple }} -p jobs-core
+          # 2.6.0: on Windows a second small program rides beside it
+          if [ "$RUNNER_OS" = Windows ] && [ -d jobs-helper ]; then cargo build --release --target ${{ matrix.triple }} -p jobs-helper; fi
       - uses: actions/upload-artifact@v4.6.2
         with:
           name: sidecar-${{ matrix.target }}
-          path: target/${{ matrix.triple }}/release/${{ matrix.binary }}
+          path: |
+            target/${{ matrix.triple }}/release/${{ matrix.binary }}
+            target/${{ matrix.triple }}/release/jobs-helper.exe
           if-no-files-found: error
 
   package:
@@ -83,7 +87,7 @@ jobs:
       - name: Lay the sidecars out as the package expects
         run: |
           mkdir -p bins/win32-x64 bins/darwin-arm64
-          cp sidecars/sidecar-win32-x64/jobs-core.exe bins/win32-x64/
+          cp sidecars/sidecar-win32-x64/*.exe bins/win32-x64/
           cp sidecars/sidecar-darwin-arm64/jobs-core bins/darwin-arm64/
           ls -l bins/*
       - run: npm ci

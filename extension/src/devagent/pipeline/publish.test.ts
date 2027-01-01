@@ -374,7 +374,7 @@ test('an open pull request for the branch is reused, not duplicated: the push st
 });
 
 test('A reused pull request whose description J.O.B.S wrote says what this delivery proved; one the person wrote is left alone', async () => {
-  for (const [body, edits] of [['Tests: not verified\n\n---\n_Written by J.O.B.S — run ABC-123-0abc_', 1], ['My own words', 0]] as const) {
+  for (const [body, edits] of [['Tests: not verified\n\n---\n_Written by J.O.B.S — run ABC-123-0abc_', 1], ['Tests: not verified\n\n---\n_Written by J.O.B.S — run ABC-123-0abc_\n\nReviewer: start with api.ts', 1], ['My own words', 0]] as const) {
     const w = makeWorld();
     try {
       const t = rig(w, { open: [{ number: 4, url: 'https://ghe.example.test/acme/widget-app/pull/4', title: '[ABC-123] - Add a health check', body } as never] });
@@ -382,6 +382,8 @@ test('A reused pull request whose description J.O.B.S wrote says what this deliv
       const edit = t.gh.filter((c) => c.args[1] === 'edit');
       assert.equal(edit.length, edits, body);
       if (edits) assert.deepEqual(edit[0]!.args.slice(0, 5), ['pr', 'edit', '4', '--repo', 'ghe.example.test/acme/widget-app']);
+      if (edits) assert.equal(edit[0]!.args.at(-1)!.endsWith('Reviewer: start with api.ts'), body.includes('Reviewer:'), 'what a person added under it stays');
+      if (edits) assert.ok(!edit[0]!.args.at(-1)!.includes('Tests: not verified'), 'the old text goes');
     } finally {
       w.done();
     }
@@ -742,4 +744,11 @@ test('J5-12: with several repos a rejected push is put to the person too, and th
   );
   assert.equal(r.kind, 'delivered', JSON.stringify(r));
   assert.deepEqual(pushes, ['acme/api', 'acme/api', 'acme/web']);
+});
+
+test('a criterion met only by handing its work to the product owner is not published as built and tested', () => {
+  const reason = 'handed over to PO mode as draft(s) T-1 "Restrict egress": the PO refines and creates them in Jira';
+  const body = renderPrBody({ ...FACTS, verdicts: [{ acc: 'ACC-1', met: true, reason: 'the tests show it' }, { acc: 'ACC-2', met: true, reason }] }, '');
+  assert.match(body, /\| ACC-1 \| Met \| J\.O\.B\.S \(the tests and the code\)/);
+  assert.match(body, /\| ACC-2 \| Handed over, not built here \| - \| handed over to PO mode/);
 });

@@ -59,6 +59,22 @@ test('a newly-arrived item fires exactly one notify, not one per item', async ()
   assert.equal(notifier.calls[0], 2);
 });
 
+test('a question still open when VS Code closed is told once by the next window, and can be answered there', async () => {
+  let pending = [pendingItem('d1'), pendingItem('d2')]; // what the sidecar keeps on disk (its own tests: kill_mid_stop_and_resume)
+  const sidecar = new FakeDecisionSidecar(() => ({ pending }));
+  await new DecideEngine(sidecar, new FakeNotifier()).refresh();
+
+  const told = new FakeNotifier();
+  const next = new DecideEngine(sidecar, told); // VS Code was closed and opened again
+  assert.deepEqual([...next.waitingOnMe], []);
+  await next.refresh();
+  assert.deepEqual(told.calls, [2], 'one toast, with how many wait');
+  await next.answer('d1', { kind: 'chosen', option: 1, why: null });
+  pending = [pendingItem('d2')];
+  await next.refresh();
+  assert.deepEqual([next.waitingOnMe.map((i) => i.id), told.calls], [['d2'], [2]], 'the one that is left is not told again');
+});
+
 test('refreshing with no new items does not notify again', async () => {
   const pending = [pendingItem('d1')];
   const sidecar = new FakeDecisionSidecar(() => ({ pending }));

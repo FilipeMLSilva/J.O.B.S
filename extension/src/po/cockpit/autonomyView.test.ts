@@ -22,7 +22,7 @@ test('the page as the frame draws it: Stop all card, six switches with their pla
   assert.match(h, /Applies an epic or label when exactly one existing one fits\. Shown as applied; undo before the write\./);
   for (const w of ['The intent.', 'Your answer', 'Creating', 'Closing', 'Editing text']) assert.match(h, new RegExp(w));
   assert.equal([...h.matchAll(/mi-never/g)].length, 5, 'five lines, as the frame');
-  assert.match(h, /Separate from Dev's seven switches/);
+  assert.match(h, /Separate from Dev's eight switches/);
 });
 
 test('with Stop all engaged no switch reads on and none can be toggled; the count is zero', () => {

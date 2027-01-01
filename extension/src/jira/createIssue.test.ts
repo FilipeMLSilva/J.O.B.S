@@ -73,8 +73,8 @@ function teams(over: Partial<TeamSource> = {}): TeamSource & { learned: string[]
   return {
     learned,
     field: async () => ({ id: 'customfield_10503', name: 'Team' }),
-    forProject: async () => ({ id: '40197', name: 'Falcon Team', source: 'derived', from: 'ACME-2084' }),
-    named: async (n) => (/falcon|40197/i.test(n) ? { id: '40197', name: 'Falcon Team' } : undefined),
+    forProject: async () => ({ id: '501', name: 'Falcon Team', source: 'derived', from: 'ACME-2084' }),
+    named: async (n) => (/falcon|501/i.test(n) ? { id: '501', name: 'Falcon Team' } : undefined),
     learn: async (p, t, from) => void learned.push(`${p}:${t.id}:${from}`),
     ...over,
   };
@@ -83,13 +83,13 @@ function teams(over: Partial<TeamSource> = {}): TeamSource & { learned: string[]
 test('the project\'s team goes with the create as the id string Advanced Roadmaps takes; a team the caller names is learned for the project', async () => {
   const { deps, created } = rig([]);
   const made = await createIssue({ ...deps, team: teams() }, { projectKey: 'ACME', summary: 's', description: 'd' }, 'run-1');
-  assert.deepEqual(created[0]!.jsonFields, { customfield_10503: '40197' });
-  assert.deepEqual(made.team, { id: '40197', name: 'Falcon Team', source: 'derived', from: 'ACME-2084' });
+  assert.deepEqual(created[0]!.jsonFields, { customfield_10503: '501' });
+  assert.deepEqual(made.team, { id: '501', name: 'Falcon Team', source: 'derived', from: 'ACME-2084' });
   const src = teams();
   const named = rig([]);
   await createIssue({ ...named.deps, team: src }, { projectKey: 'ACME', summary: 's', description: 'd', team: 'Falcon Team' }, 'run-1');
-  assert.deepEqual(named.created[0]!.jsonFields, { customfield_10503: '40197' });
-  assert.deepEqual(src.learned, ['ACME:40197:ACME-3000']);
+  assert.deepEqual(named.created[0]!.jsonFields, { customfield_10503: '501' });
+  assert.deepEqual(src.learned, ['ACME:501:ACME-3000']);
   const none = rig([]);
   await createIssue({ ...none.deps, team: teams() }, { projectKey: 'ACME', summary: 's', description: 'd', team: null }, 'run-1');
   assert.equal(none.created[0]!.jsonFields, undefined, 'null: the caller said no team');
@@ -106,6 +106,7 @@ test('the create screen refuses the Team field: the ticket is created without it
   const ok = await createIssue({ ...broken.deps, team: teams({ forProject: async () => { throw new Error('HTTP 500'); } }) }, { projectKey: 'ACME', summary: 's', description: 'd' }, 'run-1');
   assert.equal(ok.key, 'ACME-3000');
   assert.equal(broken.created[0]!.jsonFields, undefined);
+  assert.deepEqual(ok.leftOut, ['the team (HTTP 500)'], 'the ticket is made; that its team could not be looked up is said');
 });
 
 test('the field list, the team lookup and the create all run for the project\'s own Jira instance (forTicket)', async () => {

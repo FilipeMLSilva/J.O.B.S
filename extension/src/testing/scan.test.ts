@@ -111,7 +111,8 @@ const BUNDLE: ProofBundle = {
 test('the proof: the PR\'s Test results and Proof sections, the files for Jira (images first, never "other"), the one comment', () => {
   const pr = proofSections(BUNDLE, 'ABC-1').join('\n');
   assert.match(pr, /## Test results[\s\S]*\| `yarn test:e2e` \| e2e \| passed: 12 passing \|[\s\S]*Environment: started `yarn mock:server` for the suites\./);
-  assert.match(pr, /## Proof[\s\S]*attached to ABC-1 in Jira when the PR is merged[\s\S]*🖼 `cypress\/screenshots\/login.png` \(39 KB, sha256 `aaaaaaaaaaaa`\)/);
+  assert.match(pr, /## Proof[\s\S]*attached to ABC-1 in Jira when the PR is merged[\s\S]*- Screenshot: `cypress\/screenshots\/login.png` \(39 KB, sha256 `aaaaaaaaaaaa`\)/);
+  assert.doesNotMatch(pr, /\p{Extended_Pictographic}/u, 'words, no icons');
   assert.deepEqual(proofSections({ suites: [], prepared: [], artifacts: [] }, 'ABC-1'), []);
   assert.deepEqual(pickAttachments(BUNDLE.artifacts).map((a) => a.rel), ['cypress/screenshots/login.png', 'cypress/videos/login.mp4']);
   assert.deepEqual(pickAttachments(BUNDLE.artifacts, 10, 1 << 20).map((a) => a.rel), ['cypress/screenshots/login.png'], 'within the size budget');

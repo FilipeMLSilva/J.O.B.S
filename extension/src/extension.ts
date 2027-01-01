@@ -28,6 +28,7 @@ import { notifyIncidentReportReady, openIncidentReportsFolder } from './incident
 import { IncidentReporter } from './incident/reporter.js';
 import { guardSidecar } from './resilience/sidecarGuard.js';
 import { setResilienceSink, sidecarSink } from './resilience/report.js';
+import { sharePace } from './pace/shared.js';
 import { startControl } from './control/panel.js';
 import { startDegradedMonitor } from './degraded/panel.js';
 import type { DegradedMonitor } from './degraded/monitor.js';
@@ -209,6 +210,7 @@ export function activate(context: vscode.ExtensionContext): void {
       mark('sidecar-ready');
     }
   });
+  sharePace(context.globalStorageUri.fsPath); // A limit one window met holds in all of them
   setResilienceSink(sidecarSink(sidecar, context.globalStorageUri.fsPath, (m) => console.log(`[jobs-resilience] ${m}`), (p) => console.log(`[jobs-resilience] recovery report written: ${p}`))); // every retry, route and fallback leaves a report
   const control = startControl(context, sidecar); // B2: `J.O.B.S: Stop everything` / `Resume` + status bar item.
 

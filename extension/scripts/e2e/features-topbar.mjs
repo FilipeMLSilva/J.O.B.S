@@ -40,7 +40,7 @@ export async function runTopbar(ctx, { screensDir = 'screens' } = {}) {
     await sleep(2500);
     const tabs = await tabsNow();
     const auto = await rig.findWebview("!!document.querySelector('#autonomy')", 15000).then((s) => rig.eval(s, "(() => { const c = document.getElementById('autonomy'), r = c.getBoundingClientRect(); return { seen: r.top < innerHeight && r.bottom > 0, switches: c.querySelectorAll('.setting').length }; })()")).catch(() => null);
-    f.check(auto?.seen === true && auto.switches === 7, 'the seven switches are on screen', JSON.stringify(auto));
+    f.check(auto?.seen === true && auto.switches === 8, 'the eight switches are on screen', JSON.stringify(auto));
     await f.shot(rig, path.join(screensDir, 'x10-settings.png'), 'Settings on the skip switches');
     f.step('Stop all / Resume');
     await openCockpit(rig, { clean: false });

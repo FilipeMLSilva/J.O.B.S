@@ -6,10 +6,11 @@
 // universal VSIX from those binaries:
 //
 //   DIR/win32-x64/jobs-core.exe       built on windows-latest
+//   DIR/win32-x64/jobs-helper.exe     the same (2.6.0 and later)
 //   DIR/darwin-arm64/jobs-core        built on macos-latest (Apple silicon)
 //
 // It then runs the same steps as package.mjs from there: bundled docs, the extension bundle, the staged source,
-// `vsce package`, the package contents test, and the sha256 file. Output: dist/jobs-<version>.vsix and .sha256.
+// `vsce package`, the sha256 file, and the package contents test. Output: dist/jobs-<version>.vsix and .sha256.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
@@ -28,6 +29,8 @@ const pi = process.argv.indexOf('--publisher');
 const PUBLISHER = (pi >= 0 ? process.argv[pi + 1] : process.env.GITHUB_REPOSITORY_OWNER ?? '').toLowerCase();
 const BINARIES = [
   ['win32-x64', 'jobs-core.exe'],
+  // On Windows a second small program rides beside it (tokens, notices, the flows' start at sign-in)
+  ...(fs.existsSync(path.join(ROOT, 'jobs-helper')) ? [['win32-x64', 'jobs-helper.exe']] : []),
   ['darwin-arm64', 'jobs-core'],
 ];
 
@@ -79,12 +82,12 @@ try {
 }
 if (!fs.existsSync(out)) fail(`vsce reported success but ${out} does not exist`);
 
+const hash = createHash('sha256').update(fs.readFileSync(out)).digest('hex');
+fs.writeFileSync(`${out}.sha256`, `${hash}  ${path.basename(out)}${os.EOL === '\r\n' ? '\n' : os.EOL}`);
+
 run('node', ['--import', 'tsx', '--test', path.join('src', 'packaging', 'vsix.test.ts')], {
   cwd: EXT,
   env: { ...process.env, JOBS_VSIX: out },
 });
-
-const hash = createHash('sha256').update(fs.readFileSync(out)).digest('hex');
-fs.writeFileSync(`${out}.sha256`, `${hash}  ${path.basename(out)}${os.EOL === '\r\n' ? '\n' : os.EOL}`);
 log(`vsix:   ${out} (${fs.statSync(out).size} bytes)`);
 log(`sha256: ${hash}`);

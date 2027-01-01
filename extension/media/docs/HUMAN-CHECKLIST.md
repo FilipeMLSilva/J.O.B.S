@@ -145,6 +145,18 @@ Tick each box as you go. If something does not match "You should see", write dow
   You should see: **J.O.B.S: Show plan** lists one Implement/Test/PR group per repo, the upstream repo first. Reopening an upstream milestone marks the downstream repos "needs a re-run" in **J.O.B.S: Fleet view**.
   Why a stand-in cannot prove it: the real Jira and Copilot answers; the plan itself is tested in the sandbox.
 
+## Flow mode and flows (2.6.0, real Copilot, Jira and GitHub)
+
+- [ ] **A day in Flow.** Turn on the eight switches in the Autonomous menu, press **Flow**, and leave it with two or three small tickets of yours that are ready.
+  You should see: each ticket gets its line and moves by itself to a pull request; a yellow card only for something that cannot be undone or only you know, a missing access, three tries that failed, or a merge; what it decided by itself is listed with its reason; nothing is merged without your click.
+  Why a stand-in cannot prove it: real tickets, real reviewers and Copilot's real answers decide how often it has to stop.
+- [ ] **A review that goes up by itself after your yes.** Start with the ready-made flow for a pull request that is opened, switch it on, and open a small pull request.
+  You should see: the draft as a question with its text in a box; your yes posts exactly that text, once.
+  Why a stand-in cannot prove it: only the real GitHub shows the posted review.
+- [ ] **With VS Code closed.** Switch on a flow with a time a few minutes ahead, close every VS Code window, and wait.
+  You should see: a Windows notice from J.O.B.S at that time. Restart the PC and sign in: the next time works too.
+  Why a stand-in cannot prove it: a company PC may not allow a program to start at sign-in.
+
 ## The 2.5.6 pipeline (real Copilot, Jira and GitHub)
 
 - [ ] **Needs input, dispatched or in the chat.** Dispatch a Dev Refine on a ticket and leave its chat closed. When the agent needs you, the row goes to Needs you with **Needs input** (never "Refine ready" while it waits) and its card shows the context, the question and the options as radio buttons, the recommended one picked. Press Apply, and then with the chat open ask again.

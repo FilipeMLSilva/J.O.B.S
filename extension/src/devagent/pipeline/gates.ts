@@ -8,7 +8,7 @@ import { planInstructionsRefusal } from './plan.js';
 // person (lmtools/liveGate.ts). Approve lets that exact action run once; decline refuses it; revise sends Dev what to change.
 // `ask` is an agent's own question (jobsAsk): context, question and options, answered like every other gate (the Focus card or the chat).
 // `self-review`: Self-Review left findings open after its rounds; the person accepts them, sends them back or stops (the step never stays yellow behind the run).
-export const GATE_STEPS = ['planning', 'validation', 'docs', 'commit-push', 'pr', 'repo', 'git-commit', 'push', 'docs-commit', 'live', 'tests', 'dispute', 'ask', 'self-review', 'steps-open'] as const;
+export const GATE_STEPS = ['planning', 'validation', 'docs', 'commit-push', 'pr', 'repo', 'git-commit', 'push', 'docs-commit', 'live', 'tests', 'dispute', 'ask', 'self-review', 'steps-open', 'own-question'] as const;
 export type GateStep = (typeof GATE_STEPS)[number];
 /** B8d D4: the Checks question "the writer has no further change" is asked on the `tests` card; its title starts with this, and the cockpit words the card by it (Send back with instructions / Go on, not verified / Stop). */
 export const NO_FURTHER_CHANGE = 'The writer says there is nothing more to change';
@@ -377,9 +377,10 @@ const STEP_VERB: Record<GateStep, { do: string; noun: string }> = {
   ask: { do: 'answer the question about', noun: 'the question' },
   'self-review': { do: 'accept the open review findings of', noun: 'the open review findings' },
   'steps-open': { do: 'confirm the open steps of', noun: 'the open steps' },
+  'own-question': { do: 'go on with', noun: 'the question you put in the flow' },
 };
 
-export const STEP_LABEL: Record<GateStep, string> = { planning: 'planning', validation: 'validation', docs: 'docs', 'commit-push': 'commit and push', 'git-commit': `commit`, push: 'push', pr: 'pull request', 'docs-commit': 'docs commit', repo: 'repository choice', live: 'live action', tests: 'tests', dispute: 'disputed finding', ask: 'question', 'self-review': 'open review findings', 'steps-open': 'open steps' };
+export const STEP_LABEL: Record<GateStep, string> = { planning: 'planning', validation: 'validation', docs: 'docs', 'commit-push': 'commit and push', 'git-commit': `commit`, push: 'push', pr: 'pull request', 'docs-commit': 'docs commit', repo: 'repository choice', live: 'live action', tests: 'tests', dispute: 'disputed finding', ask: 'question', 'self-review': 'open review findings', 'steps-open': 'open steps', 'own-question': 'your question' };
 
 /** How long an approved live action stays usable (lmtools/liveGate.ts). */
 export const LIVE_APPROVAL_MINUTES = 15;

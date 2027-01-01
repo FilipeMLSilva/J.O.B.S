@@ -11,7 +11,7 @@ export interface AutonomyInfo {
   autonomous: boolean;
   /** `jobs.dev.allowPushAndPrWithoutAsking`, confirmed. */
   allowPushAndPr?: boolean;
-  /** The seven switches. When given, each pipeline question follows its own; the rest follow "all seven on" (autonomous mode). */
+  /** The switches. When given, each pipeline question follows its own; the rest follow "all of them on" (autonomous mode). */
   skips?: SkipSettings;
   /** `jobs.autonomous.skip.decisions`: the agent decides the choices (which repository; start with open questions). */
   decisions?: boolean;
@@ -47,6 +47,7 @@ const ACTIONS: Record<ApprovalAction, { label: string; guard: string }> = {
   'choose-repo': { label: 'Choose the repository when the ticket does not say', guard: 'A choice, not an approval: only jobs.autonomous.skip.decisions lets the agent make it (from the evidence, up to 3 tries; asked when it cannot); a question you can answer in chat' },
   'tests-env': { label: 'Tests that could not run (no simulator, device or tool)', guard: 'Always asked, whatever the mode: run them again, go on with the change marked not verified, or answer in chat' },
   'steps-open': { label: 'A step behind the run is still open (failed or sent back)', guard: 'Always asked, whatever the mode: confirm it done as it is, send the change back with your words, or stop. The run never moves on past a step that is not green' },
+  'own-question': { label: 'A question you put in your flow "Develop a ticket"', guard: 'Always asked, whatever the mode: go on, send the change back with your words, or stop' },
   'review-open': { label: 'Self-Review findings left open after its rounds', guard: 'Always asked, whatever the mode: accept them as they are (Self-Review counts as done by you), send them back with your words, or stop' },
   dispute: { label: 'A review finding RLCD and the Planner could not settle', guard: 'Always asked, whatever the mode: Fix now, Follow-up story, Disregard or your own words; your choice teaches RLCD. A follow-up story asks again before anything is written to Jira' },
   'start-with-ambiguities': { label: 'Start development with open ambiguities', guard: 'Shown only when the backlog refinement left questions open; with jobs.autonomous.skip.decisions the agent decides (asked when it cannot); the choice is recorded either way' },
@@ -57,7 +58,7 @@ export function deriveApprovalRows(info: AutonomyInfo): ApprovalRowView[] {
     const a = ACTIONS[id];
     // the choices follow their own switch, never the five: the agent decides them, and asks when it cannot.
     if ((id === 'choose-repo' || id === 'start-with-ambiguities') && info.decisions) return { id, label: a.label, mode: 'autonomous', modeLabel: 'the agent decides (asks when it cannot)', tone: 'degraded', guard: a.guard };
-    if (id === 'choose-repo' || id === 'tests-env' || id === 'dispute' || id === 'review-open' || id === 'steps-open') return { id, label: a.label, mode: 'asks', modeLabel: 'asks', tone: 'none', guard: a.guard };
+    if (id === 'choose-repo' || id === 'tests-env' || id === 'dispute' || id === 'review-open' || id === 'steps-open' || id === 'own-question') return { id, label: a.label, mode: 'asks', modeLabel: 'asks', tone: 'none', guard: a.guard };
     if (info.skips ? skipsAction(info.skips, id) : info.autonomous) return { id, label: a.label, mode: 'autonomous', modeLabel: 'autonomous', tone: 'degraded', guard: a.guard };
     if ((id === 'push' || id === 'pr' || id === 'docs-commit') && info.allowPushAndPr) return { id, label: a.label, mode: 'auto-allowed', modeLabel: 'auto-allowed by setting', tone: 'working', guard: a.guard };
     return { id, label: a.label, mode: 'asks', modeLabel: 'asks', tone: 'none', guard: a.guard };

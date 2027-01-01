@@ -10,7 +10,7 @@ import { type DisputePersonDeps } from './disputePerson.js';
 import { resolve as resolvePath } from 'node:path';
 import type { ResearchBlock, ResearchSource } from '../../research/sources.js';
 import { assembleCriteria, checkerLines } from '../../acceptance/assemble.js';
-import { type CriterionProof } from '../../acceptance/marks.js';
+import { HANDED_OVER, type CriterionProof } from '../../acceptance/marks.js';
 import { extractDeterministic } from '../../acceptance/extract.js';
 import { fallbackAcceptance, type CheckRunner, type RepoCommands } from './checks.js';
 import { type PipelineGitPort, type WtGit } from './gitOps.js';
@@ -38,6 +38,7 @@ import { isE2ePath } from './checkTools.js';
 import type { ProofArtifact, SuiteResult, TestingPort } from '../../testing/proof.js';
 import { type TestingAsk, type TestingOutcome } from './testingAgent.js';
 import { type BeyondItem } from './beyond.js';
+import type { DevExtra, Milestone, Recipe } from '../../flows/lines.js';
 
 export interface PipelineSidecar {
   request<T = unknown>(method: string, params: unknown): Promise<T>;
@@ -94,6 +95,10 @@ export interface WorktreeSupport {
 
 /** What one run works in. Made per `run()` call, so several runs of one host never share it. */
 export interface RunCtx {
+  /** What this run does otherwise than the original (the flow "Develop a ticket"), read once as it starts. */
+  recipe?: Recipe;
+  /** The milestones whose questions and notices were seen to. */
+  passed?: Set<Milestone>;
   git: PipelineGitPort;
   root: string;
   /** Set once the run's worktree exists. */
@@ -256,7 +261,7 @@ export function applyHandovers(i: {
     const acc = accOf(h.criterion);
     byHandover.set(acc, [...(byHandover.get(acc) ?? []), `${made[n]?.id ?? '?'} "${h.title}"`]);
   });
-  return i.verdicts.map((v) => (byHandover.has(v.acc) && !v.met ? { acc: v.acc, met: true, reason: `handed over to PO mode as draft(s) ${byHandover.get(v.acc)!.join(', ')}: the PO refines and creates them in Jira` } : v));
+  return i.verdicts.map((v) => (byHandover.has(v.acc) && !v.met ? { acc: v.acc, met: true, reason: `${HANDED_OVER}${byHandover.get(v.acc)!.join(', ')}: the PO refines and creates them in Jira` } : v));
 }
 
 /** The summary of a change a run resumes from (kept in the worktrees): the approved plan's approach, else the ticket's title. */
@@ -271,7 +276,7 @@ export function criteriaMet(verdicts: readonly Verdict[], unverified?: string, l
   const met = verdicts.filter((v) => v.met).length;
   const all = `${met} of ${verdicts.length} acceptance criteria met`;
   if (!unverified) return list ? `${all} (${verdicts.map((v) => v.acc).join(', ')})` : all;
-  return `${all}, not verified (${unverified}), pushed on your word`;
+  return `${all}, not verified (${unverified}), pushed as it is`;
 }
 
 export type Phase = 'development' | 'self-review' | 'validation' | 'tests' | 'checks' | 'docs' | 'ship';
@@ -552,7 +557,11 @@ export interface PipelineSessionDeps {
   testing?: TestingPort;
   /** Stage M (M-2): the autonomy as it is when the run STARTS; the recorded milestones follow it (a skipped Validation is absent). The questions themselves are
    * decided by the approval port, per gate, at the moment they are asked. */
-  autonomy?: { skips: () => SkipSettings; /** A loop question that carries J.O.B.S's proposed send-back is answered with it, up to LOOP_AUTO_MAX times a run, without asking. */ loopSendBack?: () => boolean; /** `jobs.tests.askWhenTheyCannotRun`: a suite that cannot run here is a question before the run goes on. Off or absent: the run goes on, marked not verified. */ askWhenTestsCannotRun?: () => boolean };
+  autonomy?: { skips: () => SkipSettings; /** A loop question that carries J.O.B.S's proposed send-back is answered with it, up to LOOP_AUTO_MAX times a run, without asking. */ loopSendBack?: () => boolean; /** `jobs.tests.askWhenTheyCannotRun`: a suite that cannot run here is a question before the run goes on. Off or absent: the run goes on, marked not verified. */ askWhenTestsCannotRun?: () => boolean; /** Flow is at work: criteria nothing proved go on, named in the pull request, and the pull request opens; the person decides at the merge. */ flow?: () => boolean };
+  /** How the person wants a ticket developed (the flow "Develop a ticket"). Absent or unreadable: the original, and that is said. */
+  recipe?: (ticketKey: string) => Promise<Recipe>;
+  /** A notice the person put between two steps of it. */
+  tell?: (x: DevExtra, key: string, runId: string) => Promise<void>;
   /** Stage M: where the run writes what the cockpit shows: its milestones, worktrees, the files of a pending gate, each step's phases. */
   record?: RunRecorder;
   /** Stage M (M-4 seam): replaces the one function Development and Tests call to write code. See `WriterRequest`. */
@@ -618,7 +627,8 @@ export type PipelineLocalResult =
    * read from git (J8: `merge-base..HEAD` plus the tree), never from this run's memory. Nothing was committed by this run. */
   | { kind: 'already_committed'; branch: string; filesChanged: string[]; result: DevAgentResult }
   /** Written but deliberately not committed: a probable secret, a declined popup, or nothing changed. */
-  | { kind: 'uncommitted'; reason: string; files: string[]; incidentReport?: string }
+  /** `ended`: nothing stopped it, its flow has no step after this one. */
+  | { kind: 'uncommitted'; reason: string; files: string[]; incidentReport?: string; ended?: true }
   | {
       kind: 'committed';
       branch: string;
@@ -851,7 +861,7 @@ export function reposText(repos: RepoOutcome[]): string {
  * that finished (committed, verified, delivered) and for a stop that WAS the person's decision ("You declined ..."). */
 export function stopNeedsYou(r: PipelineLocalResult): string | undefined {
   if (r.kind === 'committed' || r.kind === 'verified' || r.kind === 'delivered') return undefined;
-  if (r.kind === 'uncommitted' && /^You declined\b/.test(r.reason)) return undefined;
+  if (r.kind === 'uncommitted' && (r.ended || /^You declined\b/.test(r.reason))) return undefined;
   if (r.kind === 'uncommitted' && r.reason.startsWith(REPLACED_PREFIX)) return undefined; // The run that replaced it carries the row on
   return pipelineResultText(r);
 }

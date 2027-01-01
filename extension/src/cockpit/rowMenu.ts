@@ -5,6 +5,7 @@
 // run once per row, one after another, with one summary line; and Start (N) / Review (N) (`LAUNCH_ACTS`), which launch every row's own run at once
 // after one confirmation. Pure: no `vscode`.
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { busyLine } from '../ui/busy.js';
 import { esc, focusActionsOf, type FocusModel, type PaneAction } from './focus.js';
 import type { Tone } from '../queue/states.js';
@@ -238,6 +239,19 @@ export function bulkSummary(key: string, out: readonly BulkOutcome[]): string {
   const failed = out.filter((o) => !o.ok);
   const head = `${BULK_ACTS[key]?.done ?? 'Done:'} ${ok} of ${out.length}.`;
   return failed.length ? `${head} Not done: ${failed.map((f) => (f.reason ? `${f.name} (${f.reason.replace(/\.$/, '')})` : f.name)).join('; ')}.` : head;
+}
+
+const said = new AsyncLocalStorage<{ text?: string | undefined }>();
+/** Runs one row's action and gives what THAT action said (undefined: nothing). What something else says meanwhile (a background read, a notice) is not its outcome. */
+export async function hearOne(act: () => Promise<unknown>): Promise<string | undefined> {
+  const own: { text?: string | undefined } = {};
+  await said.run(own, act);
+  return own.text;
+}
+/** The page's message changed: kept for the row whose action is saying it, if one is. */
+export function heard(text: string | undefined): void {
+  const own = said.getStore();
+  if (own) own.text = text;
 }
 
 /** What a handler said on the focus after it ran, read as that item's outcome: a refusal or a failure is said in these words. */

@@ -6,11 +6,13 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { chosenOf, questionOf } from '../devagent/pipeline/question.js';
+import { maskSecrets } from '../record/masking.js';
 import type { GateAnswer, GateRegistry, PendingGate } from '../devagent/pipeline/gates.js';
 
 export const DECISION_LOG_FILE = 'decisions.jsonl';
 const CONTEXT_MAX = 4_000;
 const WORDS_MAX = 2_000;
+const LOG_MAX_BYTES = 4 * 1024 * 1024;
 
 export type DecisionBy = 'person' | 'autonomy' | 'agent';
 
@@ -60,13 +62,13 @@ export function decisionOf(g: PendingGate, a: GateAnswer, via: string, now: numb
     kind: q.kind,
     gateId: g.gateId,
     runId: g.runId,
-    context: q.context.slice(0, CONTEXT_MAX),
-    question: q.question,
+    context: maskSecrets(q.context).slice(0, CONTEXT_MAX),
+    question: maskSecrets(q.question),
     select: q.select,
     options: q.options.map((o) => ({ id: o.id, label: o.label, ...(o.recommended ? { recommended: true as const } : {}) })),
     chosen: c.chosen,
     ...(c.items ? { items: c.items } : {}),
-    ...(c.words ? { words: c.words.slice(0, WORDS_MAX) } : {}),
+    ...(c.words ? { words: maskSecrets(c.words).slice(0, WORDS_MAX) } : {}),
     tookRecommended: c.chosen.length > 0 && c.chosen.every((id) => recommended.includes(id)),
     by,
     via,
@@ -79,11 +81,22 @@ export class DecisionLog {
   constructor(
     private readonly file: string,
     private readonly trace: (line: string) => void = () => undefined,
+    private readonly maxBytes = LOG_MAX_BYTES,
   ) {}
+
+  /** A full log becomes `<file>.1` (the one before it goes), so two files at most are kept. */
+  private rotate(): void {
+    try {
+      if (fs.statSync(this.file).size > this.maxBytes) fs.renameSync(this.file, `${this.file}.1`);
+    } catch {
+      // no log yet, or another window holds it: it is turned at a later answer
+    }
+  }
 
   append(r: DecisionRecord): void {
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      this.rotate();
       fs.appendFileSync(this.file, `${JSON.stringify(r)}\n`, 'utf8');
     } catch (err) {
       this.trace(`[jobs-decisions] the decision on ${r.key} (${r.step}) could not be recorded: ${err instanceof Error ? err.message : String(err)}`);
@@ -93,10 +106,12 @@ export class DecisionLog {
   /** The newest `limit` records (a torn or foreign line is skipped). */
   read(limit = 500): DecisionRecord[] {
     let text = '';
-    try {
-      text = fs.readFileSync(this.file, 'utf8');
-    } catch {
-      return [];
+    for (const file of [`${this.file}.1`, this.file]) {
+      try {
+        text += fs.readFileSync(file, 'utf8');
+      } catch {
+        // not there
+      }
     }
     const out: DecisionRecord[] = [];
     for (const line of text.split('\n').slice(-limit - 1)) {

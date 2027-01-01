@@ -1,6 +1,6 @@
 // One shape for every question J.O.B.S puts to the person (question.ts), the answers recorded for RLCD (rlcd/decisionLog.ts).
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -294,4 +294,21 @@ test('A later push adds (then replaces) one updates section in a description J.O
   calls.length = 0;
   assert.match(await refreshPrDescription(ports('Written by a person.'), 'feature/x', 'ABC-1'), /written by a person/);
   assert.ok(!calls.some((a) => a[1] === 'edit'));
+});
+
+test('the decision log keeps no secret a person or a tool put in the words, and is turned over when full', () => {
+  const token = `ghp_${'a1B2'.repeat(9)}`;
+  const r = decisionOf(gate({ message: `Use ${token} here` }), { action: 'revise', instructions: `the token is ${token}` }, 'the chat', 2_000)!;
+  assert.ok(!JSON.stringify(r).includes(token));
+  const file = join(mkdtempSync(join(tmpdir(), 'jobs-decisions-')), 'decisions.jsonl');
+  const log = new DecisionLog(file, undefined, 1_000);
+  for (let i = 0; i < 12; i++) log.append({ ...r, key: `ABC-${i}`, context: 'x'.repeat(300) });
+  assert.ok(statSync(file).size < 2_500, 'the file stays small');
+  assert.deepEqual(log.read(2).map((x) => x.key), ['ABC-10', 'ABC-11'], 'the newest are read across the turn');
+});
+
+test('an agent\'s own option called "Stop" never takes the place of the question\'s Stop', () => {
+  const q = questionOf(gate({ step: 'ask', repos: [], ask: { ...ASK, options: [{ id: 'halt-server', label: 'Stop', does: 'stops the server and goes on' }, ...ASK.options] } }));
+  assert.equal(optionOf(q, 'stop')?.id, ASK_STOP);
+  assert.equal(optionOf(q, 'halt-server')?.id, 'halt-server', 'its id still picks it');
 });

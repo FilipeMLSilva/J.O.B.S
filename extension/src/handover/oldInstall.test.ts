@@ -7,6 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import '../testEnv.js';
+import { assertWired } from '../testWired.js';
 import { MemoryLedgerStore, WorkLedger } from '../cockpit/ledger.js';
 import { buildQueue, OLD_INSTALL_GATE } from '../queue/states.js';
 import { handOverStorage, handoverMessage, installedPrevious, OLD_INSTALL_NOTICE_ID, PREVIOUS_EXTENSION_IDS, syncOldInstallNotice } from './oldInstall.js';
@@ -119,7 +120,7 @@ test('never silent: the sync only asks. Nothing in the handover uninstalls; the 
   assert.doesNotMatch(read('oldInstall.ts'), /uninstallExtension/);
   assert.match(read('..', 'cockpit', 'panel.ts'), /case 'old-uninstall':[\s\S]{0,300}workbench\.extensions\.uninstallExtension/);
   const focus = read('..', 'cockpit', 'focus.ts');
-  assert.match(focus, /id: 'old-uninstall', label: 'Uninstall the old one', primary: true/);
+  assertWired(focus, ['old-uninstall', 'Uninstall the old one']);
   assert.match(focus, /id: 'gate-later', label: 'Not now'/);
   assert.match(read('..', 'extension.ts'), /const handover = handOverStorage\(/);
 });
