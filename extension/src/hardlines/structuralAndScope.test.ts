@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { configureHardlines, hardlines, resetHardlines } from './check.js';
 import { FLOOR_IDS, RULE_IDS, STRUCTURAL_HARDLINES, STRUCTURAL_IDS } from './registry.js';
 import { userLevelValue } from './userLevel.js';
+import { assertWired } from '../testWired.js';
 
 const SRC = join(__dirname, '..');
 const pkg = JSON.parse(readFileSync(join(SRC, '..', 'package.json'), 'utf8')) as { contributes: { configuration: { properties: Record<string, { scope?: string }> } } };
@@ -64,7 +65,7 @@ test('SCOPE: the code reads both settings through inspect() at the user level, n
   assert.match(setting, /\.inspect</);
   assert.doesNotMatch(setting, /getConfiguration\([^)]*\)\s*\.get\b/);
   const reg = code('lmtools/register.ts');
-  assert.match(reg, /userLevelSetting<.*>\('jobs\.aws', 'allowedWrites'\)/);
+  assertWired(reg, ['userLevelSetting', 'jobs.aws', 'allowedWrites']);
   assert.doesNotMatch(reg, /getConfiguration\('jobs\.aws'\)\.get\('allowedWrites'\)/);
-  assert.match(setting, /userLevelSetting<string\[\]>\('jobs\.rules', 'warn'\)/);
+  assertWired(setting, ['userLevelSetting', 'jobs.rules', 'warn']);
 });

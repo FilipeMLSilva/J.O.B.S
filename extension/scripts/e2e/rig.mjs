@@ -389,6 +389,26 @@ export class Rig {
     fs.writeFileSync(f, JSON.stringify({ ...cur, ...patch }, null, 2));
   }
 
+  /**
+   * writeSettings for a window that is open. A write on disk in the same moment as one of VS Code's own leaves settings.json open as an unsaved editor, and from
+   * then on nothing can be saved and a message covers the page. So: written when the file has been still for a moment, looked at afterwards, and put right.
+   */
+  async putSettings(patch) {
+    const stamp = () => (fs.existsSync(this.settingsFile()) ? fs.statSync(this.settingsFile()).mtimeMs : 0);
+    for (let n = 0; n < 4; n++) {
+      for (let was = -1; was !== stamp(); ) (was = stamp(), await sleep(1200));
+      this.writeSettings(patch);
+      await sleep(1500);
+      if (!(await this.wbEval("!!document.querySelector('.tab.dirty[data-resource-name=\"settings.json\"]')").catch(() => false))) return;
+      console.log('    [rig] settings.json was being saved by VS Code in the same moment: taken back and written again');
+      await this.bridge('_workbench.open', [{ $mid: 1, scheme: 'file', path: `/${this.settingsFile().replace(/\\/g, '/')}` }, [0, {}]]).catch(() => {});
+      await sleep(600);
+      await this.bridge('workbench.action.files.revert').catch(() => {});
+      await this.bridge('workbench.action.closeActiveEditor').catch(() => {});
+      await this.bridge('notifications.clearAll').catch(() => {});
+    }
+  }
+
   installVsix(vsix) {
     const cli = cliFor(this.exe);
     const q = (s) => (cli.shell ? `"${s}"` : s);
@@ -403,7 +423,7 @@ export class Rig {
   overlayDist(distDir) {
     const inst = fs.readdirSync(this.w.ext).find((d) => /(^|\.)jobs-\d/.test(d));
     if (!inst) throw new Error('the jobs extension is not installed in the throwaway profile');
-    for (const f of ['jobs.js', 'extension.js']) fs.copyFileSync(path.join(distDir, f), path.join(this.w.ext, inst, 'dist', f));
+    for (const f of ['jobs.js', 'extension.js', 'background.js']) fs.copyFileSync(path.join(distDir, f), path.join(this.w.ext, inst, 'dist', f));
     // The manifest too: a command added since the installed VSIX was cut has no entry in its package.json, so Home would have no card for it.
     fs.copyFileSync(path.join(extRoot, 'package.json'), path.join(this.w.ext, inst, 'package.json'));
     // The extension agents (`contributes.chatAgents` paths) ship as files beside the manifest.
@@ -470,6 +490,7 @@ export class Rig {
       E2E_MODEL_SCRIPT: w.modelScript,
       E2E_MODEL_JOURNAL: w.modelJournal,
       E2E_BRIDGE_DIR: w.bridge,
+      JOBS_NO_SIGN_IN: '1', // the throwaway window never writes to what this PC starts at sign-in
       // Rust and node tools keep their real toolchain even though HOME is a throwaway (Expose: live build, toolchain check).
       CARGO_HOME: process.env.CARGO_HOME ?? path.join(real, '.cargo'),
       RUSTUP_HOME: process.env.RUSTUP_HOME ?? path.join(real, '.rustup'),

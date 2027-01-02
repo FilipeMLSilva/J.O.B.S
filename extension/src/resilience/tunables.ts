@@ -93,6 +93,12 @@ export const TUNABLES = [
   def('budget.credit.warnPct', DEFAULT_WARN_PCT, 1, 100, 'Share of a credit cap (day, month or run), in percent, at which J.O.B.S warns. Unverified until the first run at work.'),
   def('budget.credit.stopPct', DEFAULT_STOP_PCT, 1, 200, 'Share of a credit cap, in percent, at which J.O.B.S stops sending (the runaway guard and kill switch apply). Unverified until the first run at work.'),
   def('jira.massActionGapSeconds', 10, 1, 120, 'Seconds between two Jira actions of a mass action (Assign to me (N), Start (N), Pending changes Apply): the tickets wait as Queued, so Jira never rate-limits.'),
+  def('pace.jira.atOnce', 4, 1, 16, 'Requests to one Jira under way at the same time, all of J.O.B.S together. After a limit it is halved for a while.'),
+  def('pace.jira.perMinute', 120, 5, 6_000, 'The most requests to one Jira in a minute. Work in the background uses at most 70% of it.'),
+  def('pace.github.atOnce', 4, 1, 32, 'Requests to one GitHub under way at the same time, all of J.O.B.S together. After a limit it is halved for a while.'),
+  def('pace.github.perMinute', 180, 5, 6_000, 'The most requests to one GitHub in a minute. Work in the background uses at most 70% of it.'),
+  def('pace.ai.atOnce', 3, 1, 12, 'Model calls under way at the same time, all of J.O.B.S together. After a limit it is halved for a while.'),
+  def('pace.ai.perMinute', 30, 1, 600, 'The most model calls in a minute. Work in the background uses at most 70% of it.'),
   def('budget.credit.runIdleMinutes', 10, 1, 1_440, 'Minutes of quiet that end a run for the per-run credit cap (model requests carry no run id, so a run is the calls since the last gap this long).'),
   // ---- Stage J: the master @jobs chat, handoffs and compaction
   def('context.nearCapPct', 80, 30, 99, 'Chat size, in percent of the token cap (min of the model input limit and jobs.context.maxTokens), at which a compaction is proposed.'),

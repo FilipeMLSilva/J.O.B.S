@@ -13,6 +13,7 @@ import * as http from 'node:http';
 import * as https from 'node:https';
 import * as tls from 'node:tls';
 import { RateLimitError } from '../inbox/feedTypes.js';
+import { inBackground, type Ask, type Pace, type Seen, type Service } from '../pace/pace.js';
 import type { HttpEpisode } from './episodes.js';
 
 export interface HttpRequest {
@@ -233,55 +234,10 @@ function proxyAuth(proxy: URL): Record<string, string> {
 
 // ------------------------------------------------------------------------------------------------------------------ the policy
 
-/**
- * One gate per service, shared by every client of it. A 429 from a host cools that host down for
- * every caller (the board watch, the tracker, a ticket read, a write), so nobody keeps asking while it says wait; and at most `maxInFlight`
- * requests go to a host at once, so a burst of parallel reads never trips the limit on its own.
- */
-export class HostGate {
-  private readonly coolUntil = new Map<string, number>();
-  private readonly inFlight = new Map<string, number>();
-  private readonly queue = new Map<string, (() => void)[]>();
-
-  constructor(
-    readonly maxInFlight = 4,
-    /** A 429 that says nothing about how long: wait this long. */
-    readonly defaultCoolMs = 30_000,
-    private readonly now: () => number = Date.now,
-  ) {}
-
-  /** How long the host is still cooling down (0: free). */
-  coolingFor(host: string): number {
-    return Math.max(0, (this.coolUntil.get(host) ?? 0) - this.now());
-  }
-
-  cool(host: string, ms: number | undefined): void {
-    const until = this.now() + Math.max(1_000, ms ?? this.defaultCoolMs);
-    if (until > (this.coolUntil.get(host) ?? 0)) this.coolUntil.set(host, until);
-  }
-
-  async acquire(host: string): Promise<void> {
-    const n = this.inFlight.get(host) ?? 0;
-    if (n < this.maxInFlight) {
-      this.inFlight.set(host, n + 1);
-      return;
-    }
-    await new Promise<void>((r) => this.queue.set(host, [...(this.queue.get(host) ?? []), r]));
-  }
-
-  release(host: string): void {
-    const waiting = this.queue.get(host) ?? [];
-    const next = waiting.shift();
-    // A waiter takes the slot over (the count stays); none: the slot frees.
-    if (next) next();
-    else this.inFlight.set(host, Math.max(0, (this.inFlight.get(host) ?? 1) - 1));
-  }
-}
-
 export interface HttpClientOptions {
   transport: HttpTransport;
-  /** The service's shared gate (a cool-down after a 429, a cap on requests in flight per host). Absent: none. */
-  gate?: HostGate;
+  /** When a request may go (pace/pace.ts), one for every client of the service. Absent: at once. */
+  pace?: { pace: Pace; service: Service };
   /** Attempts after the first. Default 3. */
   retries?: number;
   /** First backoff; doubles each time. Default 400 ms. */
@@ -299,14 +255,49 @@ export interface HttpClientOptions {
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-/** Milliseconds from `Retry-After` (seconds) or `X-RateLimit-Reset` (epoch seconds); undefined when neither is there. */
+/** Milliseconds from `Retry-After` (seconds, or a date) or `X-RateLimit-Reset` (epoch seconds, or a date); undefined when neither is there. */
 export function waitFromHeaders(headers: Record<string, string>, now: number): number | undefined {
-  const raw = headers['retry-after'];
-  const after = Number(raw);
-  if (raw !== undefined && raw !== '' && Number.isFinite(after)) return Math.max(0, after) * 1000;
-  const reset = Number(headers['x-ratelimit-reset']);
-  if (headers['x-ratelimit-reset'] !== undefined && Number.isFinite(reset) && reset > 0) return Math.max(0, reset * 1000 - now);
-  return undefined;
+  const raw = headers['retry-after']?.trim();
+  if (raw) {
+    const after = Number(raw);
+    if (Number.isFinite(after)) return Math.max(0, after) * 1000;
+    if (Number.isFinite(Date.parse(raw))) return Math.max(0, Date.parse(raw) - now);
+  }
+  const reset = resetOf(headers);
+  return reset === undefined ? undefined : Math.max(0, reset - now);
+}
+function resetOf(headers: Record<string, string>): number | undefined {
+  const raw = headers['x-ratelimit-reset']?.trim();
+  if (!raw) return undefined;
+  const at = Number.isFinite(Number(raw)) ? Number(raw) * 1000 : Date.parse(raw);
+  return Number.isFinite(at) && at > 0 ? at : undefined;
+}
+const num = (v: string | undefined): number | undefined => (v?.trim() && Number.isFinite(Number(v)) ? Number(v) : undefined);
+
+/** What an answer says about the allowance: GitHub and Jira Cloud name when it is whole again, Jira Data Center how fast it grows back. */
+export function seenIn(res: Pick<HttpResponse, 'status' | 'headers' | 'text'>, now: number): Seen {
+  const h = res.headers;
+  if (isRateLimited(res) || (res.status === 503 && h['retry-after'] !== undefined)) {
+    const waitMs = waitFromHeaders(h, now);
+    return { limited: true, ...(waitMs !== undefined ? { waitMs } : {}) };
+  }
+  const limit = num(h['x-ratelimit-limit']);
+  const remaining = num(h['x-ratelimit-remaining']);
+  if (limit === undefined || remaining === undefined) return {};
+  const resetAt = resetOf(h);
+  const every = num(h['x-ratelimit-interval-seconds']);
+  const fill = num(h['x-ratelimit-fillrate']);
+  if (every && fill) return { limit, remaining, refillPerMs: fill / (every * 1000) };
+  return resetAt === undefined ? {} : { limit, remaining, resetAt };
+}
+
+/** What a request is, for its pace: a question sent by POST (GraphQL, a search) is a read. */
+export function askOf(service: Service, req: Pick<HttpRequest, 'method' | 'url' | 'body'>): Ask {
+  const u = new URL(req.url);
+  const graphql = /\/graphql$/.test(u.pathname);
+  const read = req.method === 'GET' || (graphql ? !/^\s*\{\s*"query"\s*:\s*"\s*mutation\b/.test(req.body ?? '') : /\/search(\/jql)?$/.test(u.pathname));
+  const resource = service !== 'github' ? undefined : graphql ? 'graphql' : /\/search\//.test(u.pathname) ? 'search' : 'core';
+  return { service, host: u.host.replace(/^api\./, ''), ...(resource ? { resource } : {}), ...(read ? {} : { write: true }) };
 }
 
 /** True when a 403 / 429 is a rate limit rather than a refusal. */
@@ -338,8 +329,22 @@ export class HttpClient {
     this.now = opts.now ?? Date.now;
   }
 
+  /** The same question asked while the first is under way gets the first one's answer. */
+  private readonly asking = new Map<string, Promise<HttpResponse>>();
+
   /** The final response (any status the policy does not retry), or a thrown RateLimitError / HttpNetworkError. */
   async request(req: HttpRequest): Promise<HttpResponse> {
+    if (!this.opts.pace || req.method !== 'GET' || req.body !== undefined || req.bytes) return this.ask(req);
+    // what runs in the background may wait long, so a person never shares its turn
+    const key = JSON.stringify([!!inBackground(), req]);
+    const same = this.asking.get(key);
+    if (same) return same;
+    const mine = this.ask(req).finally(() => this.asking.delete(key));
+    this.asking.set(key, mine);
+    return mine;
+  }
+
+  private async ask(req: HttpRequest): Promise<HttpResponse> {
     const retries = req.retries ?? this.opts.retries ?? 3;
     const base = this.opts.baseDelayMs ?? 400;
     const inline = req.maxInlineWaitMs ?? this.opts.maxInlineWaitMs ?? 5000;
@@ -353,24 +358,25 @@ export class HttpClient {
         // reporting never breaks the request
       }
     };
-    const gate = this.opts.gate;
+    const paced = this.opts.pace;
     for (let attempt = 0; ; attempt++) {
-      // The host asked someone to wait: a short wait is waited out here, a long one is said without asking again.
-      const cooling = gate?.coolingFor(host) ?? 0;
-      if (cooling > 0) {
-        if (cooling > inline) throw new RateLimitError(`HTTP 429: the server asked to slow down; asking again in ${Math.ceil(cooling / 1000)} s`, cooling, 429);
-        await this.sleep(cooling);
-      }
+      const done = await paced?.pace.enter({ ...askOf(paced.service, req), inlineMs: inline });
       let res: HttpResponse | undefined;
       let netErr: HttpNetworkError | undefined;
-      if (gate) await gate.acquire(host);
       try {
         const { maxInlineWaitMs: _ignored, retries: _retries, ...wire } = req;
         res = await this.opts.transport.send({ timeoutMs: this.opts.timeoutMs ?? 30_000, ...wire });
       } catch (err) {
         netErr = err instanceof HttpNetworkError ? err : networkError(err, host);
       } finally {
-        gate?.release(host);
+        done?.(res && seenIn(res, this.now()));
+      }
+      // In the background a limit is waited out, however long, and uses up no try. Nothing was done with the request, so a write may be sent again too.
+      if (paced && res && isRateLimited(res) && inBackground()) {
+        trouble = 'rate_limit';
+        lastWord = `HTTP ${res.status}`;
+        attempt -= 1;
+        continue;
       }
       const backoff = base * 2 ** attempt;
       if (netErr) {
@@ -394,12 +400,11 @@ export class HttpClient {
       }
       if (isRateLimited(r)) {
         const wait = waitFromHeaders(r.headers, this.now());
-        gate?.cool(host, wait);
         if (wait !== undefined && wait <= inline && attempt < retries) {
           trouble = 'rate_limit';
           lastWord = `HTTP ${r.status}`;
           this.opts.onRetry?.({ url: req.url, attempt: attempt + 1, reason: 'rate limit', waitMs: Math.max(wait, 1) });
-          await this.sleep(Math.max(wait, 1));
+          if (!paced) await this.sleep(Math.max(wait, 1)); // the pace keeper holds the next try back by itself
           continue;
         }
         say('gave-up', attempt + 1, 'rate_limit', `HTTP ${r.status}`, 'rate-limit');

@@ -433,7 +433,7 @@ test('team: reads the Jira Team by name or id; !team:Fixture hides other teams a
   const hidden = (pattern: string, team: { id: string; name: string } | null | undefined): boolean =>
     buildQueue({ now: NOW, me: { jira: ME }, tickets: [ticket({ key: 'OPS-12', ...(team !== undefined ? { team } : {}) })], ignore: { tickets: [pattern] } }).ignoredCount.tickets === 1;
   const fixture = { id: '31415', name: 'Fixture' };
-  const falcon = { id: '40200', name: 'Falcon' };
+  const falcon = { id: '502', name: 'Falcon' };
   assert.equal(hidden('team:Fixture', fixture), true);
   assert.equal(hidden('team:31415', fixture), true, 'by id');
   assert.equal(hidden('team:4019', fixture), false, 'an id is matched whole');

@@ -336,14 +336,14 @@ test('On a site with a Team field the board asks for it too and each ticket carr
     fields: [{ id: TEAM, name: 'Team', custom: true, type: 'any', plugin: TEAM_PLUGIN }],
     search: () => [
       restIssue('ABC-1', { summary: 'a', status: { name: 'To Do' }, [TEAM]: { id: 31415, name: 'Fixture' } }),
-      restIssue('ABC-2', { summary: 'b', status: { name: 'To Do' }, [TEAM]: { id: '40200', title: 'Falcon' } }),
+      restIssue('ABC-2', { summary: 'b', status: { name: 'To Do' }, [TEAM]: { id: '502', title: 'Falcon' } }),
       restIssue('ABC-3', { summary: 'c', status: { name: 'To Do' }, [TEAM]: null }),
     ],
   });
   const out = await new JiraBoard(jira).load('ABC', NOW, 'Me');
   for (const c of jira.of('searchAll')) assert.ok((c.args.fields as string[]).includes(TEAM), 'the Team field rides along');
   const byKey = Object.fromEntries(out.tickets.map((t) => [t.key, t.team]));
-  assert.deepEqual(byKey, { 'ABC-1': { id: '31415', name: 'Fixture' }, 'ABC-2': { id: '40200', name: 'Falcon' }, 'ABC-3': null });
+  assert.deepEqual(byKey, { 'ABC-1': { id: '31415', name: 'Fixture' }, 'ABC-2': { id: '502', name: 'Falcon' }, 'ABC-3': null });
   const plain = await new JiraBoard(new FakeJira({ search: () => [restIssue('ABC-1', { summary: 'a', status: { name: 'To Do' } })] })).load('ABC', NOW, 'Me');
   assert.equal('team' in plain.tickets[0]!, false, 'no Team field on the site: the team is not known (not "none")');
 });

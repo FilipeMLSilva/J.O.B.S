@@ -125,13 +125,13 @@ test('No transition named like the step: the board column it leads to decides (I
   assert.equal(boardTransition('review', [{ id: '1', name: 'QA', to: 'In QA' }, { id: '2', name: 'UAT', to: 'UAT' }], undefined), undefined, 'two candidates and no board: asked');
 });
 
-test('A review move whose transition is not named like it follows the board, remembers it and asks nothing', async () => {
+test('A review move whose transition is not named like it follows the board and asks nothing; the board is read again next time, nothing is kept for good', async () => {
   const offered: JiraTransition[] = [{ id: '3', name: 'In Progress', to: 'In Progress' }, { id: '7', name: 'In Test', to: 'In Test' }];
   const r = rig({ status: 'In Progress', transitions: offered });
   const out = await r.life.moveTo('ABC-1', 'review', 'run-1');
   assert.equal(out.status, 'moved');
   assert.deepEqual(r.asked, []);
-  assert.equal(r.transitionMemory.recall('ABC', 'review'), 'In Test');
+  assert.equal(r.transitionMemory.recall('ABC', 'review'), undefined);
 });
 
 // ---- Start: the click is the consent -------------------------------------------------------------------------------------------
@@ -219,6 +219,33 @@ test('an outside PR is an OFFER: nothing is written until the person accepts; ac
   assert.equal(accepted.status, 'moved');
   assert.equal(r.jira.of('transition').length, 1);
   assert.equal(r.life.items().length, 0);
+});
+
+test('Flow carries an order out as the status only: a Done goes without the note nobody approved, once, and a refused move keeps its order', async () => {
+  const r = rig({ status: 'In Review' });
+  const out = await r.life.pullRequestMerged('ABC-1', PR, 'abc1234', { files: 2 } as never, 'run-1');
+  assert.equal(out.status, 'decision');
+  assert.equal((await r.life.carry(r.life.items()[0]!.id, 'flow-1')).status, 'moved');
+  assert.equal(r.jira.of('comment').length, 0, 'no note is posted');
+  assert.equal(r.jira.of('transition')[0]!.args.comment, undefined);
+  assert.equal(r.life.items().length, 0);
+  assert.equal((await r.life.pullRequestMerged('ABC-1', PR, 'abc1234', { files: 2 } as never, 'run-2')).status, 'already', 'the same merge never asks again');
+});
+
+test('Flow asks nothing: a project with no status for a review keeps the ticket where it is, until the pull request changes', async () => {
+  const transitions = ALL.filter((x) => !/review/i.test(`${x.name} ${x.to ?? ''}`));
+  const r = rig({ status: 'In Progress', transitions, choose: transitions[0]!.name });
+  await r.life.pullRequestSeen('ABC-1', PR, 'run-1', 'aaa');
+  const id = r.life.items()[0]!.id;
+  const out = await r.life.carry(id, 'flow-1');
+  assert.equal(out.status, 'already');
+  assert.match((out as { message: string }).message, /no status for a review on ABC-1: it stays where it is/);
+  assert.deepEqual([r.asked.length, r.jira.writes().length, r.life.items().length], [0, 0, 0], 'no question, no write, no order left');
+  assert.equal((await r.life.pullRequestSeen('ABC-1', PR, 'run-2', 'aaa')).status, 'skipped', 'the same head does not bring it back');
+  // the same click by a person still asks, once
+  await r.life.pullRequestSeen('ABC-1', PR, 'run-3', 'bbb');
+  await r.life.accept(r.life.items()[0]!.id, 'run-4');
+  assert.equal(r.asked.length, 1);
 });
 
 test('a PR on a ticket already in review (or done) orders nothing; a PR J.O.B.S opened is ordered like any other (2026-10-27: opening no longer moves it)', async () => {

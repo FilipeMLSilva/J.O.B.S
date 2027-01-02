@@ -11,6 +11,7 @@ import { resilience } from '../resilience/report.js';
 import { UsageLog } from './usage.js';
 import { refreshModels } from './liveModels.js';
 import { contributeReload } from '../live/reloadVscode.js';
+import { aiTurn } from '../pace/ai.js';
 import { creditHook } from '../budget/credits.js';
 import { askButtons, askNote } from '../cockpit/pageAskVscode.js';
 
@@ -47,10 +48,12 @@ function handleOf(m: vscode.LanguageModelChat): LmModelHandle {
     async send(prompt: string): Promise<string> {
       const cancellation = new vscode.CancellationTokenSource();
       try {
-        const response = await m.sendRequest([vscode.LanguageModelChatMessage.User(prompt)], {}, cancellation.token);
-        let out = '';
-        for await (const fragment of response.text) out += fragment;
-        return out;
+        return await aiTurn(async () => {
+          const response = await m.sendRequest([vscode.LanguageModelChatMessage.User(prompt)], {}, cancellation.token);
+          let out = '';
+          for await (const fragment of response.text) out += fragment;
+          return out;
+        });
       } finally {
         cancellation.dispose();
       }

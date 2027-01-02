@@ -3,9 +3,12 @@
 // tool approval the host did not grant on its own) is `question`; a turn that ended with a plain answer (or a session that ended) is `idle`;
 // anything else is `working`. Pure: the host reads the file (chatActivityVscode.ts).
 
+import { aiLimit } from '../pace/ai.js';
+
 export type ChatActivity =
   | { kind: 'question'; text: string; since: number }
-  | { kind: 'idle'; since: number }
+  /** `limited`: it ended because the model said to slow down; it may go on `until` then. */
+  | { kind: 'idle'; since: number; limited?: { until?: number } }
   | { kind: 'working'; since: number };
 
 /** A tool approval still open after this long is the person's to give (the host's own policy answers within a second). */
@@ -53,11 +56,18 @@ export function chatActivityOf(lines: Iterable<string>, now: number, permissionM
         break;
       }
       case 'session.shutdown':
-      case 'session.error':
-        state = { kind: 'idle', since: t };
+        // closing the session after a limit does not take the reason away
+        state = { kind: 'idle', since: t, ...(state?.kind === 'idle' && state.limited ? { limited: state.limited } : {}) };
         asks.clear();
         perms.clear();
         break;
+      case 'session.error': {
+        const lim = aiLimit(new Error(`${str(d.errorType)} ${str(d.message)}`));
+        state = { kind: 'idle', since: t, ...(lim ? { limited: lim.waitMs === undefined ? {} : { until: t + lim.waitMs } } : {}) };
+        asks.clear();
+        perms.clear();
+        break;
+      }
       case 'tool.execution_start':
         if (d.toolName === 'ask_user') {
           const args = (d.arguments ?? {}) as Record<string, unknown>;

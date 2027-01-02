@@ -117,7 +117,7 @@ export interface PortOptions {
 /** The production adapter over H1's approval port. Autonomous mode is decided inside the port, never here. */
 export function fromApprovalPort(port: ApprovalPort, opts: PortOptions = {}): ViewerApprovals {
   return {
-    automatic: (kind) => port.autonomousOn() || (kind === 'ticket-match' && opts.autoConfirmTicket?.() === true),
+    automatic: (kind) => port.covers(ACTION_OF[kind]) || (kind === 'ticket-match' && opts.autoConfirmTicket?.() === true),
     async request(req) {
       if (req.kind === 'ticket-match' && opts.autoConfirmTicket?.()) {
         opts.trace?.(`[jobs-viewers] approval ${req.kind}: automatic (jobs.adhoc.autoConfirmTicket is on) - ${req.title}`);

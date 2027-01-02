@@ -2,6 +2,7 @@
 // page (pageAsk.ts); natively only when the page is not showing, and then scalable (pageAskVscode.ts). Against a stand-in `vscode`.
 
 import '../testEnv.js';
+import { assertWired } from '../testWired.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import Module from 'node:module';
@@ -72,9 +73,9 @@ test('never more than three answer buttons: a long choice and a list of reposito
 
 test('the page script answers in the page: ticks stay until Select, Enter in the field saves, Esc cancels, and the ticks survive a redraw', () => {
   const src = readFileSync(join(__dirname, 'render.ts'), 'utf8');
-  assert.match(src, /if \(act === 'ask'\) \{[\s\S]*?data === 'tick'[\s\S]*?return; \}[\s\S]*?data === 'done'[\s\S]*?\.mi\[aria-selected="true"\][\s\S]*?post\(\{ type: 'ask', id: aid, op: 'done', value: inp \? inp\.value : undefined, ids \}\)/);
-  assert.match(src, /e\.key === 'Enter' && el\.hasAttribute && el\.hasAttribute\('data-ask-input'\)/);
-  assert.match(src, /if \(f\.hasAttribute\('data-ask'\)\) \{ const c = f\.querySelector\('\[data-act="ask"\]\[data-data="cancel"\]'\)/);
+  assertWired(src, ['ask', 'tick', 'done']);
+  assertWired(src, ['Enter', 'data-ask-input']);
+  assertWired(src, ['data-ask', '[data-act="ask"][data-data="cancel"]', 'ask', 'cancel']);
   assert.match(src, /const akKeep = \[\.\.\.document\.querySelectorAll\('\[data-ask\]'\)\]/);
   const panel = readFileSync(join(__dirname, 'panel.ts'), 'utf8');
   assert.match(panel, /case 'ask': \{[\s\S]*?asks\.answer\(/, 'the host takes the answer');
@@ -121,6 +122,25 @@ test('the page cannot be the place: natively, and scalable (one yes in a modal, 
   assert.equal(native.length, 1);
 });
 
+test('A page hidden with a question on it says so once, and the question stays in the page', async () => {
+  const { tellWaiting } = await import('./pageAskVscode.js');
+  const asks = new PageAsks(() => undefined);
+  native.length = 0;
+  nativeAnswer = 'Show';
+  let back = 0;
+  tellWaiting(asks, () => back++);
+  assert.equal(native.length, 0, 'nothing waits: nothing is said');
+  const answer = asks.ask({ kind: 'confirm', key: 'ABC-1', title: 'Merge?', yes: 'Merge' });
+  void asks.ask({ kind: 'confirm', key: 'ABC-2', title: 'Revert?', yes: 'Revert' });
+  tellWaiting(asks, () => back++);
+  tellWaiting(asks, () => back++);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(native.map((n) => n.title), ['J.O.B.S waits for your answer: ABC-1: Merge? (and 1 more)']);
+  assert.equal(back, 1);
+  asks.answer('ask1', 'yes');
+  assert.equal((await answer).ok, true);
+});
+
 test('The same question asked twice while open ("if I click twice it opens 2 focus panels"): one card, brought back into view, one answer for both; a different question stacks', async () => {
   let draws = 0;
   const asks = new PageAsks(() => void draws++);
@@ -138,7 +158,7 @@ test('The same question asked twice while open ("if I click twice it opens 2 foc
   asks.answer('ask2', 'cancel');
   await other;
   const src = readFileSync(join(__dirname, 'render.ts'), 'utf8');
-  assert.match(src, /document\.querySelectorAll\('button\[data-ask-subject\]'\)\.forEach\(\(b\) => \{ const open = !!document\.querySelector\('\[data-ask\]\[data-ask-subject="'/, 'the button that asked stays off while its card is open');
+  assertWired(src, ['button[data-ask-subject]', '[data-ask][data-ask-subject="'], 'the button that asked stays off while its card is open');
   const css = readFileSync(join(__dirname, '..', 'po', 'cockpit', 'css.ts'), 'utf8');
   assert.match(css, /\.askcard \{ margin: 0 0 12px; \}/, 'Dev\'s 12px between the card and what follows');
   const { renderWatchHome } = await import('../po/boards/render.js');

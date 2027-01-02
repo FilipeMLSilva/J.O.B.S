@@ -12,6 +12,7 @@ import { AWS_TOOLS } from './awsTools.js';
 import { LM_TOOLS } from './core.js';
 import { ITSM_TOOLS } from './itsmTools.js';
 import { SETUP_TOOLS } from './setupTools.js';
+import { FLOW_TOOLS } from '../flows/agentTools.js';
 import { contributedTools, registrationsIn, toolDrift } from './toolManifest.js';
 
 const SRC = join(__dirname, '..');
@@ -21,6 +22,7 @@ const manifest = JSON.parse(readFileSync(join(SRC, '..', 'package.json'), 'utf8'
 const LISTS: Record<string, readonly { name: string }[]> = {
   LM_TOOLS,
   SETUP_TOOLS,
+  FLOW_TOOLS,
   ITSM_TOOLS,
   ATLASSIAN_TOOLS,
   AWS_TOOLS,

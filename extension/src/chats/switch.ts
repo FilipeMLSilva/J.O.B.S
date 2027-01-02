@@ -42,6 +42,22 @@ export interface Memento {
 
 export const CHAT_STORE_KEY = 'jobs.chats.v1';
 
+export const SETTLED_KEY = 'jobs.chats.approvalsSettled.v1';
+/** The sessions whose approvals J.O.B.S has set once, the newest 500, in globalState: Manual chosen by the person stays after a window reload. */
+export function settledApprovals(memento: Memento): { has(session: string): boolean; add(session: string): void } {
+  const read = (): string[] => {
+    const raw = memento.get<unknown>(SETTLED_KEY);
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
+  };
+  return {
+    has: (s) => read().includes(s),
+    add: (s) => {
+      const had = read();
+      if (!had.includes(s)) void memento.update(SETTLED_KEY, [...had, s].slice(-500));
+    },
+  };
+}
+
 /** {title -> uri} in globalState, so a switch survives a window reload (Local sessions are restored with their resource). */
 export class MementoChatStore implements ChatStore {
   constructor(private readonly memento: Memento) {}

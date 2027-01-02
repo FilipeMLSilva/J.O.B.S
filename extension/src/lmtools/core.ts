@@ -247,6 +247,7 @@ export const KILL_SWITCH_EXEMPT: ReadonlySet<string> = new Set([
   'jobs_inbox',
   'jobs_awsWhoAmI',
   'jobs_configCatalog',
+  'jobs_flowRead',
   'jobs_setupRead',
   'jobs_agentFacts',
 ]);
@@ -431,12 +432,19 @@ const inbox: LmToolDef = {
     const errors = Object.entries(s.errors).map(([k, v]) => `${k}: ${v}`);
     const r = s.result;
     if (!r) return `Inbox unavailable. ${errors.join('; ')}`.trim();
-    const lines = [`${r.counts.prs_in} PR(s), ${r.counts.tickets} ticket(s), ${r.groups.length} group(s).`];
+    // words a person reads too: the list a flow shows every morning is this text
+    const many = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
+    const lines = [`${many(r.counts.tickets, 'ticket')} and ${many(r.counts.prs_in, 'pull request')}.`];
     if (r.prsHidden) lines.push(r.prsHidden);
     for (const g of r.groups.slice(0, 15)) {
-      const prs = g.prs.map((p) => `${p.repo}#${p.number} ${p.title}`).join('; ');
-      lines.push(`- ${g.key ?? 'unlinked'}${g.flag ? ` [${g.flag}]` : ''}: ${prs || `${g.tickets.length} ticket(s)`}`);
+      const t = g.tickets[0];
+      const what = [
+        t ? `${t.summary}${t.status ? ` (${t.status})` : ''}` : '',
+        ...g.prs.map((p) => `${p.repo}#${p.number} ${p.title}`),
+      ].filter(Boolean).join('; ');
+      lines.push(`- ${g.key ?? 'No ticket'}${g.flag ? ` [${g.flag}]` : ''}: ${what}`);
     }
+    if (r.groups.length > 15) lines.push(`And ${r.groups.length - 15} more.`);
     if (errors.length) lines.push(`Could not fetch: ${errors.join('; ')}`);
     return lines.join('\n');
   },

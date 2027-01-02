@@ -229,7 +229,7 @@ const createOps = (rig: CreateRig) => rig.writes.filter((w) => w.op.kind === 'cr
 
 test('no team can be derived for the project: Create asks which team owns the ticket and writes nothing; jobsPoSetTeam names one and it goes with the create', async () => {
   const { rig, id } = await complete();
-  rig.lists.value = { ...rig.lists.value, team: { field: 'Team', known: [{ id: '40197', name: 'Falcon Team' }, { id: '40200', name: 'Owl Team' }] } };
+  rig.lists.value = { ...rig.lists.value, team: { field: 'Team', known: [{ id: '501', name: 'Falcon Team' }, { id: '502', name: 'Owl Team' }] } };
   const asked = await createIt(rig, id);
   assert.equal(asked.r.ok, false);
   assert.match(asked.r.message, new RegExp(`Which team owns ${id}\\? None found on SHOP's recent tickets.*Falcon Team, Owl Team`));
@@ -241,11 +241,11 @@ test('no team can be derived for the project: Create asks which team owns the ti
   assert.match(unknown.message, /No team "Hawk Team".*Teams in use: Falcon Team, Owl Team/);
   const set = await rig.create.invoke('setTeam', { key: id, team: 'falcon team' }, tool(rig, 'setTeam', { key: id, team: 'falcon team' }));
   assert.ok(set.ok, set.message);
-  assert.deepEqual(rig.store.get(id)!.classification.team, { id: '40197', name: 'Falcon Team' });
+  assert.deepEqual(rig.store.get(id)!.classification.team, { id: '501', name: 'Falcon Team' });
   const made = await createIt(rig, id);
   assert.match(made.ask.text, /team Falcon Team/);
   assert.ok(made.r.ok, made.r.message);
-  assert.equal(createOps(rig)[0]!.team, '40197');
+  assert.equal(createOps(rig)[0]!.team, '501');
 });
 
 test('the person may say "no team" explicitly: the ticket is created with none', async () => {
@@ -259,25 +259,25 @@ test('the person may say "no team" explicitly: the ticket is created with none',
 
 test('a team derived for the project is shown ("Team: Falcon Team, from ACME-2084") and Create goes ahead, leaving it to the one create path', async () => {
   const { rig, id } = await complete();
-  rig.lists.value = { ...rig.lists.value, team: { field: 'Team', project: { id: '40197', name: 'Falcon Team', source: 'derived', from: 'ACME-2084' }, known: [] } };
+  rig.lists.value = { ...rig.lists.value, team: { field: 'Team', project: { id: '501', name: 'Falcon Team', source: 'derived', from: 'ACME-2084' }, known: [] } };
   const { draftSummary } = await import('./service.js');
   assert.match(draftSummary(rig.store.get(id)!, rig.lists.value), /Team: Falcon Team, from ACME-2084\./);
   const made = await createIt(rig, id);
   assert.ok(made.r.ok, made.r.message);
-  assert.equal(createOps(rig)[0]!.team, '40197', 'A:B-2: the create carries the id of the team the page showed, no re-resolve at click time');
+  assert.equal(createOps(rig)[0]!.team, '501', 'A:B-2: the create carries the id of the team the page showed, no re-resolve at click time');
 });
 
 test('the create panel shows the team the ticket gets (its name only, never where it came from), and with none known it asks and holds Create', async () => {
   const { renderCreate } = await import('./render.js');
   const { rig, id } = await complete();
   const d = rig.store.get(id)!;
-  const derived = renderCreate({ draft: d, lists: { ...rig.lists.value, team: { field: 'Team', project: { id: '40197', name: 'Falcon Team', source: 'derived', from: 'ACME-2084' }, known: [] } } });
+  const derived = renderCreate({ draft: d, lists: { ...rig.lists.value, team: { field: 'Team', project: { id: '501', name: 'Falcon Team', source: 'derived', from: 'ACME-2084' }, known: [] } } });
   assert.match(derived, /Team: Falcon Team[.,]/);
   assert.match(derived, /<span>Falcon Team<\/span>/, 'the Team picker shows the team');
   assert.match(derived, /<div class="u-g5 dgrid"><div class="u-col6 u-rel"><span class="lbl">Priority<\/span>[\s\S]*<span class="lbl">Team<\/span>/, 'Priority, Epic, Labels, Components and Team in one row');
   assert.doesNotMatch(derived, /ACME-2084|from the research|from this project|jobs\.jira\.teams|remembered/, 'no provenance on the page');
   assert.doesNotMatch(derived, /Which team owns/);
-  const unknown = renderCreate({ draft: d, lists: { ...rig.lists.value, team: { field: 'Team', known: [{ id: '40197', name: 'Falcon Team' }] } } });
+  const unknown = renderCreate({ draft: d, lists: { ...rig.lists.value, team: { field: 'Team', known: [{ id: '501', name: 'Falcon Team' }] } } });
   assert.match(unknown, /Which team owns this ticket\? None found on SHOP&#39;s recent tickets|Which team owns this ticket\? None found on SHOP's recent tickets/);
   assert.match(unknown, /data-data="create"[^>]* disabled/);
   assert.doesNotMatch(renderCreate({ draft: d, lists: rig.lists.value }), /Which team owns|Team: /, 'a Jira with no Team field: nothing about teams');

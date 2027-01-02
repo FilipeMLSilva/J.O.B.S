@@ -15,6 +15,7 @@
 // never from settings.
 
 import { HttpClient, NodeTransport, type HttpTransport } from '../github/http.js';
+import { pace } from '../pace/shared.js';
 import type { SecretsPort } from '../github/credentials.js';
 import { SnowAuth, SNOW_CLIENT_SECRET_KEY } from './auth.js';
 import { normalizeSnowUrl, SnowClient } from './client.js';
@@ -65,7 +66,7 @@ export function createSnowClient(d: SnowClientDeps = {}): SnowClient {
     ({
       send: (req) => new NodeTransport({ proxy: { setting: d.proxySetting?.() ?? '', env }, strictSsl: d.strictSsl?.() !== false }).send(req),
     } satisfies HttpTransport);
-  const http = new HttpClient({ transport, ...(d.sleep ? { sleep: d.sleep } : {}), onRetry: (i) => d.trace?.(`[jobs-servicenow] retry ${i.attempt}: ${i.reason}, waiting ${i.waitMs} ms`) });
+  const http = new HttpClient({ transport, ...(d.transport ? {} : { pace: { pace: pace(), service: 'servicenow' as const } }), ...(d.sleep ? { sleep: d.sleep } : {}), onRetry: (i) => d.trace?.(`[jobs-servicenow] retry ${i.attempt}: ${i.reason}, waiting ${i.waitMs} ms`) });
   const clientId = pick(d.clientId, 'JOBS_SERVICENOW_CLIENTID');
   const scope = pick(d.scope, 'JOBS_SERVICENOW_SCOPE');
   const tokenAuth = pick(d.tokenAuth, 'JOBS_SERVICENOW_TOKENAUTH');
@@ -94,7 +95,7 @@ export function createSnowClient(d: SnowClientDeps = {}): SnowClient {
     clientSecret,
     ...(d.tokenStore ? { userTokens: d.tokenStore } : {}),
     ...(d.sessionStore ? { sessions: d.sessionStore } : {}),
-    ...(browser ? { renewSession: () => browser.renew() } : {}),
+    ...(browser ? { renewSession: () => browser.renew(), renewRefused: () => browser.holdForPerson() } : {}),
     now,
     ...(d.trace ? { trace: d.trace } : {}),
   });

@@ -103,3 +103,9 @@ test('A workflow the job plan or a confirmed decision names is asked, guard kept
   assert.ok(pushConsent(undefined, files, ['Fix build-ipa.yml'])!.refusal, 'another workflow named: still refused');
   assert.ok(pushConsent(undefined, files)!.refusal, 'nothing named: refused as before');
 });
+
+test('a plan that says to leave a workflow alone does not cover a change to it', T, () => {
+  const files = ['.github/workflows/ci.yml'];
+  for (const s of ['Fix the login. Do not touch ci.yml.', 'Work without changing .github/workflows/ci.yml', 'Leave ci.yml as it is']) assert.ok(pushConsent(undefined, files, [s])!.refusal, s);
+  for (const s of ['Do not touch the docs. Add the cache step to ci.yml', 'In ci.yml never cache node_modules: add the npm step']) assert.ok(!pushConsent(undefined, files, [s])!.refusal, s);
+});

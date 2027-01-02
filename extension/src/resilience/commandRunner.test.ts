@@ -1,14 +1,20 @@
 //
 
 import assert from 'node:assert/strict';
-import { afterEach, test } from 'node:test';
+import { Pace } from '../pace/pace.js';
+import { setPace } from '../pace/shared.js';
+import { afterEach, beforeEach, test } from 'node:test';
 import { NodeCommandRunner } from '../wizard/nodePorts.js';
 import { planFor, TIMED_OUT_CODE } from './commandPolicy.js';
 import { resetReportedOnce, runWithPolicy } from './commandRunner.js';
 import { setTunableSource, type TunableKey } from './tunables.js';
 import type { ResilienceEvent } from './report.js';
 
+// its own line to GitHub, without the quiet an earlier one left
+const freshPace = (): void => setPace(new Pace({ rules: () => ({ atOnce: 9, perMinute: 999, writeGapMs: 0 }) }));
+beforeEach(freshPace);
 afterEach(() => {
+  setPace(undefined);
   setTunableSource(undefined);
   resetReportedOnce();
 });
@@ -17,6 +23,7 @@ const ok = { code: 0, stdout: 'fine', stderr: '' };
 const fail = (stderr: string, code = 1) => ({ code, stdout: '', stderr });
 
 function rig(results: { code: number; stdout: string; stderr: string }[]) {
+  freshPace();
   const reports: ResilienceEvent[] = [];
   const waits: number[] = [];
   let calls = 0;

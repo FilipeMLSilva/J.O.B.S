@@ -5,6 +5,8 @@
 // and it leaves through a subprocess, never fetch/http.
 
 import { spawn } from 'node:child_process';
+import { aiTurn } from '../../extension/src/pace/ai.js';
+import { background } from '../../extension/src/pace/pace.js';
 import { tunable } from '../../extension/src/resilience/tunables.js';
 import { retryEmptyOutput } from '../../extension/src/modelProvider.js';
 
@@ -79,7 +81,8 @@ export class CopilotCliTransport implements ModelTransport {
   /** J13: the CLI sometimes exits 0 with no output (its stdout is lost at shutdown). A blank answer is asked for
    * again, 3 attempts in all; an error (not installed, non-zero exit, timeout) is never retried. */
   complete(prompt: string, options?: CompleteOptions): Promise<string> {
-    return retryEmptyOutput(() => this.completeOnce(prompt, options), 'the Copilot CLI');
+    // Nobody clicked here, so a limit is waited out (pace/ai.ts)
+    return background({ what: 'headless' }, () => retryEmptyOutput(() => aiTurn(() => this.completeOnce(prompt, options)), 'the Copilot CLI'));
   }
 
   /** One spawn. Resolves with the trimmed stdout, which may be empty. */

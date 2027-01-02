@@ -4,7 +4,7 @@
 import '../testEnv.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -269,7 +269,14 @@ test('M4b-fix host: checks, commit, push, the record ends on the new head, then 
     // No plan recorded, nothing is addressed or pushed
     assert.match(await tool({ worktree: w.wt, action: 'send' }), /^Not pushed: this job has no plan recorded/);
     assert.match(await tool({ worktree: w.wt, action: 'addressed', item: 1 }), /^Not recorded: record your plan first/);
-    assert.match(await tool({ worktree: w.wt, action: 'plan', items: [{ item: 'a should be 2', how: 'set it in src/a.ts', files: ['src/a.ts'], verify: 'the unit test' }] }), /^Recorded your plan: 1 item/);
+    assert.match(await tool({ worktree: w.wt, action: 'plan', items: [{ item: 'a should be 2', how: 'set it in src/a.ts', files: ['src/a.ts'], verify: 'the unit test' }] }), /^Not recorded: Item 1 says no "intent"/, 'a comment is not carried out before it was weighed');
+    const plan = (o: object) => tool({ worktree: w.wt, action: 'plan', items: [{ item: 'a should be 2', how: 'set it in src/a.ts', files: ['src/a.ts'], verify: 'the unit test', ...o }] });
+    assert.match(await plan({ intent: 'fix' }), /needs "because" [\s\S]* and "looked"/);
+    assert.match(await plan({ intent: 'fix', because: 'the caller reads 2', looked: ['src/nowhere.ts:4'] }), /not in the worktree \(item 1: src\/nowhere\.ts:4\)/);
+    assert.match(await plan({ intent: 'fix', because: 'the caller reads 2', looked: ['../x'] }), /not in the worktree/);
+    assert.match(await plan({ intent: 'reply', because: 'the caller reads 1', looked: ['src/a.ts:1'] }), /none needs a change\. Commit and send nothing/);
+    assert.match(await tool({ worktree: w.wt, action: 'send' }), /^Not pushed: by your plan no comment needs a change/);
+    assert.match(await plan({ intent: 'fix', because: 'the caller reads 2', looked: ['src/a.ts:1'] }), /^Recorded your plan: 1 item/);
     assert.match(await tool({ worktree: w.wt, action: 'addressed', item: 1, summary: 'a is 2 now' }), /^Recorded item 1 as addressed \(src\/a\.ts \+1 -1\)/);
     assert.match(await tool({ worktree: w.wt, action: 'send' }), /^Pushed feature\/x/);
     // The poll sees the new head: the record leaves running (the cockpit behaviour that must stay).
@@ -378,4 +385,17 @@ test('The guard row is no plan (addressed and send stay refused), and a failure 
   l.noteChatJobStep(m, 'checks', 'running', 'J.O.B.S runs them again');
   l.noteChatJobStep(m, 'checks', 'done', 'lint passed', undefined, true);
   assert.deepEqual(l.get(id)!.progress!.find((p) => p.step === 'chat-checks')!.phases.map((p) => p.status), ['redone', 'done', 'done'], 'a new run redoes the old failure');
+});
+
+test('decisions recorded at the same moment are all kept, and a file that cannot be read is put aside, not written over', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'jobs-decided-'));
+  const file = join(dir, 'decisions.json');
+  const port = () => createChatPushPorts(deps({ decisionsFile: file })).decisions!;
+  await Promise.all(['one', 'two', 'three'].map((x) => port().add('abc-1', x)));
+  assert.deepEqual((await port().read('ABC-1')).sort(), ['one', 'three', 'two']);
+  writeFileSync(file, '{ "ABC-1": [');
+  await port().add('ABC-1', 'four');
+  assert.deepEqual(await port().read('ABC-1'), ['four']);
+  assert.equal(readdirSync(dir).filter((f) => f.includes('.corrupt-')).length, 1);
+  rmSync(dir, { recursive: true, force: true });
 });

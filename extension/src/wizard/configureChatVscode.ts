@@ -9,7 +9,7 @@ import { CONFIGURE_CHAT_TITLE, openConfigureChat, type ConfigureChatPorts } from
 
 const exec = (command: string, ...args: unknown[]): Promise<unknown> => Promise.resolve(vscode.commands.executeCommand(command, ...args));
 
-function ports(): ConfigureChatPorts {
+export function helperChatPorts(): ConfigureChatPorts {
   return {
     exec,
     commands: () => Promise.resolve(vscode.commands.getCommands(true)),
@@ -30,7 +30,7 @@ export function registerConfigureChat(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     vscode.commands.registerCommand('jobs.configureInChat', async (arg?: { request?: string }) => {
       chatSwitcher()?.expect(CONFIGURE_CHAT_TITLE);
-      await openConfigureChat(ports(), typeof arg?.request === 'string' ? arg.request : undefined);
+      await openConfigureChat(helperChatPorts(), typeof arg?.request === 'string' ? arg.request : undefined);
     }),
   );
 }

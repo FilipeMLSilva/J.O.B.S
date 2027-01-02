@@ -53,6 +53,16 @@ export function autonomyChipState(): AutonomyChip {
   return autonomyChip(skipState());
 }
 
+// Flow is at work (flow/host.ts sets it through the cockpit). What only marks a change "not verified" does not stop a run then: the person meets it on
+// the merge card, which they alone press. Everything `approvals.ts` never answers by itself stays a question.
+let flowAtWork: () => boolean = () => false;
+export function setFlowAtWork(read: () => boolean): void {
+  flowAtWork = read;
+}
+export function flowIsAtWork(): boolean {
+  return suspended === undefined && flowAtWork();
+}
+
 export function onSkipsChanged(listener: (skips: SkipSettings) => void): { dispose(): void } {
   skipListeners.add(listener);
   return { dispose: () => void skipListeners.delete(listener) };

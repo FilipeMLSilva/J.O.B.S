@@ -221,7 +221,7 @@ pub const PROMPTS: &[PromptDef] = &[
     PromptDef {
         id: "address-plan",
         title: "Cockpit: plan for addressing the comments on your pull request",
-        purpose: "Turns the review comments still waiting on the author of a pull request into a plan: per comment, a fix to make or the reply to post. The person edits and approves it in the cockpit; it then runs in the ticket's Dev chat. Nothing is changed or posted by this prompt.",
+        purpose: "Turns the review comments still waiting on the author of a pull request into a first reading: per comment, weighed against the lines it stands on, a fix to make, the reply to post, or what to check in the code first. The person edits and approves it in the cockpit, or autonomous mode passes it on; the ticket's Dev chat then checks each comment against the whole code before it changes anything. Nothing is changed or posted by this prompt.",
         placeholders: &["PR_BLOCK", "COMMENTS_BLOCK"],
         template: include_str!("../prompts/address-plan.txt"),
         source: "extension/src/cockpit/panel.ts :: draftAddressPlan",

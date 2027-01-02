@@ -5,6 +5,7 @@
 
 import { forTicket, projectMap } from '../projects/projects.js';
 import * as vscode from 'vscode';
+import { OneTicket } from './oneTicket.js';
 import { configuredRepo } from '../live/liveSettingsVscode.js';
 import { vsCodeBudgetSettings } from '../budget/vscodePorts.js';
 import { readContextMaxChars, readGitSettings, readPublishSettings } from '../live/settings.js';
@@ -129,6 +130,7 @@ export interface AdhocTicket {
   edgeCases: string[];
 }
 
+const oneTicket = new OneTicket();
 let ticketMaker: ((adhocId: string, t: AdhocTicket) => Promise<{ key: string; project: string; criteria?: string; jira?: string } | { error: string }>) | undefined;
 
 /**
@@ -136,7 +138,8 @@ let ticketMaker: ((adhocId: string, t: AdhocTicket) => Promise<{ key: string; pr
  * Undefined until the ad-hoc work is registered in this window.
  */
 export function adhocTicketMaker(): typeof ticketMaker {
-  return ticketMaker;
+  const make = ticketMaker;
+  return make && ((id, t) => oneTicket.run(id, () => workLedger()?.get(id)?.key, () => make(id, t)));
 }
 
 /** What was done in one ad-hoc item (its chat's messages, its branch's commits, files and diff), for a PO draft started from it. Each part best effort. */
@@ -398,7 +401,10 @@ export function registerAdHoc(
   };
   context.subscriptions.push(
     vscode.commands.registerCommand('jobs.promoteToTicket', (arg?: { adhocId?: string }) => {
-      engine.promote({ adhocId: typeof arg?.adhocId === 'string' ? arg.adhocId : undefined }).catch(report('promote to ticket'));
+      const adhocId = typeof arg?.adhocId === 'string' ? arg.adhocId : undefined;
+      const id = adhocId ?? workLedger()?.activeAdhoc()?.id;
+      const promote = (): ReturnType<typeof engine.promote> => engine.promote({ adhocId });
+      (id ? oneTicket.run(id, () => undefined, promote) : promote()).then((r) => ('error' in r ? void vscode.window.showInformationMessage(`J.O.B.S: ${r.error}`) : undefined)).catch(report('promote to ticket'));
     }),
     vscode.commands.registerCommand('jobs.rekeyTicket', () => {
       engine.rekey().catch(report('re-key ticket'));

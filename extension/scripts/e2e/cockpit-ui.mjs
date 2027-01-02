@@ -230,3 +230,30 @@ export async function askClick(rig, a, labelRe) {
   if (!ok) throw new Error(`the card has no button matching ${labelRe}: ${a.buttons.join(' / ')}`);
   return 'card';
 }
+
+/** Text a person cannot read on the page shown: cut with no "…", or outside the page with nothing to scroll. */
+export const unreadableText = (rig, sid) =>
+  rig.eval(sid, String.raw`(() => {
+  const out = [], W = document.documentElement.clientWidth;
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const seen = new Set();
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const e = n.parentElement, t = n.textContent.trim();
+    if (!t || !e || seen.has(e) || e.closest('.sr, .sr-only, script, style, [hidden]') || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    seen.add(e);
+    const r = document.createRange(); r.selectNodeContents(n); const b = r.getBoundingClientRect();
+    if (b.width < 2 || b.height < 2) continue;
+    // each direction stops at the first box that scrolls that way: scrolling down does not excuse a button cut on the right
+    for (let p = e, x = true, y = true; p && p !== document.documentElement && (x || y); p = p.parentElement) {
+      const s = getComputedStyle(p), pb = p.getBoundingClientRect();
+      if (pb.width <= 2 || pb.height <= 2) break; // a label only a screen reader gets
+      if (/auto|scroll/.test(s.overflowX) && p.id !== 'focus') x = false;
+      if (/auto|scroll/.test(s.overflowY)) y = false;
+      if (x && !/visible/.test(s.overflowX) && b.right > pb.right + 2) { if (s.textOverflow !== 'ellipsis') out.push('cut: ' + t.slice(0, 50) + ' in .' + (p.className || p.id)); x = false; }
+      if (y && /hidden|clip/.test(s.overflowY) && b.bottom > pb.bottom + 3) { if (!(s.webkitLineClamp > 0)) out.push('cut below: ' + t.slice(0, 50) + ' in .' + (p.className || p.id)); y = false; }
+      if (x && p === document.body && b.right > W + 2) out.push('outside: ' + t.slice(0, 50));
+    }
+  }
+  if (document.documentElement.scrollWidth > W + 2) out.push('the page scrolls sideways');
+  return out.slice(0, 12);
+})()`);

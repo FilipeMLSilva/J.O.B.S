@@ -8,6 +8,8 @@ export interface CommentThread {
   line?: number;
   author: string;
   body: string;
+  /** The lines of the change the comment stands on, as GitHub sends them with it. */
+  hunk?: string;
   replies: { author: string; body: string }[];
 }
 
@@ -36,7 +38,7 @@ export function openThreads(inline: readonly unknown[], me: string): CommentThre
       continue;
     }
     const line = Number(c.line ?? c.original_line);
-    roots.set(id, { id, path: str(c.path), ...(Number.isInteger(line) && line > 0 ? { line } : {}), author: login(c.user), body: str(c.body), replies: [] });
+    roots.set(id, { id, path: str(c.path), ...(Number.isInteger(line) && line > 0 ? { line } : {}), author: login(c.user), body: str(c.body), ...(str(c.diff_hunk).trim() ? { hunk: str(c.diff_hunk) } : {}), replies: [] });
     order.push(id);
   }
   return order.map((id) => roots.get(id)!).filter((t) => !same([t.author, ...t.replies.map((r) => r.author)].at(-1) ?? '', me));
@@ -53,13 +55,18 @@ export function reviewNotes(reviews: readonly unknown[], me: string): ReviewNote
 const CUT = 1_500;
 const cut = (s: string): string => (s.length > CUT ? `${s.slice(0, CUT)} [...]` : s);
 
-/** The comments, numbered, as the model and the person read them. */
-export function commentsBlock(threads: readonly CommentThread[], notes: readonly ReviewNote[]): string {
+/** The last lines of a hunk: the comment stands on the last one. */
+const HUNK_LINES = 14;
+const codeOf = (h: string): string[] => h.split(/\r?\n/).slice(-HUNK_LINES).map((l) => `     | ${l.length > 200 ? `${l.slice(0, 200)} [...]` : l}`);
+
+/** The comments, numbered, as the model and the person read them. `code`: with the lines each one stands on. */
+export function commentsBlock(threads: readonly CommentThread[], notes: readonly ReviewNote[], code = false): string {
   const lines: string[] = [];
   let n = 0;
   for (const r of notes) lines.push(`${++n}. Review by ${r.author} (${r.state.toLowerCase().replace('_', ' ')}): ${cut(r.body) || '(no text)'}`);
   for (const t of threads) {
     lines.push(`${++n}. Comment ${t.id} by ${t.author} on ${t.path}${t.line ? `:${t.line}` : ''}: ${cut(t.body)}`);
+    if (code && t.hunk) lines.push('   the code it stands on:', ...codeOf(t.hunk));
     for (const r of t.replies) lines.push(`   - reply by ${r.author}: ${cut(r.body)}`);
   }
   return lines.join('\n');
@@ -81,10 +88,13 @@ export function prBlock(pr: AddressPr): string {
  * What the Dev chat is sent: the pull request, and the plan the person approved (or none: the chat proposes one first). And the intent behind the change
  * (personDecisions.ts `intentBlock`): the person's own decisions on the ticket, so a comment against one is answered with their reason, not reverted.
  */
-export function addressGoal(pr: AddressPr, plan?: string, intent?: string): string {
+export const APPROVED_PLAN = 'The plan I approved:';
+/** A plan nobody approved, drafted from the comments before the code was read. */
+export const FIRST_READING = 'A first reading of the comments (J.O.B.S drafted it before reading the code behind them, and nobody approved it):';
+export function addressGoal(pr: AddressPr, plan?: string, intent?: string, first = false): string {
   const head = `Pull request ${pr.repo}#${pr.number} (${pr.title}), branch ${pr.headRef}${pr.url ? `, ${pr.url}` : ''}.`;
   const why = intent?.trim() ? `\n\n${intent.trim()}` : '';
-  return plan?.trim() ? `${head}\nThe plan I approved:\n${plan.trim()}${why}` : `${head}\nNo plan yet.${why}`;
+  return plan?.trim() ? `${head}\n${first ? FIRST_READING : APPROVED_PLAN}\n${plan.trim()}${why}` : `${head}\nNo plan yet.${why}`;
 }
 
 /** what the Dev chat is sent to fix the failing pipelines: the pull request and the checks that failed. */

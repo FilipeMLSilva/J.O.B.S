@@ -5,6 +5,9 @@
 //    BEFORE the action starts, so a crash, a retry or a second tick cannot run
 //    it again. Any number of missed slots make up exactly one catch-up run,
 //    and a catch-up always says so (a notice), never silently.
+//  - Two windows on the same storage folder share the recipes, not the memory.
+//    A due slot or an event is therefore CLAIMED in the store first, and only
+//    the window that gets it runs it.
 //  - A paused recipe never fires on a schedule or an event.
 //  - A writing action (looked up in the catalog, never trusted from the
 //    recipe) asks for approval at run time, whatever the trigger, and runs
@@ -132,6 +135,7 @@ export class AutomationEngine {
       }
       if (dirty) await this.saveState();
       for (const item of toRun) {
+        if (!(await this.claim(item.recipe, `time|${item.recipe.id}|${triggerSignature(item.recipe)}|${item.slotMs}`))) continue; // another window has it
         if (item.notice) this.ports.notice.info(item.notice);
         await this.run(item.recipe, item.reason);
       }
@@ -139,6 +143,16 @@ export class AutomationEngine {
       this.ports.notice.error(`J.O.B.S Automations: the scheduler hit an error. ${message(err)}`);
     } finally {
       this.ticking = false;
+    }
+  }
+
+  /** Takes this start for this window. When that cannot be told, this recipe says so and does not run; the others go on. */
+  private async claim(recipe: Recipe, key: string): Promise<boolean> {
+    try {
+      return await this.ports.store.claim(key);
+    } catch (err) {
+      this.ports.notice.error(`J.O.B.S Automations: "${recipe.name}" did not run: it could not be checked whether another window already ran it. ${message(err)}`);
+      return false;
     }
   }
 
@@ -157,6 +171,7 @@ export class AutomationEngine {
         s.seenEvents.push(key);
         if (s.seenEvents.length > MAX_SEEN_EVENTS) s.seenEvents.splice(0, s.seenEvents.length - MAX_SEEN_EVENTS);
         await this.saveState();
+        if (!(await this.claim(recipe, `event|${recipe.id}|${event}|${key}`))) continue; // another window has it
       }
       await this.run(recipe, 'event');
     }

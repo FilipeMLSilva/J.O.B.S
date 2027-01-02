@@ -592,9 +592,9 @@ export class PoSurface {
       const projects = this.overviewProjects().filter((p) => this.countsRead?.counts[p.key] || !this.countsRead);
       return renderPoOverview({ projects: this.countsRead ? projects : [], configured: this.p.projects().length, needYou: v?.needYouCount ?? 0, filter: this.filter, sort: this.sort, loading: this.countsLoading, needsSetup: v?.needsSetup === true, ...(this.countsError ? { error: this.countsError } : {}), ...(this.notice ? { notice: this.notice } : {}) });
     }
-    if (this.batch?.has(item.key)) return this.batch.html(item.key, this.filled && this.filled.key === item.key ? this.filled : undefined);
+    if (this.batch?.has(item.key)) return this.batch.html(item.key, this.filled && this.filled.key === item.key ? this.filled : undefined, this.backLabel());
     // The Create view draws no "Filled from chat" tag (the page never says where its words came from); the batch and focus views keep it
-    if (this.create?.has(item.key)) return this.create.html(item.key);
+    if (this.create?.has(item.key)) return this.create.html(item.key, this.backLabel());
     const cached = this.details.get(item.key);
     const run = this.p.research?.(item.key);
     const at = this.notified.get(item.key);
@@ -763,7 +763,8 @@ export class PoSurface {
         return true;
       }
       case 'po-draft-save': {
-        const key = this.draftKey(this.itemById(this.selected)?.key);
+        // typed text belongs to the draft its box was drawn for, also when another ticket has been opened since (by the chat, during the pause after the last key)
+        const key = m.id && this.create?.has(m.id) ? m.id : this.draftKey(this.itemById(this.selected)?.key);
         if (key && this.create && typeof m.data === 'string') this.create.autosave(key, m.data, m.text ?? '');
         return true;
       }

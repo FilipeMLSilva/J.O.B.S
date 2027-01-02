@@ -103,7 +103,7 @@ const attr = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quo
 const measureWhenReady = (view: HarnessView): string =>
   `const measure = (left) => { if (${JSON.stringify(view.messages.some((m) => (m as { type?: unknown }).type === 'row-menu'))} && left > 0 && !document.querySelector('.wmenu')) { setTimeout(() => measure(left - 1), 100); return; } ${AUDIT} }; setTimeout(() => measure(100), 300);`;
 
-/** Every text of `views` in every theme, measured. `extraCss` is added to the page (a test-only wider font). Returns all of them; the caller filters on `ratio < min`. */
+/** Every text of `views` in every theme, measured. `extraCss` is added to the page (a test-only wider font, 2.5.7). Returns all of them; the caller filters on `ratio < min`. */
 export function measureTextContrast(views: readonly HarnessView[], themes: readonly PageTheme[] = PAGE_THEMES, size = { width: 1200, height: 900 }, extraCss = ''): TextContrast[] {
   const browser = findBrowser();
   if (!browser) throw new Error('no local Chrome/Edge found; set JOBS_BROWSER to its path');

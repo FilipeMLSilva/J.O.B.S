@@ -290,7 +290,7 @@ test('the board finds a kind of ticket by a plain word: story, task, defect (and
 
 test('jobs.tickets.ignore hides PO board cards too: !team:31415 leaves out other teams and no team, behind Show n hidden', async () => {
   const withTeam = (key: string, team: unknown): JiraRawIssue => ({ ...raw(key, '2'), fields: { ...(raw(key, '2').fields as object), customfield_11200: team } });
-  const { w, reads } = rig({ issues: () => [withTeam('ACME-1', { id: 31415, name: 'Fixture Team' }), withTeam('ACME-2', { id: 40200, name: 'Falcon' }), withTeam('ACME-3', null)] });
+  const { w, reads } = rig({ issues: () => [withTeam('ACME-1', { id: 31415, name: 'Fixture Team' }), withTeam('ACME-2', { id: 502, name: 'Falcon' }), withTeam('ACME-3', null)] });
   const p = (w as unknown as { p: BoardWatchPorts }).p;
   (p.jira as { fields: () => Promise<unknown[]> }).fields = async () => [{ id: 'customfield_11200', name: 'Team', type: 'any' }];
   p.hidden = () => ({ types: [], labels: [], ignore: ['!team:31415'] });

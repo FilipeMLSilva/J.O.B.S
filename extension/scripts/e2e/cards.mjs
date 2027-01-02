@@ -56,11 +56,40 @@ export async function pressCardUntil(ctx, id, until, opts = {}) {
   return r;
 }
 
+/** The questions the cockpit page holds and a person can see (`.askcard`), each by its words. */
+export async function pageCards(rig) {
+  const sid = await cockpitSid(rig, 400).catch(() => undefined);
+  if (!sid || !(await rig.frameBox(sid).catch(() => null))) return [];
+  return rig.eval(sid, String.raw`[...document.querySelectorAll('.askcard[data-ask] .dq')].map((e) => e.textContent.replace(/\s+/g, ' ').trim())`).catch(() => []);
+}
+
+/**
+ * Leaves nothing of a command behind: every question of the page is answered with its own Cancel (a note with OK), and every editor that is not the
+ * cockpit is closed without saving. A panel can open seconds after its command; left there, an unsaved one keeps every later "close all" from closing
+ * anything, and the questions pile up under the next features (seen on GitHub, 2.5.9).
+ */
+export async function tidy(rig) {
+  for (let i = 0; i < 12 && (await pageCards(rig)).length; i++) {
+    const sid = await cockpitSid(rig, 400).catch(() => undefined);
+    if (!sid) break;
+    await rig.eval(sid, `(() => { const c = document.querySelector('.askcard[data-ask]'); const b = c && (c.querySelector('[data-act=ask][data-data=cancel]') || c.querySelector('[data-act=ask][data-data=yes]')); if (b) b.click(); return !!b; })()`).catch(() => false);
+    await sleep(250);
+  }
+  for (let i = 0; i < 8; i++) {
+    const other = (await rig.tabs()).filter((t) => t.label !== 'J.O.B.S');
+    if (!other.length) break;
+    if (!other.some((t) => t.active)) await rig.bridge('workbench.action.nextEditor').catch(() => {});
+    if ((await rig.tabs()).find((t) => t.active)?.label !== 'J.O.B.S') await rig.bridge('workbench.action.revertAndCloseActiveEditor').catch(() => {});
+    await sleep(200);
+  }
+}
+
 export async function pressCard(ctx, id, { settleMs = 4500, onQuick, keepOpen = false } = {}) {
   const { rig } = ctx;
   const t0 = Date.now();
   const tabsBefore = (await rig.tabs()).map((t) => t.label);
   const dialogsBefore = rig.dialogLog?.length ?? 0;
+  const cardsBefore = await pageCards(rig);
   // from the palette, as a person would; a command the palette hides (menus.commandPalette "when": false: a button's or a chat's own command) runs through the bridge, which executes it by id
   await rig.runId(id).catch((e) => {
     if (!/no command titled|no contributed command/.test(String(e?.message))) throw e;
@@ -83,6 +112,7 @@ export async function pressCard(ctx, id, { settleMs = 4500, onQuick, keepOpen = 
     }
     await sleep(250);
   }
+  const cards = (await pageCards(rig)).filter((c) => !cardsBefore.includes(c));
   const tabsAfter = await rig.tabs();
   const activeAfter = tabsAfter.find((t) => t.active)?.label ?? '';
   const newTabs = tabsAfter.map((t) => t.label).filter((l) => !tabsBefore.includes(l));
@@ -90,7 +120,7 @@ export async function pressCard(ctx, id, { settleMs = 4500, onQuick, keepOpen = 
   const dialogs = (rig.dialogLog ?? []).slice(dialogsBefore).map((d) => d.message);
   const dialogSeen = (await rig.seen('dialogs', t0)).map((d) => d.msg);
   const errors = toasts.filter((m) => /command .* not found|Activating extension .* failed|is not a function|undefined/i.test(m));
-  const effect = [...(newTabs.length ? [`opened ${newTabs.join(' / ')}`] : activeAfter && activeAfter !== 'J.O.B.S' && !tabsBefore.includes(activeAfter) ? [`showing ${activeAfter}`] : []), ...(dialogSeen.length ? [`dialog "${dialogSeen[0].slice(0, 80)}"`] : []), ...(quicks.length ? [`prompt "${(quicks[0].title || quicks[0].placeholder || quicks[0].rows.join(',')).slice(0, 80)}"`] : []), ...(toasts.length ? [`toast "${toasts[0].slice(0, 90)}"`] : [])];
+  const effect = [...(cards.length ? [`asked in the cockpit "${cards[0].slice(0, 80)}"`] : []), ...(newTabs.length ? [`opened ${newTabs.join(' / ')}`] : activeAfter && activeAfter !== 'J.O.B.S' && !tabsBefore.includes(activeAfter) ? [`showing ${activeAfter}`] : []), ...(dialogSeen.length ? [`dialog "${dialogSeen[0].slice(0, 80)}"`] : []), ...(quicks.length ? [`prompt "${(quicks[0].title || quicks[0].placeholder || quicks[0].rows.join(',')).slice(0, 80)}"`] : []), ...(toasts.length ? [`toast "${toasts[0].slice(0, 90)}"`] : [])];
   if (!keepOpen) {
     // Leave the cockpit on top again for the next command. A panel opens in a second editor group beside it, so those groups are closed first.
     await rig.bridge('workbench.action.focusFirstEditorGroup').catch(() => {});

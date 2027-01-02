@@ -75,3 +75,10 @@ test('A turn that ends on a question in plain words is a question', () => {
   guard.note('Dev - ABC-1', 'Check the stop', T0);
   assert.ok(guard.check('Dev - ABC-1', 'Check the stop', T0 + 60_000, { kind: 'question', text: 'q', since: T0 + 30_000 }, { whileAsking: 'allow' }) === undefined, 'a turn that ended on a question answered the earlier send');
 });
+
+test('A chat the model stopped with a limit is idle for that reason, until the time it named; another error is not that', () => {
+  const end = (data: Record<string, unknown>) => chatActivityOf([ev('assistant.turn_start', 1, {}), ev('session.error', 2, data), ev('session.shutdown', 3, {})], T0 + 9_000);
+  assert.deepEqual(end({ errorType: 'rate_limit', message: 'Please try again in 2 minutes.' }), { kind: 'idle', since: T0 + 3000, limited: { until: T0 + 122_000 } });
+  assert.deepEqual(end({ errorType: 'rate_limit', message: '' }), { kind: 'idle', since: T0 + 3000, limited: {} });
+  assert.deepEqual(end({ errorType: 'quota', message: 'You have no credits left' }), { kind: 'idle', since: T0 + 3000 });
+});

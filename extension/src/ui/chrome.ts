@@ -56,6 +56,8 @@ button.pg-chip:hover, button.pg-chip:focus-visible { background: var(--s3); outl
 .pg-tbr { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .pg-cog { display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--fg); border: 0; border-radius: 6px; padding: 5px 7px; cursor: pointer; }
 .pg-cog:hover, .pg-cog:focus-visible, .pg-cog.on { background: var(--sel); outline: none; }
+/* the cog is always lit on its own pages: the fill alone cannot say that the keyboard is on it */
+.pg-cog:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .pg-body { display: flex; flex-wrap: wrap; gap: 12px; padding: 12px; align-items: flex-start; }
 
 /* controls: a segmented choice, a switch, a stepper, a field */

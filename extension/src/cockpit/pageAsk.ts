@@ -42,6 +42,8 @@ interface Pending {
   answer: Promise<AskAnswer>;
   /** Asked again while open: the page brings the card back into view each time this grows. */
   nudge: number;
+  /** A toast said it while the page was hidden. */
+  told?: boolean;
   /** An input that did not pass its pattern: said under the field, the question stays. */
   error?: string;
 }
@@ -108,6 +110,13 @@ export class PageAsks {
     p.resolve(a);
     this.changed();
     return true;
+  }
+
+  /** The questions nobody has been told about since the page was hidden; each is given once. */
+  untold(): AskSpec[] {
+    const out = this.pending.filter((p) => !p.told);
+    for (const p of out) p.told = true;
+    return out.map((p) => p.spec);
   }
 
   /** Takes every pending question away (the page is closing): each goes to `elsewhere` (a native fallback), whose answer is the question's. */

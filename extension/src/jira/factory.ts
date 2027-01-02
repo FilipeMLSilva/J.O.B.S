@@ -1,6 +1,7 @@
 // Builds the one Jira client a host (the editor, the headless CLI) uses, from what that host has. Mirrors github/factory.ts.
 
-import { HostGate, HttpClient, NodeTransport, type HttpTransport } from '../github/http.js';
+import { HttpClient, NodeTransport, type HttpTransport } from '../github/http.js';
+import { pace } from '../pace/shared.js';
 import type { SecretsPort } from '../github/credentials.js';
 import { EpisodeReporter } from '../github/episodes.js';
 import { resilience } from '../resilience/report.js';
@@ -8,8 +9,6 @@ import { JiraClient } from './client.js';
 import { buildJiraChain, jiraEnvSource, jiraSecretSource } from './credentials.js';
 import { hostOf, projectMap } from '../projects/projects.js';
 
-/** Every Jira client shares one gate: a 429 cools that Jira down for all of J.O.B.S, and at most 4 requests go to it at once. */
-const JIRA_GATE = new HostGate(4);
 
 export interface JiraClientDeps {
   env?: Record<string, string | undefined>;
@@ -43,7 +42,7 @@ export function createJiraClient(d: JiraClientDeps = {}): JiraClient {
     ({
       send: (req) => new NodeTransport({ proxy: { setting: d.proxySetting?.() ?? '', env }, strictSsl: d.strictSsl?.() !== false }).send(req),
     } satisfies HttpTransport);
-  const http = new HttpClient({ transport, ...(d.transport ? {} : { gate: JIRA_GATE }), ...(d.sleep ? { sleep: d.sleep } : {}), onRetry: (i) => d.trace?.(`[jobs-jira] retry ${i.attempt}: ${i.reason}, waiting ${i.waitMs} ms`), onEpisode: (e) => episodes.fromHttp(e) });
+  const http = new HttpClient({ transport, ...(d.transport ? {} : { pace: { pace: pace(), service: 'jira' as const } }), ...(d.sleep ? { sleep: d.sleep } : {}), onRetry: (i) => d.trace?.(`[jobs-jira] retry ${i.attempt}: ${i.reason}, waiting ${i.waitMs} ms`), onEpisode: (e) => episodes.fromHttp(e) });
   return new JiraClient({
     http,
     credentials,

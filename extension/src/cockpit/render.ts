@@ -9,6 +9,9 @@ import type { Queue, QueueItem, Tone } from '../queue/states.js';
 import { esc, renderFocus, type FocusModel } from './focus.js';
 import { COCKPIT_NAME } from './name.js';
 import { PO_CSS } from '../po/cockpit/css.js';
+import { FLOW_CSS, flowIcon } from '../flow/render.js';
+import { FLOWS_CLIENT } from '../flows/client.js';
+import { FX_CSS } from '../flows/css.js';
 import { NOTIFY_CSS, renderNotifications, renderNotifyFocusEmpty, renderTray, renderWhatHappened, type WhatHappened } from './notifyRender.js';
 import type { BudgetBarView } from '../budget/source.js';
 import { unreadOfItem, type Digest, type TrayModel, type WholeModel } from './notifyView.js';
@@ -124,6 +127,7 @@ button.quiet:hover:not([disabled]), button.quiet:focus-visible { background: var
 .jobs-bell.on { background: var(--s3); }
 .cog { display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--fg); border: 0; border-radius: 6px; padding: 5px 7px; cursor: pointer; }
 .cog:hover, .cog:focus-visible, .cog.on { background: var(--s1); outline: none; }
+.cog.on:focus-visible { outline: 2px solid var(--queue-blue); outline-offset: 2px; }
 /* height: auto: the shared view stylesheet sizes .panes to the whole view (calc(100vh - 16px)); in the cockpit the header takes its share first. */
 .mbanner { display: flex; align-items: center; gap: 12px; margin: 0 12px; padding: 6px 12px; border-radius: 8px; background: color-mix(in srgb, var(--vscode-editorWarning-foreground, var(--fg)) 14%, transparent); color: var(--fg); font-size: 12.5px; }
 .mbanner > span { flex: 1 1 auto; min-width: 0; }
@@ -557,14 +561,21 @@ body.cockpit.cfg .focuspane { display: block; }
   .tb-r { gap: 4px; }
   .lamp > span { display: none; }
 }
-@media (max-width: 340px) {
+/* With Flow there are three modes: below 400px its icon gives way and the bar tightens, below 340px a sidecar that is up needs no lamp. */
+@media (max-width: 400px) {
   .top { gap: 6px; padding: 8px 6px; }
   .segmode button { padding: 3px 8px; }
+  .segmode button svg { display: none; }
   .tchip, .chip-btn { padding: 4px 7px; gap: 4px; }
   .cog { padding: 5px 4px; }
 }
+@media (max-width: 340px) {
+  .lamp.up { display: none; }
+}
 ${NOTIFY_CSS}
 ${PO_CSS}
+${FLOW_CSS}
+${FX_CSS}
 `;
 
 // ---------------------------------------------------------------------------------------------------------------------- pieces
@@ -572,8 +583,14 @@ ${PO_CSS}
 export function renderTopLeft(t: TopBar): string {
   // While the Configuration sheet is open the bar shows where you are, and the way back, instead of the mode switch.
   if (t.config) return `<span class="brand">${esc(COCKPIT_NAME)}</span><div class="crumb"><button type="button" class="quiet" data-act="back" title="Back to the queue">\u2190 Back</button><span>/</span><span class="here">Configuration</span></div>`;
+  // The third mode. It is there before it can be used, so a person knows what the switches lead to; the tooltip names the ones that are off.
+  const f = t.flow;
+  const now = f?.on ? 'flow' : t.mode;
+  const flow = f
+    ? `<button type="button" class="fm${f.on ? ' on' : ''}${f.open || f.on ? '' : ' lock'}" data-act="mode" data-data="flow" aria-pressed="${f.on}"${f.on || !f.open ? ' disabled' : ''} title="${esc(f.on ? 'The work runs by itself' : f.open ? 'Switch to Flow: the work runs by itself' : `Opens when every Autonomous switch is on. Off now: ${f.missing.join(', ')}`)}">${flowIcon()}Flow</button>`
+    : '';
   const toggle = t.mode
-    ? `<div class="segmode" role="group" aria-label="Mode">${(['dev', 'po'] as const).map((m) => `<button type="button" class="${t.mode === m ? 'on' : ''}" data-act="mode" data-data="${m}" aria-pressed="${t.mode === m}"${t.mode === m ? ' disabled' : ` title="Switch to ${MODE_LABEL[m]} mode"`}>${MODE_LABEL[m]}</button>`).join('')}</div>`
+    ? `<div class="segmode" role="group" aria-label="Mode">${(['dev', 'po'] as const).map((m) => `<button type="button" class="${now === m ? 'on' : ''}" data-act="mode" data-data="${m}" aria-pressed="${now === m}"${now === m ? ' disabled' : ` title="Switch to ${MODE_LABEL[m]} mode"`}>${MODE_LABEL[m]}</button>`).join('')}${flow}</div>`
     : '<div class="segmode"><button type="button" data-act="mode" title="The mode could not be read">Mode ?</button></div>';
   return `<span class="brand">${esc(COCKPIT_NAME)}</span>${toggle}`;
 }
@@ -987,6 +1004,10 @@ export const SCRIPT = `
   const floatAll = () => document.querySelectorAll('.u-rel > .menu[role="listbox"]:not([hidden])').forEach(floatMenu);
   document.addEventListener('scroll', floatAll, true);
   window.addEventListener('resize', floatAll);
+  // In Flow several tickets are on screen at once: a button inside one of them first says which, so it acts on that one and not on the last selected
+  document.addEventListener('click', (e) => { const f = e.target.closest && e.target.closest('[data-act]') && e.target.closest('[data-flow-item]'); if (f) post({ type: 'flow-at', id: f.getAttribute('data-flow-item') }); }, true);
+  document.addEventListener('change', (e) => { const s = e.target; if (s && s.matches && s.matches('[data-act-change]')) post({ type: 'act', act: s.getAttribute('data-act-change'), data: s.value }); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { const x = document.querySelector('.fl-pane [data-k="flow-close"]'); if (x) x.click(); } });
   document.addEventListener('click', (e) => {
     // The PO Overview's Sort dropdown opens and closes on the page; a click anywhere else closes it.
     const sp = e.target.closest && e.target.closest('.sortpick');
@@ -1482,7 +1503,8 @@ export const SCRIPT = `
   // else (a Suggest, the chat): the page takes it instead of putting the person's older typing back over it.
   let sTimer;
   const poSent = {};
-  const poSave = (f, el) => { poSent[f] = el.value; post({ type: 'act', act: 'po-draft-save', data: f, text: el.value }); };
+  // the draft the box belongs to goes with its text: the chat can open another ticket while the pause after the last key is running
+  const poSave = (f, el) => { poSent[f] = el.value; const own = el.closest('[data-draft]'); post({ type: 'act', act: 'po-draft-save', data: f, id: own ? own.getAttribute('data-draft') : undefined, text: el.value }); };
   document.addEventListener('input', (e) => {
     const el = e.target;
     if (!el || !el.getAttribute) return;
@@ -1617,6 +1639,7 @@ export const SCRIPT = `
   // browser then sends the click to neither. What the host sends meanwhile waits, in order, for the release. A press held longer than a click (text being
   // marked), a drag and a window that loses the pointer let it through.
   let wantBox = 0; // until when the command box takes the focus back (focus-command, below)
+${FLOWS_CLIENT}
   let pressed = 0; const waiting = [];
   const letGo = () => { clearTimeout(pressed); pressed = 0; while (waiting.length) { try { fromHost(waiting.shift()); } catch (e) { console.error(e); } } }; // one that fails never takes the next ones with it
   document.addEventListener('mousedown', () => { clearTimeout(pressed); pressed = setTimeout(letGo, 800); }, true);
@@ -1632,6 +1655,9 @@ export const SCRIPT = `
     if (m.type === 'view') {
       const list = $('.list'); const keep = list ? list.scrollTop : 0;
       const fp = $('#focus'); const keepF = fp ? fp.scrollTop : 0;
+      // Another page opens at its top (it kept the last page's position, so a ticket opened with its title out of sight); going back to a board finds it where it was
+      const pageOf = () => { const p = document.querySelector('#focus .focus[data-view]'); return p ? p.getAttribute('data-view') + '|' + (p.getAttribute('data-id') || '') : ''; };
+      const pageWas = pageOf();
       // The Verdict (or Plan) card's text: the person's edits (not sent yet) survive a redraw of the same pull request's draft.
       // the Verdict / Plan text only: a PO text box (data-po-field) is kept by its own name below, never by this one (it once carried a pasted list into the next view's first box)
       const ve = document.querySelector('textarea.vtext:not([data-po-field])');
@@ -1652,6 +1678,9 @@ export const SCRIPT = `
       const faKeep = fa && fpane && fpane.contains(fa) && !fa.hasAttribute('data-po-field') && !fa.hasAttribute('data-po-search') && !(fa.closest && fa.closest('[data-cpick]'))
         ? { act: fa.getAttribute('data-act'), data: fa.getAttribute('data-data'), id: fa.getAttribute('data-id'), go: fa.getAttribute('data-po-goto'), sec: fa.closest('details[data-key]') ? fa.closest('details[data-key]').getAttribute('data-key') : null }
         : null;
+      // What is being typed in a flow's box stays through a redraw, with its cursor; a list or a box that had the cursor gets it back
+      const fwKeep = [...document.querySelectorAll('#focus [data-act-change]')].filter((el) => el === fa || (el.defaultValue !== undefined && el.value !== el.defaultValue)).map((el) => ({ k: el.getAttribute('data-k'), v: el.value, base: el.defaultValue, on: el === fa, a: el.selectionStart, b: el.selectionEnd }));
+      const cv = document.querySelector('.fw-canvas'); const cvKeep = cv ? [cv.scrollLeft, cv.scrollTop] : null;
       const cl = document.querySelector('.cleft .list'); const keepCl = cl ? cl.scrollTop : 0;
       // An open Classification picker stays open across a redraw (the research ticking, the lists arriving), with its search and its ticks.
       const cpo = cpOpen(), cpS = cpo ? cpo.querySelector('[data-po-search]') : null, cpA = cpo && cpo.contains(document.activeElement) ? document.activeElement : null;
@@ -1680,6 +1709,9 @@ export const SCRIPT = `
       // The person's typing is put back only while the host still holds what the box was drawn with (or what was sent): text the host changed
       // meanwhile (a Suggest, the chat) is shown as it is, and a box whose text the host now holds is no longer marked
       poKeep.forEach((k) => { const el = document.querySelector('[data-po-field="' + k.f + '"]'); if (!el || (m.focus === undefined)) return; const host = el.value, nz = (s) => String(s == null ? '' : s).replace(/^\\n/, ''), moved = nz(host) !== nz(k.base) && nz(host) !== nz(poSent[k.f]); if (k.dirty && !moved && k.v !== host) { el.value = k.v; el.setAttribute('data-dirty', '1'); } if (k.focused) { el.focus(); try { if (moved) el.setSelectionRange(host.length, host.length); else el.setSelectionRange(k.a, k.b); } catch (e4) {} } });
+      if (m.focus !== undefined) fwKeep.forEach((k) => { const el = [...document.querySelectorAll('#focus [data-act-change]')].find((x) => x.getAttribute('data-k') === k.k); if (!el) return; if (k.base !== undefined && el.defaultValue === k.base) el.value = k.v; if (k.on) { el.focus({ preventScroll: true }); if (k.a != null) try { el.setSelectionRange(k.a, k.b); } catch (e4) {} } });
+      const cv2 = document.querySelector('.fw-canvas'); if (cv2 && cvKeep && m.focus !== undefined) { cv2.scrollLeft = cvKeep[0]; cv2.scrollTop = cvKeep[1]; }
+      if (m.focus !== undefined) flowsAfter();
       if (m.focus !== undefined) growAll($('#focus'));
       if (m.focus !== undefined) floatAll();
       if (faKeep && m.focus !== undefined && (!document.activeElement || document.activeElement === document.body)) {
@@ -1692,7 +1724,11 @@ export const SCRIPT = `
       const cl2 = document.querySelector('.cleft .list'); if (cl2) cl2.scrollTop = keepCl;
       if (rnKeep) { const b2 = document.querySelector('.ft-rename'); if (b2 && b2.textContent === rnKeep.old) { const i2 = startRename(b2); if (i2) { i2.value = rnKeep.value; try { i2.setSelectionRange(rnKeep.a, rnKeep.b); } catch (e3) {} } } }
       const l2 = $('.list'); if (l2) l2.scrollTop = keep;
-      const f2 = $('#focus'); if (f2) f2.scrollTop = m.resetScroll ? 0 : keepF;
+      const f2 = $('#focus'); if (f2) {
+        const page = pageOf(), at = window.__pageAt || (window.__pageAt = {});
+        if (page !== pageWas) at[pageWas] = keepF;
+        f2.scrollTop = page && page !== pageWas ? (/^(boards|watch-board)[|]/.test(page) ? at[page] || 0 : 0) : m.resetScroll ? 0 : keepF;
+      }
       if (m.focus !== undefined) akKeep.forEach((k) => { const c = [...document.querySelectorAll('[data-ask]')].find((x) => x.getAttribute('data-ask') === k.id); if (!c) return; if (k.ticks) c.querySelectorAll('.mi[data-data="tick"]').forEach((x) => { const on = k.ticks.indexOf(x.getAttribute('data-value')) >= 0; x.setAttribute('aria-selected', String(on)); x.classList.toggle('on', on); }); const q = c.querySelector('[data-po-search]'); if (q && k.q) { q.value = k.q; pickFilter(q); } const inp = c.querySelector('[data-ask-input]'); if (inp && k.v !== null) inp.value = k.v; const to = k.at === 'q' ? q : k.at === 'v' ? inp : null; if (to) to.focus({ preventScroll: true }); });
       // A new question takes the cursor (its first answer, or its field) and is brought into view, once
       const nask = document.querySelector('[data-ask]');
@@ -1730,7 +1766,7 @@ export const SCRIPT = `
   // the command box loses it: then the box takes it back, unless the person pressed something meanwhile.
   window.addEventListener('focus', () => { if (Date.now() < wantBox) { box.focus(); box.select(); } });
   ['mousedown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { wantBox = 0; }, true));
-  // the page says when it has the focus, so a cockpit shown in the side bar holds toasts only while the person is on it.
+  // The page says when it has the focus, so a cockpit shown in the side bar holds toasts only while the person is on it.
   window.addEventListener('focus', () => post({ type: 'page-focus', on: true }));
   window.addEventListener('blur', () => post({ type: 'page-focus', on: false }));
   post({ type: 'ready' });

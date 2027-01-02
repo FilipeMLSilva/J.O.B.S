@@ -1,0 +1,8 @@
+[package]
+name = "jobs-helper"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "jobs-helper"
+path = "src/main.rs"

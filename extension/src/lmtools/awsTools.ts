@@ -43,25 +43,28 @@ function envOf(input: Record<string, unknown>, aws: AwsToolPort): AwsEnv | strin
   return e.ok ? e.env : `Refused, nothing was run: ${e.message}`;
 }
 
-/** The account each profile signed in to this session (by profile; '' for the default credentials), so a command does not ask AWS again. */
-const signedInAccounts = new Map<string, string>();
+/** The account each profile signed in to (by profile; '' for the default credentials), so a series of commands does not ask AWS each time. Asked again after
+ * `ACCOUNT_TTL_MS`, and before every change: a new `aws sso login` can put the same profile in another account. */
+const signedInAccounts = new Map<string, { account: string; at: number }>();
+export const ACCOUNT_TTL_MS = 5 * 60_000;
 const accountKey = (env: AwsEnv): string => env.profile ?? '';
 
 /** Keeps (or forgets) the account an identity answer names. */
 function learnAccount(env: AwsEnv, id: AwsIdentity): void {
-  if (id.ok && id.account) signedInAccounts.set(accountKey(env), id.account);
+  if (id.ok && id.account) signedInAccounts.set(accountKey(env), { account: id.account, at: Date.now() });
   else signedInAccounts.delete(accountKey(env));
 }
 
 /**
  * Why a command may not run in `env` because its profile is signed in to another account than `jobs.aws.profiles` expects; undefined when it may
- * (or no account is expected). Asks AWS only when the profile's account is not known yet this session; a mismatch is forgotten, so the next call
+ * (or no account is expected). Asks AWS when the profile's account is not known, was read a while ago, or `fresh` (a change is about to run); a mismatch is forgotten, so the next call
  * asks again once the person fixed it.
  */
-async function accountRefusal(aws: AwsToolPort, env: AwsEnv): Promise<string | undefined> {
+async function accountRefusal(aws: AwsToolPort, env: AwsEnv, fresh = false): Promise<string | undefined> {
   if (env.accountProblem) return `Refused, nothing was run: ${env.accountProblem}`;
   if (!env.account) return undefined;
-  let account = signedInAccounts.get(accountKey(env));
+  const known = signedInAccounts.get(accountKey(env));
+  let account = !fresh && known && Date.now() - known.at < ACCOUNT_TTL_MS ? known.account : undefined;
   if (account === undefined) {
     const id = await aws.whoAmIEnv(env.name).catch((err: unknown): AwsIdentity => ({ ok: false, text: err instanceof Error ? err.message : String(err) }));
     learnAccount(env, id);
@@ -257,7 +260,7 @@ const awsWrite: LmToolDef = {
   async run(input, deps) {
     const w = prepareWrite(input, deps);
     if (typeof w === 'string') return w;
-    const wrong = await accountRefusal(w.aws, w.env);
+    const wrong = await accountRefusal(w.aws, w.env, true);
     if (wrong) return wrong;
     const out = await w.aws.write(w.args, { env: w.env.name, roots: w.roots, realpath: realpathSync.native, ...(w.region ? { region: w.region } : {}) });
     const line = `aws ${w.args.join(' ')} (${awsEnvWhere(w.env, w.region)})`;

@@ -9,6 +9,7 @@
 import type { ConfluenceReadPort } from '../confluence/types.js';
 import type { JiraReadPort } from '../jira/types.js';
 import { wikiToMarkdown } from '../jira/wikiToMarkdown.js';
+import { maskSecrets } from '../record/masking.js';
 import type { LmToolDef } from './core.js';
 
 /** The read side of J.O.B.S's Confluence client (register.ts gives the editor's one). */
@@ -134,7 +135,7 @@ const jiraRead: LmToolDef = {
         // the custom fields are extra: a failed read keeps the rest of the answer
       }
     }
-    return out.join('\n');
+    return maskSecrets(out.join('\n'));
   },
 };
 

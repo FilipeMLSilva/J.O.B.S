@@ -36,6 +36,8 @@ export abstract class SessionPlanning extends SessionSetup {
       return { plan: saved };
     }
     // A ticket with no criteria of its own gets some proposed before the plan; the Planner plans against them and the plan question shows them
+    // proposed by an earlier run of this ticket text and not answered yet: the saved plan was written against these very words
+    if (saved && st.memo?.proposed?.length && !this.proposed.has(key.toUpperCase())) this.proposed.set(key.toUpperCase(), st.memo.proposed);
     if (this.deps.proposeCriteria && !this.proposed.has(key.toUpperCase())) {
       const texts = await this.deps.proposeCriteria(key).catch(() => undefined);
       if (texts?.length) {
@@ -188,6 +190,9 @@ ${st.ticket.description ?? ''}`, repo: this.primaryName(), enabled: this.deps.la
     const memo: RunMemo = { ...(st.memo ?? { ticket: ticketHash(st.ticket), research: st.ticketResearch ?? st.research }), text: st.ticket, plan, planAt: Date.now(), planApproved: approved, ...(st.memo?.deliveredPlan ? { followUp: true } : {}) };
     // another plan: what Development finished was the earlier one
     if (st.memo?.plan !== undefined && st.memo.plan !== plan) delete memo.developed;
+    const proposed = approved ? undefined : this.proposed.get(st.key.toUpperCase());
+    if (proposed?.length) memo.proposed = proposed;
+    else delete memo.proposed;
     if (structured) memo.planStructured = structured;
     else delete memo.planStructured;
     st.memo = memo;

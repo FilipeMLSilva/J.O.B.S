@@ -6,7 +6,8 @@
 // The planner (`planBranch`, `planReview`) is pure; the executor (`cleanupMerged`) reads git and GitHub through ports and acts through `cleanupGitRefusal`'s
 // exact shapes only. The rules:
 //   - a branch's worktree and local branch go once EVERY pull request of that branch in that repository is merged or closed (none open, at least one known);
-//     closed without a merge counts only when the branch is on origin and the local branch is not ahead of it (the work stays on the remote);
+//     closed without a merge counts only when the branch is on origin, the local branch is not ahead of it, and its head is one a closed pull request had: this clone
+//     still lists a branch that was deleted on GitHub, while GitHub keeps a pull request's commits (so the work can always be brought back);
 //   - never while a run of the ticket is active, never the default or a protected branch (jobs.git.protectedBranches), never the person's own checkout (only a
 //     linked worktree J.O.B.S recorded or guarded), never a worktree with uncommitted changes or open in a VS Code window, never commits that are not on the
 //     remote, never a branch checked out in another working tree;
@@ -41,6 +42,17 @@ export interface PrFact {
 
 // ---------------------------------------------------------------------------------------------------------------- the planner (pure)
 
+/** Is the worktree in use in this window: it, or a folder inside it, is open as a folder, or a file in it has unsaved changes (git does not see those). */
+export function usedInWindow(worktree: string, folders: readonly string[], unsaved: readonly string[]): boolean {
+  const inside = (p: string): boolean => {
+    for (let at = resolve(p), up = dirname(at); ; at = up, up = dirname(at)) {
+      if (samePathIn(at, worktree)) return true;
+      if (up === at) return false;
+    }
+  };
+  return folders.some(inside) || unsaved.some(inside);
+}
+
 export interface BranchFacts {
   branch: string;
   /** The worktree J.O.B.S recorded (or guarded) for the branch. Absent: only the branch is recorded. */
@@ -65,6 +77,8 @@ export interface BranchFacts {
   onRemote: boolean;
   /** The local branch is the head of a merged pull request, or behind one (when this clone has that commit). */
   inMergedHead?: boolean;
+  /** The local branch is the head of a pull request closed without a merge, or behind one. */
+  inClosedHead?: boolean;
   /** Another working tree (not the recorded one) has the branch checked out. */
   checkedOutAt?: string;
   /** The default branch, or the protected pattern it matches. */
@@ -115,8 +129,8 @@ export function planBranch(f: BranchFacts): BranchPlan {
   }
   if (f.checkedOutAt) return { act: 'skip', why: `${f.branch} is checked out in ${f.checkedOutAt}` };
   if (f.localHead) {
-    // Merged: the commits are on the remote when the branch is origin's (or behind it), or exactly the head GitHub merged. Closed only: origin must still have the branch.
-    const pushed = merged.length ? f.onRemote || !!f.inMergedHead || merged.some((p) => p.headSha === f.localHead) : !!f.remoteHead && f.onRemote;
+    // Merged: the commits are on the remote when the branch is origin's (or behind it), or exactly the head GitHub merged. Closed only: origin has the branch AND the pull request holds the commits (origin/<branch> here outlives the branch on GitHub).
+    const pushed = merged.length ? f.onRemote || !!f.inMergedHead || merged.some((p) => p.headSha === f.localHead) : !!f.remoteHead && f.onRemote && (!!f.inClosedHead || closed.some((p) => p.headSha === f.localHead));
     if (!pushed) return { act: 'skip', why: `${f.branch} has commits that are not on the remote` };
   }
   return {
@@ -526,11 +540,16 @@ class Cleaner {
     const remoteHead = await this.refSha(repo.checkout, `refs/remotes/origin/${branch}`);
     let onRemote = !!localHead && !!remoteHead && localHead === remoteHead;
     if (localHead && remoteHead && !onRemote) onRemote = (await this.git(repo.checkout, ['merge-base', '--is-ancestor', localHead, remoteHead])).code === 0;
-    let inMergedHead = false;
-    for (const h of new Set((prs ?? []).filter((x) => x.state === 'merged' && x.headSha && SHA_RE.test(x.headSha)).map((x) => x.headSha!))) {
-      if (!localHead || onRemote || inMergedHead) break;
-      inMergedHead = h === localHead || (await this.git(repo.checkout, ['merge-base', '--is-ancestor', localHead, h])).code === 0;
-    }
+    const inHeadOf = async (state: PrState): Promise<boolean> => {
+      if (!localHead) return false;
+      for (const h of new Set((prs ?? []).filter((x) => x.state === state && x.headSha && SHA_RE.test(x.headSha)).map((x) => x.headSha!))) {
+        if (h === localHead || (await this.git(repo.checkout, ['merge-base', '--is-ancestor', localHead, h])).code === 0) return true;
+      }
+      return false;
+    };
+    const anyMerged = (prs ?? []).some((x) => x.state === 'merged');
+    const inMergedHead = !onRemote && (await inHeadOf('merged'));
+    const inClosedHead = onRemote && !anyMerged && (await inHeadOf('closed'));
     const holder = repo.list.find((e) => e.branch === branch && !(c.wt && samePathIn(e.path, c.wt)));
     const rule = branch === repo.base ? 'the default branch' : protectedBy(branch, this.p.protectedBranches);
     const facts: BranchFacts = {
@@ -552,6 +571,7 @@ class Cleaner {
       ...(remoteHead ? { remoteHead } : {}),
       onRemote,
       ...(inMergedHead ? { inMergedHead } : {}),
+      ...(inClosedHead ? { inClosedHead } : {}),
       ...(holder ? { checkedOutAt: holder.path } : {}),
       ...(rule ? { protectedBy: rule } : {}),
       prs,
@@ -584,7 +604,12 @@ class Cleaner {
       if (d.code === 0) branchGone = true;
       else if (plan.squashVerified) {
         // GitHub merged exactly this head (a squash or rebase merge), so `-d` cannot see it in any branch: the verified case, and the only one, for `-D`.
-        const D = await this.locked(repo, () => this.git(repo.checkout, ['branch', '-D', plan.branch!]));
+        // Proven for the head read above; a commit made since is work no pull request has, so the head is read again right before.
+        const D = await this.locked(repo, async () => {
+          const head = await this.git(repo.checkout, ['rev-parse', '--verify', '--quiet', `refs/heads/${plan.branch!}`]);
+          if (head.code !== 0 || head.stdout.trim() !== facts.localHead) return { code: 1, stdout: '', stderr: 'it has a new commit since its pull request was checked' };
+          return this.git(repo.checkout, ['branch', '-D', plan.branch!]);
+        });
         if (D.code === 0) branchGone = true;
         else keptBranch = firstLine(D.stderr || D.stdout);
       } else keptBranch = firstLine(d.stderr || d.stdout);

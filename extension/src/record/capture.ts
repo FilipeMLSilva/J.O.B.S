@@ -28,6 +28,8 @@ export interface CaptureOptions {
    * record must never break editing (the read-only-surface standing rule
    * this system inherits). */
   log?: (message: string) => void;
+  /** Whether the person paused the record, kept for every window and across a restart. Absent: this capture's own memory. */
+  held?: { get(): boolean; /** False: it could not be kept, so this window remembers it alone. */ set(paused: boolean): boolean };
 }
 
 /** Wires every capture source to the sink and tracks the subscriptions for
@@ -38,13 +40,22 @@ export interface CaptureOptions {
 export class RecordCapture {
   private readonly disposables: Disposable[] = [];
 
+  /** Paused, and only this window knows. */
+  private pausedHere = false;
+
   constructor(private readonly options: CaptureOptions) {}
+
+  /** Paused means nothing is recorded (before, only the mark was written and the capture went on). */
+  get isPaused(): boolean {
+    return this.pausedHere || (this.options.held?.get() ?? false);
+  }
 
   private now(): number {
     return (this.options.clock ?? Date.now)();
   }
 
-  private send(event: RecordEvent): void {
+  private send(event: RecordEvent, mark = false): void {
+    if (!mark && this.isPaused) return;
     this.options.sink.send(event).catch((err: unknown) => {
       this.options.log?.(`failed to send event — ${err instanceof Error ? err.message : String(err)}`);
     });
@@ -78,11 +89,14 @@ export class RecordCapture {
   /** Records an explicit pause/resume control signal ("pause = marked gap,
    * never an idle day"). */
   pause(): void {
-    this.send(pauseEvent(this.now()));
+    this.pausedHere = !this.options.held?.set(true);
+    this.send(pauseEvent(this.now()), true);
   }
 
   resume(): void {
-    this.send(resumeEvent(this.now()));
+    this.options.held?.set(false);
+    this.pausedHere = false;
+    this.send(resumeEvent(this.now()), true);
   }
 
   /** Called by the `@vision` chat participant's request handler (Kink #15). */

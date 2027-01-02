@@ -19,7 +19,7 @@ export function isSecretKey(key: string): boolean {
 
 const AUTONOMY_KEYS: ReadonlySet<string> = new Set(['jobs.itsm.autonomous', 'jobs.adhoc.autoConfirmTicket', 'jobs.jira.autoTransitions', 'jobs.localDecisions.enabled', 'jobs.dev.allowPushAndPrWithoutAsking']);
 
-/** An autonomy switch: the seven `jobs.autonomous.skip.*`, PO mode's `jobs.po.autonomy.*`, ITSM's, and everything on the Agents screen's Autonomy section. */
+/** An autonomy switch: the `jobs.autonomous.skip.*`, PO mode's `jobs.po.autonomy.*`, ITSM's, and everything on the Agents screen's Autonomy section. */
 export function isAutonomyKey(key: string): boolean {
   return key.startsWith('jobs.autonomous.skip.') || key.startsWith('jobs.po.autonomy.') || AUTONOMY_KEYS.has(key) || agentsScreenGroup(key) === 'pipeline';
 }

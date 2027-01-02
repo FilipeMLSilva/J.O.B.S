@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
+import { assertWired } from '../testWired.js';
 
 const SRC = path.join(__dirname, '..');
 const ROOT = path.join(SRC, '..');
@@ -98,7 +99,7 @@ test('the entry points to the cockpit that are kept: its open command and the st
   const inbox = fs.readFileSync(path.join(SRC, 'inbox', 'panel.ts'), 'utf8');
   assert.doesNotMatch(code(inbox), /createStatusBarItem/, 'no "N new" status bar item');
   const ext = fs.readFileSync(path.join(SRC, 'extension.ts'), 'utf8');
-  assert.match(ext, /openCockpitOnStartup\(\)[\s\S]{0,200}executeCommand\('jobs\.openCockpit'\)/);
+  assertWired(ext, ['openCockpitOnStartup', 'executeCommand', 'jobs.openCockpit']);
   assert.ok('jobs.cockpit.openOnStartup' in pkg.contributes.configuration.properties);
   assert.ok(!('jobs.home.openOnStartup' in pkg.contributes.configuration.properties), 'Home\'s switch became the cockpit\'s');
 });

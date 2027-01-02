@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sleep, waitFor } from './rig.mjs';
 import { BOARD_COLUMNS, columnOfStatus } from './po-world.mjs';
-import { cockpitSid, openCockpit, setWindowBox } from './cockpit-ui.mjs';
+import { cockpitSid, openCockpit, setWindowBox, unreadableText } from './cockpit-ui.mjs';
 import { seedNotifyHistory } from './worlds-portfolio.mjs';
 
 const storage = (w) => path.join(w.data, 'User', 'globalStorage', 'filipemlsilva.jobs');
@@ -68,8 +68,11 @@ export async function runPo({ rig, w, report, outDir, theme, tag, world }) {
     const f = path.join(outDir, `po-${tag}-${theme}-${name}.png`);
     await rig.shot(f);
     console.log(`[po] ${f}`);
+    for (const x of await cockpitSid(rig).then((sid) => unreadableText(rig, sid)).catch(() => [])) hidden.push(`${name}: ${x}`);
     return f;
   };
+  /** what a picture showed and a person could not read (P14 says it) */
+  const hidden = [];
   const clickRow = async (re) => {
     const sid = await cockpitSid(rig);
     await rig.clickText(sid, '.list .row', re);
@@ -850,6 +853,18 @@ export async function runPo({ rig, w, report, outDir, theme, tag, world }) {
     // :466 .bcol padding 8px (16 px). Five lanes: (1000 - 19 - 4*10)/5 = 188.2 column, minus 16 = 172.2 px card (rounds to 172). The doc's 173 is a rounding of this rule.
     f.check(o.minCard >= Math.floor((5 * 200 - 19 - 4 * 10) / 5 - 16), 'board cards are never narrower than the CSS minimum, 172.2 px (lane 200 px min, 2.5.2 sec 5 / render.ts:99,376,408,466; the doc says 173)', JSON.stringify(o));
     await shot('board-narrow');
+    // What a person sees, not what is in the page: every stage can be brought into sight, and a card stands under its own stage
+    const reach = await view(String.raw`(() => {
+      const s = document.querySelector('.focus[data-view=watch-board] .bscroll'), heads = [...document.querySelectorAll('.focus[data-view=watch-board] .binner .bar .stage')];
+      s.scrollLeft = s.scrollWidth;
+      const box = s.getBoundingClientRect(), last = heads.at(-1).getBoundingClientRect();
+      const wrong = [...document.querySelectorAll('.focus[data-view=watch-board] .bcol .bcard')].filter((c) => { const col = c.closest('.bcol'), i = [...col.parentElement.children].indexOf(col), h = heads[i].getBoundingClientRect(), r = c.getBoundingClientRect(); return Math.abs(h.left - r.left) > 40; }).map((c) => c.dataset.card);
+      return { heads: heads.length, moved: s.scrollLeft, lastSeen: last.right <= box.right + 2 && last.left >= box.left - 2, wrong };
+    })()`);
+    f.check(reach.heads >= 5 && reach.moved > 100 && reach.lastSeen, 'the board scrolls to its last stage', JSON.stringify(reach));
+    f.check(reach.wrong.length === 0, 'every card stands under its own stage', reach.wrong.join(', '));
+    await shot('board-narrow-end');
+    await view("document.querySelector('.focus[data-view=watch-board] .bscroll').scrollLeft = 0; true");
     const m = await wbMenu('SHOP-58');
     f.check(!!m, 'the menu opens in the narrow window', '');
     await shot('board-menu-narrow');
@@ -962,6 +977,7 @@ export async function runPo({ rig, w, report, outDir, theme, tag, world }) {
     const ov = await clickDom(overrule);
     const ask = await askCard(15000);
     f.ev(`overrule ask card: ${ask}`);
+    f.check(!/duplicate:|contradiction:/.test(ask ?? ''), 'the question says what was found, not its id', (ask ?? '').slice(0, 200));
     f.check(!!ask && /Overrule the research finding/.test(ask) && /never sign in/.test(ask) && /SHOP-90/.test(ask) && /Refine by Devs/i.test(ask), 'an in-page ask card names exactly what is written: the finding, SHOP-90, the reason, the Refine by Devs tag', String(ask).slice(0, 260));
     f.check(world.writes.length === writes0, 'NOTHING is written while the card waits', String(world.writes.length - writes0));
     await shot('overrule-ask-wide');
@@ -1154,5 +1170,87 @@ export async function runPo({ rig, w, report, outDir, theme, tag, world }) {
     await sleep(1500);
     f.check(!world.writes.slice(w0).some((x) => /transitions|issueLink/.test(x.path)), 'Cancel wrote nothing', '');
     f.check(noWrites().length === 0, 'no unexpected write reached the world', noWrites().join(','));
+  });
+
+  // ---- Real-sized data, and the creation page by keyboard ---------------------------------------------------------------------------------------------
+  const unreadable = () => cockpitSid(rig).then((sid) => unreadableText(rig, sid));
+
+  await report.feature('P12', 'Real-sized data: long titles, one long word, many labels, in a wide and a 700 px window: everything can be read (2.3.0 close-out look)', async (f) => {
+    for (const size of ['wide', 'narrow']) {
+      if (size === 'wide') await wideBox();
+      else {
+        setWindowBox(rig, { x: 10, y: 10, w: 700, h: 1000 });
+        await sleep(3000);
+      }
+      await openCockpit(rig, { clean: false });
+      await toHome();
+      await waitFor(boardsRead, 'six watched-board cards, each read', 120000, 1000);
+      const look = async (name) => {
+        const bad = await unreadable();
+        f.check(bad.length === 0, `${size}, ${name}: no text is cut without a sign, and nothing leaves the page`, bad.join(' | '));
+        await shot(`long-${name}-${size}`);
+      };
+      await look('home');
+      await openBoardCard('DATA');
+      await waitFor(() => view("!!document.querySelector('.focus[data-view=watch-board] .bcard[data-card=\"DATA-104\"]')"), 'the DATA board cards', 40000, 500);
+      await sleep(1500);
+      f.check(/consolidated quarterly/.test(await view("document.querySelector('.bcard[data-card=\"DATA-104\"]').textContent")), `${size}: the long title is on its card`, '');
+      await look('board');
+      const boardAt = await view("document.querySelector('#focus').scrollTop");
+      await openCardTicket('DATA-104');
+      const top = await view("(() => { const p = document.querySelector('#focus'), h = p.querySelector('.ft, h2').getBoundingClientRect(); return { at: p.scrollTop, seen: h.top >= p.getBoundingClientRect().top - 1 }; })()");
+      f.check(top.at === 0 && top.seen, `${size}: a ticket opens at its top, its title in sight`, JSON.stringify({ ...top, boardAt }));
+      const row = await view("(() => { const r = document.querySelector('.cleft .hrow'), d = r.querySelector('.dot').getBoundingClientRect(), n = r.querySelector('.pl').getBoundingClientRect(); return { dot: d.top + d.height / 2, top: n.top, bottom: n.bottom, left: d.right <= n.left }; })()");
+      f.check(row.left && row.dot > row.top && row.dot < row.bottom, `${size}: the dot of a line in the panel is beside its words`, JSON.stringify(row));
+      await look('ticket');
+      await openTicket('DATA', 'DATA-110');
+      await look('one-long-word');
+    }
+    f.check(noWrites().length === 0, 'nothing was written by looking', noWrites().join(','));
+  });
+
+  await report.feature('P13', 'The creation page: the What is left panel stays in sight and works by keyboard, a pressed button turns at once (2.5.4)', async (f) => {
+    await wideBox();
+    await openCockpit(rig, { clean: false });
+    await toHome();
+    await waitFor(boardsRead, 'six watched-board cards, each read', 120000, 1000);
+    const w0 = world.writes.length;
+    await openPasteBox('the paste box');
+    await typeInto('batch-source', WHAT);
+    await press(/^Draft$/, '#focus button');
+    await waitFor(() => view("[...document.querySelectorAll('#focus button')].some((b) => /^Draft it$/.test(b.textContent.trim()))"), 'the card that says what Draft will make', 40000, 700);
+    await press(/^Draft it$/);
+    await waitFor(() => view("!!document.querySelector('.focus[data-view=create] aside.wb-side')"), 'the Create view with its panel', 20000, 500);
+    await sleep(1500);
+
+    f.check(/All boards/.test(await view("(document.querySelector('.focus[data-view=create] .pcrumb, .focus[data-view=create] .crumb') || {}).textContent || ''")), 'the way back is called by the name of the page it goes to', '');
+
+    f.step('scrolled to the end, the panel is still whole and in sight');
+    await scrollFocus('end');
+    const side = await view("(() => { const s = document.querySelector('aside.wb-side').getBoundingClientRect(), p = document.querySelector('#focus').getBoundingClientRect(); return { top: Math.round(s.top - p.top), bottom: Math.round(p.bottom - s.bottom), scrolled: document.querySelector('#focus').scrollTop }; })()");
+    f.check(side.scrolled > 100 && side.top >= 0 && side.bottom >= 0, 'the page moved and the panel did not leave', JSON.stringify(side));
+    await shot('create-panel-stays-wide');
+
+    f.step('Enter on a line of the panel goes to its section');
+    const target = await view("(() => { const b = [...document.querySelectorAll('aside.wb-side [data-act=po-goto]')].find((x) => x.dataset.poGoto === 'what'); if (!b) return null; b.focus(); return b.dataset.poGoto; })()");
+    f.check(target === 'what', 'the panel has the line for What (it is there to review)', String(target));
+    const sidK = await cockpitSid(rig);
+    await rig.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }, rig.wb);
+    await rig.key('keyUp', 'Enter', 'Enter', 0, 13);
+    await sleep(900);
+    const at = await rig.eval(sidK, "(() => { const a = document.activeElement, g = a && a.closest('[data-po-gap]'); const r = a.getBoundingClientRect(), p = document.querySelector('#focus').getBoundingClientRect(); return { gap: g ? g.dataset.poGap : null, seen: r.top >= p.top - 1 && r.bottom <= p.bottom + 1 }; })()");
+    f.check(at.gap === 'what' && at.seen, 'the cursor is in the What section and it is in sight', JSON.stringify(at));
+
+    f.step('a pressed Suggest turns at once, before anything answers');
+    const turn = await view("new Promise((done) => { const b = document.querySelector('[data-act=po-draft][data-data=propose][data-id=why]'); if (!b) return done(null); const t0 = performance.now(); b.click(); const look = () => { const x = document.querySelector('[data-act=po-draft][data-data=propose][data-id=why]'); const on = x && x.getAttribute('aria-busy') === 'true'; const ms = Math.round(performance.now() - t0); if (on || ms > 2000) return done({ on: !!on, off: !!(x && x.disabled), ms }); setTimeout(look, 10); }; look(); })");
+    f.check(!!turn && turn.on && turn.off && turn.ms < 200, 'the button says it is working and cannot be pressed twice, within 200 ms', JSON.stringify(turn));
+    await sleep(3000);
+    f.check(!(await view("!!document.querySelector('[data-busy-local]')")), 'and it comes back when the answer is there', '');
+    f.check((await unreadable()).length === 0, 'nothing on the page is cut or outside it', (await unreadable()).join(' | '));
+    f.check(world.writes.length === w0, 'none of this reached Jira', String(world.writes.length - w0));
+  });
+
+  await report.feature('P14', 'Every page this run took a picture of can be read: no text or button cut, nothing outside the window (2.6.0)', async (f) => {
+    f.check(hidden.length === 0, 'nothing is cut in any of them', hidden.slice(0, 20).join(' | '));
   });
 }

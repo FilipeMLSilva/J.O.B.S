@@ -22,4 +22,7 @@ const common = {
 await build({ ...common, entryPoints: ['src/extension.ts'], outfile: 'dist/jobs.js' });
 await build({ ...common, entryPoints: ['src/loader.ts'], outfile: 'dist/extension.js' });
 
+// The flows with VS Code closed: a plain Node program (headless/src/background.ts), started by the switch "Run in the background"
+await build({ ...common, entryPoints: ['../headless/src/background.ts'], outfile: 'dist/background.js' });
+
 console.log('built dist/jobs.js (the extension) and dist/extension.js (the loader stub)');

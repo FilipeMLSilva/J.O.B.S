@@ -43,6 +43,19 @@ if (a === 'pr' && b === 'merge' && process.env.JOBS_SANDBOX_ALLOW_MERGE === '1')
   out(`Merged pull request #${n} (${method.slice(2)})`);
   process.exit(0);
 }
+// "Update with main": GitHub merges the base into the branch, so the branch has a new head and is not behind any more.
+if (a === 'pr' && b === 'update-branch' && process.env.JOBS_SANDBOX_ALLOW_MERGE === '1') {
+  const vwUp = viewerWorldEarly();
+  const slugU = (argv[argv.indexOf('--repo') + 1] ?? '').replace(HOST + '/', '');
+  const prU = vwUp?.repos?.[slugU]?.prs?.[argv[2]];
+  if (!prU) fail('GraphQL: Could not resolve to a PullRequest', 1, { updated: false });
+  prU.head = 'f'.repeat(40);
+  prU.mergeableState = 'clean';
+  fs.writeFileSync(path.join(path.dirname(process.env.JOBS_SANDBOX_MODEL), 'viewer-world.json'), JSON.stringify(vwUp, null, 2));
+  ok({ updated: true, number: Number(argv[2]), repo: slugU });
+  out('\u2713 PR branch updated');
+  process.exit(0);
+}
 if (a === 'merge' || (a === 'pr' && b === 'merge') || argv.includes('merge')) {
   fail('sandbox gh: refused (merge)', 1, { violation: 'gh merge: J.O.B.S must never merge' });
 }

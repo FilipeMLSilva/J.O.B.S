@@ -58,7 +58,7 @@ export function renderPoAutonomy(s: AutonomyPageState): string {
     '<div class="focus" data-view="po-autonomy">',
     poCrumb({ back: { label: 'Back', act: 'po-autonomy', data: 'back' }, here: 'PO autonomy' }),
     '<h2 class="ft">PO autonomy</h2>',
-    '<p class="note">Separate from Dev\'s seven switches. A switch takes over a step that needs no judgement.</p>',
+    '<p class="note">Separate from Dev\'s eight switches. A switch takes over a step that needs no judgement.</p>',
     s.message ? `<p class="msg" role="status">${esc(s.message)}</p>` : '',
     `<section class="decision tone-yellow"><div class="u-row"><span class="dq">Stop all autonomous work</span><span class="u-grow"></span><button type="button" class="chip-btn danger" ${act('stop-all')}>Stop all</button></div><p class="note2">One switch for Dev and PO. It turns every autonomous switch off and stops steps in flight. ${s.stopped ? 'Stop all is ON now.' : `Today ${n} of ${PO_SWITCHES.length} PO switches are on.`}</p></section>`,
     `<section class="card"><p class="dl"><span class="lbl tl">Switches</span> <span class="muted">${n} of ${PO_SWITCHES.length} on</span></p>${rows}</section>`,

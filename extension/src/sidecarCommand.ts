@@ -104,6 +104,13 @@ function findWorkspaceRoot(startDir: string): string {
  *    root and use its already-built `target/debug` binary, or `cargo run`
  *    as a last resort if it has not been built yet.
  */
+/** Windows: `jobs-helper.exe` beside the sidecar (tokens, notices, the start at sign-in). Undefined where there is none. */
+export function helperPath(extensionRoot: string, platform: NodeJS.Platform = process.platform): string | undefined {
+  if (platform !== 'win32') return undefined;
+  const core = process.env.JOBS_CORE_BIN;
+  return [path.join(extensionRoot, 'bin', platformKey(), 'jobs-helper.exe'), path.join(extensionRoot, 'bin', 'jobs-helper.exe'), ...(core ? [path.join(path.dirname(core), 'jobs-helper.exe')] : [])].find((f) => fs.existsSync(f));
+}
+
 export function resolveSidecarCommand(extensionRoot?: string): SidecarCommand {
   const envBin = process.env.JOBS_CORE_BIN;
   if (envBin) {

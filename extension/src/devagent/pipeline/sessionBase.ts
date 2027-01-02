@@ -50,9 +50,9 @@ export abstract class SessionBase {
   // ---- Stage M: the milestones, as the run records and announces them
 
   /** The run's milestones and its autonomy as they are NOW: the list is fixed here, so a toggle in the middle of the run never reshapes it. */
-  protected begin(takeover = false): void {
+  protected begin(takeover = false, without: readonly string[] = []): void {
     const skips = this.deps.autonomy?.skips() ?? NONE_SKIPPED;
-    this.deps.record?.steps(buildSteps(skips, { takeover }));
+    this.deps.record?.steps(buildSteps(skips, { takeover, without }));
     this.deps.trace(takeover ? '[jobs-devagent] step checkout-pull' : '[jobs-devagent] step research');
   }
 

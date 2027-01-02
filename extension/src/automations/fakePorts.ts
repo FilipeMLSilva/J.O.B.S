@@ -40,6 +40,12 @@ export class FakeStore implements AutomationStore {
   async saveState(state: StateFile): Promise<void> {
     this.state = JSON.parse(JSON.stringify(state)) as StateFile;
   }
+  claimed = new Set<string>();
+  async claim(key: string): Promise<boolean> {
+    if (this.claimed.has(key)) return false;
+    this.claimed.add(key);
+    return true;
+  }
   async appendRun(record: RunRecord): Promise<void> {
     this.runs.push(record);
   }

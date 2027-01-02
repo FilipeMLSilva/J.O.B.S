@@ -6,7 +6,8 @@ import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { RateLimitError } from '../inbox/feedTypes.js';
 import type { HttpEpisode } from './episodes.js';
-import { bypassesProxy, HostGate, HtmlInsteadOfJsonError, HttpClient, HttpNetworkError, isRateLimited, looksLikeHtml, NodeTransport, resolveProxy, waitFromHeaders, waitOutRateLimit, type HttpRequest, type HttpResponse, type HttpTransport } from './http.js';
+import { background, Pace } from '../pace/pace.js';
+import { askOf, bypassesProxy, HtmlInsteadOfJsonError, HttpClient, HttpNetworkError, isRateLimited, looksLikeHtml, NodeTransport, resolveProxy, seenIn, waitFromHeaders, waitOutRateLimit, type HttpRequest, type HttpResponse, type HttpTransport } from './http.js';
 
 const res = (status: number, text = '{}', headers: Record<string, string> = {}): HttpResponse => ({ status, text, headers: { 'content-type': 'application/json', ...headers } });
 
@@ -310,33 +311,66 @@ test('episode: the sample is a status or error-code word, never the response tex
   assert.doesNotMatch(JSON.stringify(episodes), /secret|ghe\.example|ghp_|Bearer/i);
 });
 
-test('A 429 cools the host down for every client of the gate; nothing is sent until it passes; at most N in flight', async () => {
+const paced = (answers: (r: HttpRequest, n: number) => HttpResponse | Promise<HttpResponse>) => {
   let t = 1_000_000;
-  const gate = new HostGate(2, 30_000, () => t);
+  const waits: { at: number; fn: () => void }[] = [];
+  const p = new Pace({ rules: () => ({ atOnce: 2, perMinute: 1_000, writeGapMs: 0 }), now: () => t, random: () => 0, after: (ms, fn) => { const x = { at: t + ms, fn }; waits.push(x); return () => void (waits.includes(x) && waits.splice(waits.indexOf(x), 1)); } });
   const sent: string[] = [];
-  let first = true;
-  let inFlight = 0;
-  let peak = 0;
-  const transport: HttpTransport = {
-    send: async (r): Promise<HttpResponse> => {
-      sent.push(r.url);
-      inFlight++;
-      peak = Math.max(peak, inFlight);
-      await new Promise((res) => setTimeout(res, 5));
-      inFlight--;
-      if (first && r.url.endsWith('/a')) return ((first = false), { status: 429, headers: { 'retry-after': '60' }, text: '' });
-      return { status: 200, headers: {}, text: '{}' };
-    },
+  const transport: HttpTransport = { send: async (r) => (sent.push(r.url), answers(r, sent.length)) };
+  const make = (): HttpClient => new HttpClient({ transport, pace: { pace: p, service: 'jira' }, now: () => t, sleep: async () => undefined });
+  const pass = async (ms: number): Promise<void> => {
+    await new Promise((r) => setImmediate(r));
+    t += ms;
+    for (const x of waits.splice(0).filter((y) => y.at <= t || (waits.push(y), false))) x.fn();
+    await new Promise((r) => setImmediate(r));
   };
-  const a = new HttpClient({ transport, gate, now: () => t, sleep: async () => undefined });
-  const b = new HttpClient({ transport, gate, now: () => t, sleep: async () => undefined });
-  await assert.rejects(a.request({ method: 'GET', url: 'https://jira.example.test/a' }), RateLimitError);
-  await assert.rejects(b.request({ method: 'GET', url: 'https://jira.example.test/b' }), /asking again in 60 s/);
-  assert.deepEqual(sent, ['https://jira.example.test/a'], 'the second client sent nothing while the host cooled down');
-  assert.equal((await b.request({ method: 'GET', url: 'https://other.example.test/x' })).status, 200, 'another host is not held');
-  t += 61_000;
-  await Promise.all([1, 2, 3, 4, 5].map((n) => b.request({ method: 'GET', url: `https://jira.example.test/c${n}` })));
-  assert.equal(peak, 2, 'never more than the gate allows at once');
+  return { make, sent, pass, p };
+};
+const LIMITED = (after = '60'): HttpResponse => ({ status: 429, headers: { 'retry-after': after }, text: '' });
+
+test('A 429 holds every client of the service; nothing is sent until it passes; another host is not held', async () => {
+  const w = paced((r, n) => (n === 1 ? LIMITED() : res(200)));
+  const [a, b] = [w.make(), w.make()];
+  const at = (u: string): HttpRequest => ({ method: 'GET', url: `https://${u}` });
+  await assert.rejects(a.request(at('jira.example.test/a')), RateLimitError);
+  await assert.rejects(b.request(at('jira.example.test/b')), /asked J\.O\.B\.S to slow down\. It can be asked again at/);
+  assert.equal(w.sent.length, 1);
+  assert.equal((await b.request(at('other.example.test/x'))).status, 200);
+  await w.pass(61_000);
+  assert.equal((await b.request(at('jira.example.test/c'))).status, 200);
+});
+
+test('In the background a limit is waited out, as often as it comes, by a write too; it is no failure', async () => {
+  const w = paced((_r, n) => (n <= 5 ? LIMITED('3600') : res(200)));
+  const got = background({ what: 'ABC-1' }, () => w.make().request({ method: 'POST', url: 'https://jira.example.test/comment', body: '{}', retries: 0 }));
+  for (let i = 0; i < 5; i++) await w.pass(3_601_000);
+  assert.equal((await got).status, 200);
+  assert.equal(w.sent.length, 6);
+});
+
+test('The same question asked twice at once is sent once; a write never is shared', async () => {
+  const w = paced(async () => (await new Promise((r) => setTimeout(r, 2)), res(200)));
+  const c = w.make();
+  await Promise.all([c.request({ method: 'GET', url: 'https://j.test/a' }), c.request({ method: 'GET', url: 'https://j.test/a' }), c.request({ method: 'GET', url: 'https://j.test/b' })]);
+  assert.equal(w.sent.length, 2);
+  await Promise.all([1, 2].map(() => c.request({ method: 'POST', url: 'https://j.test/a', body: '{}' })));
+  assert.equal(w.sent.length, 4);
+  await c.request({ method: 'GET', url: 'https://j.test/a' });
+  assert.equal(w.sent.length, 5, 'asked later, it is asked again');
+});
+
+test('What each service says about its allowance is read, and a question sent by POST is a read', () => {
+  const at = (headers: Record<string, string>, status = 200) => seenIn({ status, headers, text: '' }, 1_000);
+  assert.deepEqual(at({ 'x-ratelimit-limit': '5000', 'x-ratelimit-remaining': '40', 'x-ratelimit-reset': '90' }), { limit: 5000, remaining: 40, resetAt: 90_000 });
+  assert.deepEqual(at({ 'x-ratelimit-limit': '100', 'x-ratelimit-remaining': '7', 'x-ratelimit-interval-seconds': '2', 'x-ratelimit-fillrate': '10' }), { limit: 100, remaining: 7, refillPerMs: 0.005 });
+  assert.deepEqual(at({ 'x-ratelimit-limit': '100', 'x-ratelimit-remaining': '7', 'x-ratelimit-reset': '1970-01-01T00:01:00Z' }), { limit: 100, remaining: 7, resetAt: 60_000 });
+  assert.deepEqual(at({}), {});
+  assert.deepEqual(at({ 'retry-after': 'Thu, 01 Jan 1970 00:00:31 GMT' }, 503), { limited: true, waitMs: 30_000 });
+  const post = (url: string, body = '{}') => askOf('github', { method: 'POST', url, body });
+  assert.deepEqual(post('https://api.github.com/graphql', '{"query":"query { x }"}'), { service: 'github', host: 'github.com', resource: 'graphql' });
+  assert.equal(post('https://api.github.com/graphql', '{"query":"mutation M { x }"}').write, true);
+  assert.equal(askOf('jira', { method: 'POST', url: 'https://j.test/rest/api/2/search', body: '{}' }).write, undefined);
+  assert.equal(askOf('jira', { method: 'PUT', url: 'https://j.test/rest/api/2/issue/A-1', body: '{}' }).write, true);
 });
 
 test('A background read waits out a rate limit and asks again; another failure, or one past the budget, is thrown', async () => {

@@ -44,7 +44,7 @@ export abstract class SessionDelivery extends SessionChecks {
     const { git, ui, sidecar, storagePath, trace } = { ...this.deps, git: ctx.git };
     if (local.repos && local.repos.length > 0) return this.publishMany(ctx, local, publish, key, pushApproval);
     const done = await deliver(
-      { git, ui, sidecar, storagePath, trace, runId: ctx.runId, pushApproval, protectedBranches: this.deps.settings().protectedBranches, publish: ctx.worktree ? { ...publish, cwd: ctx.root } : publish },
+      { git, ui, sidecar, storagePath, trace, runId: ctx.runId, pushApproval, unverifiedGoes: this.deps.autonomy?.flow?.() === true, protectedBranches: this.deps.settings().protectedBranches, publish: ctx.worktree ? { ...publish, cwd: ctx.root } : publish },
       { key, title: local.title, summary: local.summary, branch: local.branch, sha: local.sha, message: local.message, filesChanged: local.filesChanged, commands: local.commands, ...(ctx.alreadyFailing?.length ? { alreadyFailing: ctx.alreadyFailing } : {}), verdicts: local.verdicts, ...(local.unverified ? { unverified: local.unverified } : {}), ...this.notesOf(ctx, local.docs, local.filesChanged), ...(ctx.accountable?.length ? { accountable: ctx.accountable } : {}), ...(ctx.beyond?.length ? { beyond: ctx.beyond } : {}), ...(ctx.proof ? { evidence: ctx.proof } : {}) },
     );
     if (done.kind === 'revise') return { revise: done.instructions };
@@ -363,7 +363,7 @@ export abstract class SessionDelivery extends SessionChecks {
         facts: { key, title: local.title, summary: local.summary, branch: o.branch, sha: o.sha, message: o.message, filesChanged: o.filesChanged, commands: local.commands, ...(ctx.alreadyFailing?.length ? { alreadyFailing: ctx.alreadyFailing } : {}), verdicts: local.verdicts, ...(local.unverified ? { unverified: local.unverified } : {}), ...this.notesOf(ctx, local.docs, o.filesChanged), ...(ctx.accountable?.length ? { accountable: ctx.accountable } : {}), ...(ctx.beyond?.length ? { beyond: ctx.beyond.filter((b) => b.files.some((f) => (/^([^:]+):/.exec(f)?.[1] ?? this.primaryName()) === o.repo)) } : {}), ...(ctx.proof ? { evidence: { suites: ctx.proof.suites.filter((x) => (x.repo ?? this.primaryName()) === o.repo), prepared: ctx.proof.prepared, artifacts: ctx.proof.artifacts.filter((x) => (x.repo ?? this.primaryName()) === o.repo) } } : {}) },
       });
     }
-    const done = await deliverMany({ ui, sidecar, storagePath, trace, runId: ctx.runId, pushApproval, protectedBranches: this.deps.settings().protectedBranches, publish }, deliveries);
+    const done = await deliverMany({ ui, sidecar, storagePath, trace, runId: ctx.runId, pushApproval, unverifiedGoes: this.deps.autonomy?.flow?.() === true, protectedBranches: this.deps.settings().protectedBranches, publish }, deliveries);
     if (done.kind === 'revise') return { revise: done.instructions };
     if (done.kind === 'delivered') {
       const withUrls = repos.map((o) => {

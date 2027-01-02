@@ -160,34 +160,34 @@ test('freshnessOf is one line for two sources: fresh, stale, refreshing, failed'
 import { autonomyCount, autonomousChip, AUTONOMY_SKIPS } from './model.js';
 import { renderTopRight } from './render.js';
 
-test('autonomyCount counts the seven switches that are on; the old master switch alone means the five pipeline questions', () => {
+test('autonomyCount counts the eight switches that are on; the old master switch alone means the five pipeline questions', () => {
   const on = (...keys: string[]) => (k: string) => keys.includes(k);
-  assert.deepEqual([...AUTONOMY_SKIPS], ['planning', 'validation', 'docs', 'commitPush', 'pr', 'decisions', 'openOnClick']);
+  assert.deepEqual([...AUTONOMY_SKIPS], ['planning', 'validation', 'docs', 'commitPush', 'pr', 'reviews', 'decisions', 'openOnClick']);
   assert.equal(autonomyCount(on()), 0);
   assert.equal(autonomyCount(on('planning', 'pr')), 2);
   assert.equal(autonomyCount(on('planning', 'validation', 'docs', 'commitPush', 'pr')), 5);
-  assert.equal(autonomyCount(on('planning', 'validation', 'docs', 'commitPush', 'pr', 'decisions', 'openOnClick')), 7);
+  assert.equal(autonomyCount(on('planning', 'validation', 'docs', 'commitPush', 'pr', 'reviews', 'decisions', 'openOnClick')), 8);
   assert.equal(autonomyCount(on('decisions', 'openOnClick')), 2, 'the two choice switches count on their own');
   assert.equal(autonomyCount(on(), true), 5, 'legacy jobs.autonomous true, no skip set: the old single switch covered the five pipeline questions');
   assert.equal(autonomyCount(on('docs'), true), 1, 'an explicit skip wins over the legacy flag');
   assert.equal(autonomyCount(() => undefined), 0);
 });
 
-test('autonomousChip text: off, n of 7, on (all seven)', () => {
+test('autonomousChip text: off, n of 8, on (all)', () => {
   assert.equal(autonomousChip(0).text, 'Autonomous off');
-  assert.equal(autonomousChip(2).text, 'Autonomous 2 of 7');
-  assert.equal(autonomousChip(5).text, 'Autonomous 5 of 7');
-  assert.equal(autonomousChip(7).text, 'Autonomous on');
-  assert.equal(autonomousChip(7).on, true);
+  assert.equal(autonomousChip(2).text, 'Autonomous 2 of 8');
+  assert.equal(autonomousChip(5).text, 'Autonomous 5 of 8');
+  assert.equal(autonomousChip(8).text, 'Autonomous on');
+  assert.equal(autonomousChip(8).on, true);
   assert.equal(autonomousChip(5).on, false);
   assert.equal(autonomousChip(2).on, false);
 });
 
 test('the top bar chip draws the count and still carries data-act="autonomous"', () => {
   const base = { sidecar: 'up' as const, unread: 0, version: '2' };
-  assert.match(renderTopRight({ ...base, autonomous: true, autonomousCount: 2 }), /data-act="autonomous"[^>]*>Autonomous 2 of 7</);
+  assert.match(renderTopRight({ ...base, autonomous: true, autonomousCount: 2 }), /data-act="autonomous"[^>]*>Autonomous 2 of 8</);
   assert.match(renderTopRight({ ...base, autonomous: false, autonomousCount: 0 }), />Autonomous off</);
-  assert.match(renderTopRight({ ...base, autonomous: true, autonomousCount: 7 }), />Autonomous on</);
+  assert.match(renderTopRight({ ...base, autonomous: true, autonomousCount: 8 }), />Autonomous on</);
   assert.match(renderTopRight({ ...base, autonomous: false }), />Autonomous off</, 'no count given: the old boolean');
   assert.match(renderTopRight({ ...base, autonomous: true }), />Autonomous on</);
 });

@@ -25,22 +25,32 @@ export interface ConfigureChatPorts extends OpenPorts {
 
 export type ConfigureOutcome = { how: 'opened' | 'focused' | 'sent' | 'fallback'; title: string; error?: string };
 
-export async function openConfigureChat(ports: ConfigureChatPorts, seed?: string): Promise<ConfigureOutcome> {
-  const title = CONFIGURE_CHAT_TITLE;
-  const query = configurePrompt(seed);
+export const openConfigureChat = (ports: ConfigureChatPorts, seed?: string): Promise<ConfigureOutcome> =>
+  openHelperChat(ports, { title: CONFIGURE_CHAT_TITLE, query: configurePrompt(seed), tag: 'jobs-configure', agent: SETUP_AGENT, ...(seed?.trim() ? { more: configurePrompt(seed) } : {}) });
+
+/** A chat that J.O.B.S hands to one of its hidden agents. `more`: what an open chat is told; without it that chat is only brought to the front. */
+export interface HelperChat {
+  title: string;
+  query: string;
+  tag: string;
+  agent: string;
+  more?: string;
+}
+export async function openHelperChat(ports: ConfigureChatPorts, c: HelperChat): Promise<ConfigureOutcome> {
+  const { title, query } = c;
   const agent = ports.modeAgent?.() ?? DEV_AGENT;
   try {
     if (await ports.focus(title)) {
-      if (seed?.trim()) {
-        await ports.submit(query, agent);
+      if (c.more) {
+        await ports.submit(c.more, agent);
         return { how: 'sent', title };
       }
       return { how: 'focused', title };
     }
-    const out = await openNamedChat(ports, { title, query, agent, tag: 'jobs-configure' });
+    const out = await openNamedChat(ports, { title, query, agent, tag: c.tag });
     if (out.ok) return { how: 'opened', title };
     await ports.clipboard(query);
-    ports.toast(`J.O.B.S could not open the ${title} chat (${out.error ?? 'unknown'}). The message is on your clipboard: paste it into a new chat with the ${SETUP_AGENT} agent.`);
+    ports.toast(`J.O.B.S could not open the ${title} chat (${out.error ?? 'unknown'}). The message is on your clipboard: paste it into a new chat with the ${c.agent} agent.`);
     return { how: 'fallback', title, error: out.error ?? 'unknown' };
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);

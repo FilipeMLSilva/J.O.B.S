@@ -14,8 +14,8 @@ export const jiraHostSecretKey = (host: string): string => `jobs.secret.jira-tok
 
 /** The shared key and JOBS_JIRA_PAT belong to the primary Jira; another instance's host never gets them (its own key or nothing). */
 const forPrimary = (host: string, primaryHost?: () => string | undefined): boolean => {
-  const p = primaryHost?.()?.trim().toLowerCase();
-  return !p || !host || host.trim().toLowerCase() === p;
+  if (!primaryHost || !host) return true; // one instance only, or no address yet
+  return host.trim().toLowerCase() === primaryHost()?.trim().toLowerCase(); // an unknown primary matches no host
 };
 
 export const jiraEnvSource = (env: Record<string, string | undefined> = process.env, primaryHost?: () => string | undefined): TokenSource => ({

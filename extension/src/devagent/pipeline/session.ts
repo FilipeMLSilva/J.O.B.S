@@ -55,6 +55,7 @@ import { MANUAL_HEADING } from '../../cockpit/gateApprove.js';
 import { recordPersonDecision } from './personDecisions.js';
 import { type RunCtx, type PipelineRunInput, RunReplaced, REPLACED_PREFIX, type RunState, type Applied, type VerifiedResult, heldSummary, type Phase, FLOW_EDGES, type TestsLoop, newTestsLoop, AFTER_REVIEW, RESUMABLE, type WriteExtra, type CommitPrep, MAX_REVISE_ROUNDS, MAX_ACTION_RETURNS, MAX_FIX_RETRIES, type VerificationState, verificationState, weakerState, DOCS_NOT_UPDATED, WAITING, type Verdict, type RepoOutcome, type PipelineLocalResult, MAX_DIFF_SHOWN, ALREADY_DONE, testsTask } from './sessionParts.js';
 import { SessionDelivery } from './sessionDelivery.js';
+import { cutWords, MILESTONES, partDef, type Milestone } from '../../flows/lines.js';
 
 export { SELF_REVIEW_MAX_ROUNDS };
 export { embedRank, embedOrder };
@@ -63,6 +64,11 @@ export { REPLACED_PREFIX, applyHandovers, heldSummary, FLOW_EDGES, AFTER_REVIEW,
 export type { PipelineSidecar, PipelineSettings, CheckoutAccess, PostCommitChecks, WorktreeSupport, PipelineRunInput, Phase, FlowEdge, WriteExtra, WriterStep, WriterRequest, WriterFn, MultiRepo, Verdict, PipelineSessionDeps, RepoOutcome, PipelineLocalResult } from './sessionParts.js';
 
 let runSeq = 0;
+
+/** Where each phase of the loop stands in the run, and the milestone that is behind once it is left. */
+const PLACE: Readonly<Record<Phase, { at: number; is: Milestone }>> = {
+  development: { at: 0, is: 'development' }, tests: { at: 1, is: 'tests' }, 'self-review': { at: 2, is: 'self-review' }, checks: { at: 3, is: 'checks' }, validation: { at: 3, is: 'checks' }, docs: { at: 4, is: 'docs' }, ship: { at: 5, is: 'commit-push' },
+};
 
 export class PipelineSession extends SessionDelivery {
   /** The local pipeline: the milestones (Stage M). Research, Planning (the person approves the plan), Development (nothing is committed), Self-Review (J.O.B.S checks its own change), Validation
@@ -98,17 +104,67 @@ export class PipelineSession extends SessionDelivery {
 
   private async runInCtx(ctx: RunCtx, input: { ticketKey: string }): Promise<PipelineLocalResult> {
     const key = input.ticketKey.trim();
+    try {
+      ctx.recipe = await this.deps.recipe?.(key);
+    } catch (err) {
+      this.deps.trace(`[jobs-devagent] its flow could not be read, so this run goes the original way: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    if (ctx.recipe?.without.length) this.deps.trace(`[jobs-devagent] left out in your flow "${ctx.recipe.name}": ${ctx.recipe.without.join(', ')}`);
+    if (ctx.recipe?.until) this.deps.trace(`[jobs-devagent] your flow "${ctx.recipe.name}" ends after ${partDef(`dev.${ctx.recipe.until}`)!.name}`);
     const prep = await this.prepare(ctx, input);
     let result: PipelineLocalResult;
     if ('result' in prep) result = prep.result;
     else {
-      const planned = await this.planStep(ctx, prep.st, prep.first);
-      result = 'stop' in planned ? planned.stop : await this.workflow(ctx, prep.st, prep.first);
+      const early = (await this.between(ctx, key, 'research')) ?? this.endOf(ctx, 'planning');
+      const planned = early ? { stop: early } : await this.planStep(ctx, prep.st, prep.first);
+      const late = 'stop' in planned ? undefined : (await this.between(ctx, key, 'planning')) ?? this.endOf(ctx, 'development');
+      result = 'stop' in planned ? planned.stop : (late ?? (await this.workflow(ctx, prep.st, prep.first)));
     }
+    if (result.kind === 'delivered') await this.between(ctx, key, 'pr');
     // Every run leaves a `submission.md`: one that never reached the push says why.
     const publish = this.deps.publish;
     if (publish && !ctx.reachedPublish) await writeNotReached(publish, this.deps.storagePath, key, result.kind);
     return result;
+  }
+
+  /** The flow of this run has no step from `next` on: it ends, as it should, with its work kept. */
+  private endOf(ctx: RunCtx, next: Milestone, files: string[] = []): PipelineLocalResult | undefined {
+    const until = ctx.recipe?.until;
+    if (!until || MILESTONES.indexOf(next) <= MILESTONES.indexOf(until)) return undefined;
+    const name = partDef(`dev.${until}`)!.name;
+    return { kind: 'uncommitted', ended: true, reason: `Your flow "${ctx.recipe!.name}" ends after ${name}. ${files.length ? 'The change stays in the run\'s worktree, not committed.' : 'Nothing was written.'}`, files };
+  }
+
+  /**
+   * What the person put after a milestone, once a run. A notice never holds the run. A question is theirs alone (no autonomy switch answers it): yes goes
+   * on, words go to Development with the next round, anything else ends the run with its work kept.
+   */
+  private async between(ctx: RunCtx, key: string, done: Milestone, files: string[] = []): Promise<PipelineLocalResult | undefined> {
+    const extras = ctx.recipe?.after[done] ?? [];
+    const was = (ctx.passed ??= new Set());
+    if (was.has(done)) return undefined;
+    was.add(done);
+    for (const x of extras) {
+      if (x.use !== 'ask.go-on') {
+        await this.deps.tell?.(x, key, ctx.runId).catch((err: unknown) => this.deps.trace(`[jobs-devagent] your notice after ${done} could not be shown: ${err instanceof Error ? err.message : String(err)}`));
+        continue;
+      }
+      const a = await this.askStep(ctx, key, 'own-question', {
+        title: `${x.text} (${key})`,
+        detail: `You put this question after ${done} in your flow "${ctx.recipe!.name}".\n\n- **Go on**: the run goes on.\n- **Send back with instructions**: your words go to Development.\n- **Stop**: the run ends here, and its work stays on this PC.`,
+        label: 'Go on',
+        action: 'own-question',
+        repos: [],
+      });
+      if (a.action === 'approve' || a.action === 'approve-subset') continue;
+      if (a.action === 'revise') {
+        // before Development began, they join what the run was started for (review comments, say); later that is written already
+        ctx.task = ctx.task && (done === 'research' || done === 'planning') ? `${ctx.task}\n\n${a.instructions}` : a.instructions;
+        return undefined;
+      }
+      return { kind: 'uncommitted', reason: `The run ended at your question after ${done} ("${x.text}"). Its work stays in the run's worktree, uncommitted.`, files };
+    }
+    return undefined;
   }
 
   /** Development to the pull request. Nothing is committed before the Commit & Push question; every fix round edits the worktree. */
@@ -153,6 +209,8 @@ export class PipelineSession extends SessionDelivery {
     /** A held change Development never finished: it is written over, and stays part of the change. */
     let unfinished: Applied | undefined;
     if (ctx.task) extra = { ...extra, task: ctx.task };
+    /** Words already given to the writer. */
+    let taskTaken = ctx.task;
     if (ctx.from) {
       const held = await this.heldChange(ctx, ctx.adopted ? `The change made outside the pipeline (${ctx.adopted}).` : 'The worktrees already hold the change (you went back to this step).', { committed: true });
       if (held) {
@@ -335,8 +393,16 @@ export class PipelineSession extends SessionDelivery {
       const lines = open.map((o) => `- **${labelOf(o.step)}**: ${o.open.map((x) => `${x.label}${x.detail ? ` (${x.detail.replace(/\s+/g, ' ').trim().slice(0, 400)})` : ''}`).join('; ')}`).join('\n');
       const names = open.map((o) => labelOf(o.step)).join(', ');
       const filesNow = (written?.files ?? []).map((f) => f.path);
-      this.deps.trace(`[jobs-devagent] steps: ${names} still open before ${stepName}; asking you`);
       greenAsks++;
+      // In Flow, a Testing agent that could not run leaves criteria not proved, never a step to repair: the run goes on and the merge card says it.
+      // Anything else still open is sent back by J.O.B.S itself (LOOP_AUTO_MAX times a run); past that it is the person's question, as outside Flow.
+      const inFlow = this.deps.autonomy?.flow?.() === true;
+      if (inFlow && !ctx.agentTested && open.every((o) => o.step === 'tests' && o.open.every((x) => x.id === 'agent'))) {
+        this.deps.trace(`[jobs-devagent] steps: the Testing agent could not run; Flow goes on to ${stepName} with the criteria it would have tested not proved`);
+        emitPhase(ctx.runId, 'tests', { id: `flow:${greenAsks}`, label: 'Goes on, not proved', status: 'done', detail: 'the Testing agent could not run' });
+        return undefined;
+      }
+      this.deps.trace(`[jobs-devagent] steps: ${names} still open before ${stepName}; ${inFlow ? 'sending it back, or asking you' : 'asking you'}`);
       let a: GateAnswer | undefined;
       try {
         const t = written ? this.commitTargets(ctx, st, await this.withRunRepos(ctx, written)) : undefined;
@@ -347,6 +413,7 @@ export class PipelineSession extends SessionDelivery {
           label: 'Confirm them done',
           action: 'steps-open',
           repos,
+          ...(inFlow ? { suggested: `Close what is still open before ${stepName}, with the smallest change that does it.` } : {}),
         });
       } catch (err) {
         if (err instanceof RunReplaced) throw err;
@@ -359,7 +426,7 @@ export class PipelineSession extends SessionDelivery {
       }
       if (a?.action === 'revise') {
         if (revisions++ >= MAX_REVISE_ROUNDS) return { kind: 'uncommitted', reason: `The change was sent back ${MAX_REVISE_ROUNDS} times, so J.O.B.S stopped. The edits stay in the run's worktree, uncommitted.`, files: filesNow };
-        this.deps.trace(`[jobs-devagent] steps: sent back to Development with your words (${names} open)`);
+        this.deps.trace(`[jobs-devagent] steps: sent back to Development with ${'auto' in a ? 'the open points' : 'your words'} (${names} open)`);
         const task = `${a.instructions}\n\nStill open before ${stepName}:\n${lines}`;
         extra = { task, ...(written ? await this.retryFilesFor(ctx, written, task) : {}), ...planAndResearch() };
         selfFixing = false;
@@ -393,6 +460,23 @@ export class PipelineSession extends SessionDelivery {
         if (end) return end;
         if ((phase as Phase) === 'development') continue;
       }
+      // A milestone is behind: what the person put after it in their flow
+      const behind = PLACE[enteredFrom];
+      if (ctx.recipe && behind.at < PLACE[phase].at) {
+        const end = await this.between(ctx, key, behind.is, (written?.files ?? []).map((f) => f.path));
+        if (end) return end;
+        if (ctx.task && ctx.task !== taskTaken) {
+          if (revisions++ >= MAX_REVISE_ROUNDS) return { kind: 'uncommitted', reason: `The change was sent back ${MAX_REVISE_ROUNDS} times, so J.O.B.S stopped. The edits stay in the run's worktree, uncommitted.`, files: (written?.files ?? []).map((f) => f.path) };
+          taskTaken = ctx.task;
+          extra = { task: ctx.task, ...(written ? await this.retryFilesFor(ctx, written, ctx.task) : {}), ...planAndResearch() };
+          selfFixing = false;
+          returnTo = 'checks';
+          phase = 'development';
+          flowAt = 'development';
+        }
+      }
+      const over = this.endOf(ctx, PLACE[phase].is, (written?.files ?? []).map((f) => f.path));
+      if (over) return over;
       if (phase === 'development') {
         this.stepStart('development', ctx.runId);
         emitPhase(ctx.runId, 'development', { id: 'write', label: 'Write the change', status: 'running' });
@@ -595,6 +679,22 @@ ${st.ticket.description ?? ''}`, this.primaryName()) }, th);
         }
       }
 
+      if (phase === 'self-review' && ctx.recipe?.without.includes('self-review')) {
+        // refused actions go back to the writer with a review; without one they go back by themselves
+        if (actionNote) {
+          if (++actionReturns > MAX_ACTION_RETURNS) return { kind: 'uncommitted', reason: `The Developer's actions were refused ${MAX_ACTION_RETURNS} times, so J.O.B.S stopped (Needs you). The edits stay in the run's worktree, uncommitted.\n${actionNote}`, files: w.files.map((f) => f.path) };
+          extra = { task: actionNote, ...(await this.retryFilesFor(ctx, w, actionNote)), ...planAndResearch() };
+          actionNote = undefined;
+          phase = 'development';
+          continue;
+        }
+        selfNote = cutWords('self-review');
+        reviewAccepted = [selfNote];
+        unreviewed = false;
+        phase = returnTo;
+        continue;
+      }
+
       if (phase === 'self-review') {
         this.stepStart('self-review', ctx.runId);
         // A run that resumed from a kept change never ran the writer: its references are found here, for Self-Review and the checker
@@ -727,7 +827,14 @@ ${st.ticket.description ?? ''}`, this.primaryName()) }, th);
         //with the switch on, every criterion proven goes on by itself; an unproven one is weighed, and anything but a clear "continue" asks the person
         const autoOn = (this.deps.autonomy?.skips() ?? NONE_SKIPPED).validation === true;
         let weighed: { go: boolean; why: string } | undefined;
-        if (autoOn && unproven.length && !wordsLost) {
+        // In Flow a criterion nothing proved does not stop the ticket: it goes on named, and the person meets it on the merge card. One the checks found NOT
+        // met is still weighed, so it can still reach the person.
+        const flowOn = autoOn && this.deps.autonomy?.flow?.() === true;
+        const byFlow = flowOn && unproven.length > 0 && !checklist.some((c, n) => !c.checked && verdictOf(n)?.met === false);
+        if (byFlow && !wordsLost) {
+          weighed = { go: true, why: 'Flow goes on and the person sees it before the merge' };
+          this.deps.trace(`[jobs-devagent] validation: Flow goes on with ${unproven.map((c) => c.id).join(', ')} not proven: the pull request and the merge card say so`);
+        } else if (autoOn && unproven.length && !wordsLost) {
           weighed = this.deps.testingAgent
             ? await weighUnverified(this.deps.testingAgent.ask, { key, title: st.ticket.title, unproven: unproven.map((c) => ({ acc: c.id, text: c.label.replace(/^ACC-\d+:\s*/, ''), why: agentOf(c.id)?.how ?? 'no test proved it' })), proven: checklist.filter((c) => c.checked).map((c) => c.id), ran: (ctx.proof?.suites ?? []).map((x) => ({ command: x.command, kind: x.kind, status: x.status })) })
             : { go: false, why: 'no agent is available to weigh it' };
@@ -793,7 +900,7 @@ ${st.ticket.description ?? ''}`, this.primaryName()) }, th);
         const notTicked = checklist.filter((c) => !ticked.has(c.id)).map((c) => c.id);
         ctx.accountable = undefined;
         if (notTicked.length) {
-          const who = proceeded ? 'the developer chose "Proceed anyway, unverified"' : auto ? `automatic validation, switched on by the developer, let ${notTicked.length === 1 ? 'it' : 'them'} through${weighed ? ` (the agent weighed: ${weighed.why})` : ''}` : 'the developer left them unticked';
+          const who = proceeded ? 'the developer chose "Proceed anyway, unverified"' : auto ? `automatic validation, switched on by the developer, let ${notTicked.length === 1 ? 'it' : 'them'} through${byFlow ? ' (Flow)' : weighed ? ` (the agent weighed: ${weighed.why})` : ''}` : 'the developer left them unticked';
           ctx.accountable = [`${notTicked.join(', ')} not verified: ${who}. The developer is accountable for ${notTicked.length === 1 ? 'it' : 'them'}.`];
           this.deps.trace(`[jobs-devagent] validation: accountable: ${ctx.accountable[0]}`);
         }
@@ -807,6 +914,12 @@ ${st.ticket.description ?? ''}`, this.primaryName()) }, th);
         }
         emitPhase(ctx.runId, 'checks', { id: 'checklist', label: 'Validate the criteria', status: 'done', detail: `${ticked.size} of ${checklist.length} validated${byYou ? ' by you' : proceeded ? ' (you proceeded without the rest)' : ` (${byWhat})`}${left.length ? `; not verified: ${left.map((x) => x.split(' ')[0]).join(', ')}` : ''}` });
         phase = 'docs';
+        continue;
+      }
+
+      if (phase === 'tests' && ctx.recipe?.without.includes('tests')) {
+        ctx.testsUnverified = [cutWords('tests')];
+        phase = 'self-review';
         continue;
       }
 
@@ -964,7 +1077,9 @@ ${st.ticket.description ?? ''}`, this.primaryName()) }, th);
       }
 
       if (phase === 'docs') {
-        if (!this.deps.docs) {
+        const cut = ctx.recipe?.without.includes('docs') === true;
+        if (cut && verification) verification = { ...verification, unverified: [verification.unverified, cutWords('docs')].filter(Boolean).join('; ') };
+        if (!this.deps.docs || cut) {
           phase = 'ship';
           continue;
         }
@@ -1014,7 +1129,8 @@ ${st.ticket.description ?? ''}`, this.primaryName()) }, th);
       // with why it is not verified. Their yes pushes it; an automatic yes (autonomy, a setting) does not.
       const offerPush = Boolean(verification?.unverified);
       // a host with no reviewer at all is said in the question and the pull request; it is not a doubt about this change, so it takes no automatic yes back
-      const doubt = offerPush && verification?.unverified !== NO_REVIEWER_NOTE;
+      // In Flow the pull request is opened all the same, saying what is not proved: the person decides at the merge, which is always theirs
+      const doubt = offerPush && verification?.unverified !== NO_REVIEWER_NOTE && this.deps.autonomy?.flow?.() !== true;
       // A change that deletes a test file, removes a test case or an assertion, loosens one, or adds a skip/only marker is listed on this question, which
       // carries a guard no mode answers: autonomy can never pass it. The person can (approve) or send it back (revise).
       const weak = testWeakenings(await this.changeDiffOf(t, ctx.committedHeld === true).catch(() => ''));

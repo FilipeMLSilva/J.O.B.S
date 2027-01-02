@@ -113,8 +113,9 @@ const COPY: Readonly<Record<string, { label?: string; hint?: string; showKey?: b
   'jobs.autonomous.skip.docs': { label: 'Documentation', hint: 'Write the docs without asking.', warn: true },
   'jobs.autonomous.skip.commitPush': { label: 'Commit & Push', hint: 'Commit and push the finished work without asking.', warn: true },
   'jobs.autonomous.skip.pr': { label: 'Pull request', hint: 'Open the PR without asking, and mark it ready for review once its pipelines pass.', warn: true },
-  'jobs.autonomous.skip.decisions': { hint: 'Lets the agent decide choices: which repository a ticket changes when the evidence ties, and whether to start while refinement questions are open.', showKey: true, warn: true },
-  'jobs.autonomous.skip.openOnClick': { hint: 'A click on a ticket or pull request also opens its chat and creates it with its job when it has none. Off: a click only shows the item.', showKey: true, warn: true },
+  'jobs.autonomous.skip.reviews': { label: 'Reviews', hint: 'Post the review of other people\'s pull requests, with its verdict, without showing it to you first.', warn: true },
+  'jobs.autonomous.skip.decisions': { label: 'Development questions', hint: 'Let the agent choose: which repository a ticket changes, and whether to start while refinement questions are open.', warn: true },
+  'jobs.autonomous.skip.openOnClick': { label: 'Chat on a click', hint: 'A click on a ticket or pull request also opens its chat. Off: a click only shows the item.', warn: true },
   'jobs.jira.boardId': { showKey: true },
   'jobs.confluence.allowWrite': { warn: true, showDefault: true },
   'jobs.chat.switchTarget': { showKey: true },
@@ -394,7 +395,7 @@ export function renderRow(def: SettingDef, state: SettingState, note?: { error?:
 
 // ---- the page ---------------------------------------------------------------------------------------------------------------------------------
 
-/** The seven switches as the design draws them: a warm card with its own header, the accountability line, the rows and "Turn all off". */
+/** The switches as the design draws them: a warm card with its own header, the accountability line, the rows and "Turn all off". */
 function warnCard(defs: readonly SettingDef[], store: SettingsStore, extras?: SettingsExtras): string {
   const by = new Map(defs.map((d) => [d.key, d]));
   const rows = AUTONOMY_SWITCHES.map((s) => by.get(skipSettingKey(s))).filter((d): d is SettingDef => d !== undefined);

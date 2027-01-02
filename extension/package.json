@@ -1,8 +1,8 @@
 {
   "name": "jobs",
   "displayName": "J.O.B.S: Just One Built-in System",
-  "description": "Just One Built-in System: one screen for what needs you, what is running and what you are watching. a local record and a Jira-to-pull-request pipeline, embedded in VS Code.",
-  "version": "2.5.9",
+  "description": "Just One Built-in System: one screen for what needs you, what is running and what you are watching, with a local record and a Jira-to-pull-request pipeline, embedded in VS Code.",
+  "version": "2.6.0",
   "publisher": "filipemlsilva",
   "icon": "media/icon.png",
   "author": "Filipe Silva",
@@ -278,6 +278,10 @@
       {
         "command": "jobs.configureInChat",
         "title": "J.O.B.S: Configure in chat"
+      },
+      {
+        "command": "jobs.flowInChat",
+        "title": "J.O.B.S: Ask J.O.B.S Flow"
       },
       {
         "command": "jobs.newAgent",
@@ -823,6 +827,9 @@
         "path": "./agents/jobs-configuration.agent.md"
       },
       {
+        "path": "./agents/jobs-flow.agent.md"
+      },
+      {
         "path": "./agents/jobs-researcher.agent.md"
       },
       {
@@ -1116,7 +1123,7 @@
           "default": true,
           "title": "Keep your tokens across reinstalls",
           "scope": "application",
-          "markdownDescription": "Also keep your Jira, Confluence and GitHub tokens in the operating system's keychain (the macOS login keychain, or the Secret Service on Linux), so a reinstall or update of J.O.B.S finds them again instead of asking for them. VS Code's own secret storage stays the source; the keychain copy is only read when it is empty. Off on Windows."
+          "markdownDescription": "Also keep your Jira, Confluence and GitHub tokens in the operating system's keychain (Windows Credential Manager, the macOS login keychain, or the Secret Service on Linux), so a reinstall or update of J.O.B.S finds them again instead of asking for them, and your flows can read your lists while VS Code is closed. VS Code's own secret storage stays the source."
         },
         "jobs.jira.url": {
           "type": "string",
@@ -1239,7 +1246,7 @@
               }
             ]
           },
-          "markdownDescription": "The team (the Team field of Jira's Plans tab) every ticket J.O.B.S creates in a project gets: the project key, then the team's id, or `{ \"id\": \"40197\", \"name\": \"Falcon Team\" }`. For example `{ \"ACME\": \"40197\" }`. Leave a project out and J.O.B.S takes the team of its recent tickets (and remembers it on this machine); when it finds none, Create asks you which team owns the ticket.",
+          "markdownDescription": "The team (the Team field of Jira's Plans tab) every ticket J.O.B.S creates in a project gets: the project key, then the team's id, or `{ \"id\": \"501\", \"name\": \"Falcon Team\" }`. For example `{ \"ACME\": \"501\" }`. Leave a project out and J.O.B.S takes the team of its recent tickets (and remembers it on this machine); when it finds none, Create asks you which team owns the ticket.",
           "order": 4
         },
         "jobs.servicenow.url": {
@@ -2459,7 +2466,7 @@
           "title": "Autonomous: skip approving the plan",
           "default": false,
           "scope": "application",
-          "markdownDescription": "**Risk, and you are accountable for it.** Trust the plan. With this on, J.O.B.S does not ask you to approve the plan the planner model writes (Planning still runs and the plan is kept in plan-KEY.md); the developer agent starts as soon as the plan exists. **It never merges** (only your own click on Merge does), and it never bypasses a guard: the secret scan, protected branches, repository hooks, the budget and context cap, the kill switch, and never force-pushing all still hold; the choice of repository, when it is not clear, is always asked. Turning any of the seven on shows a warning you must confirm (once); the cockpit's top bar then shows how many are on, **J.O.B.S: Autonomous mode (turn on or off)** turns them all off, and so does the kill switch. Every skipped question is written to the Activity tab, to the trace, to `submission.md` and to the bell's history, marked autonomous. Application scope only: a repository cannot turn it on. All seven together are autonomous mode (the AUTONOMOUS flag): the command **J.O.B.S: Autonomous mode (turn on or off)** sets all seven, and an old `jobs.autonomous: true` is migrated once to the five pipeline switches it covered.",
+          "markdownDescription": "**Risk, and you are accountable for it.** Trust the plan. With this on, J.O.B.S does not ask you to approve the plan the planner model writes (Planning still runs and the plan is kept in plan-KEY.md); the developer agent starts as soon as the plan exists. **It never merges** (only your own click on Merge does), and it never bypasses a guard: the secret scan, protected branches, repository hooks, the budget and context cap, the kill switch, and never force-pushing all still hold; the choice of repository, when it is not clear, is always asked. Turning any of the eight on shows a warning you must confirm (once); the cockpit's top bar then shows how many are on, **J.O.B.S: Autonomous mode (turn on or off)** turns them all off, and so does the kill switch. Every skipped question is written to the Activity tab, to the trace, to `submission.md` and to the bell's history, marked autonomous. Application scope only: a repository cannot turn it on. All eight together are autonomous mode (the AUTONOMOUS flag): the command **J.O.B.S: Autonomous mode (turn on or off)** sets all eight, and an old `jobs.autonomous: true` is migrated once to the five pipeline switches it covered.",
           "order": 9011
         },
         "jobs.autonomous.skip.validation": {
@@ -2467,7 +2474,7 @@
           "title": "Autonomous: skip validating the code change",
           "default": false,
           "scope": "application",
-          "markdownDescription": "**Risk, and you are accountable for it.** With this on, J.O.B.S ticks the acceptance criteria checklist at Validation itself, after Checks, where the tests proved them. It can be turned on only once a repository has an agentic E2E suite proven on this machine (**J.O.B.S: Scan testing**, L2), and a run still asks where its own E2E did not pass or a criterion is unproven. **It never merges** (only your own click on Merge does), and it never bypasses a guard: the secret scan, protected branches, repository hooks, the budget and context cap, the kill switch, and never force-pushing all still hold; the choice of repository, when it is not clear, is always asked. Turning any of the seven on shows a warning you must confirm (once); the cockpit's top bar then shows how many are on, **J.O.B.S: Autonomous mode (turn on or off)** turns them all off, and so does the kill switch. Every skipped question is written to the Activity tab, to the trace, to `submission.md` and to the bell's history, marked autonomous. Application scope only: a repository cannot turn it on. All seven together are autonomous mode (the AUTONOMOUS flag): the command **J.O.B.S: Autonomous mode (turn on or off)** sets all seven, and an old `jobs.autonomous: true` is migrated once to the five pipeline switches it covered.",
+          "markdownDescription": "**Risk, and you are accountable for it.** With this on, J.O.B.S ticks the acceptance criteria checklist at Validation itself, after Checks, where the tests proved them. It can be turned on only once a repository has an agentic E2E suite proven on this machine (**J.O.B.S: Scan testing**, L2), and a run still asks where its own E2E did not pass or a criterion is unproven. **It never merges** (only your own click on Merge does), and it never bypasses a guard: the secret scan, protected branches, repository hooks, the budget and context cap, the kill switch, and never force-pushing all still hold; the choice of repository, when it is not clear, is always asked. Turning any of the eight on shows a warning you must confirm (once); the cockpit's top bar then shows how many are on, **J.O.B.S: Autonomous mode (turn on or off)** turns them all off, and so does the kill switch. Every skipped question is written to the Activity tab, to the trace, to `submission.md` and to the bell's history, marked autonomous. Application scope only: a repository cannot turn it on. All eight together are autonomous mode (the AUTONOMOUS flag): the command **J.O.B.S: Autonomous mode (turn on or off)** sets all eight, and an old `jobs.autonomous: true` is migrated once to the five pipeline switches it covered.",
           "order": 9013
         },
         "jobs.autonomous.skip.docs": {
@@ -2475,7 +2482,7 @@
           "title": "Autonomous: skip the docs question",
           "default": false,
           "scope": "application",
-          "markdownDescription": "**Risk, and you are accountable for it.** With this on, J.O.B.S updates the docs for the touched files without quoting the model cost and asking first. The Documentation milestone still runs. **It never merges** (only your own click on Merge does), and it never bypasses a guard: the secret scan, protected branches, repository hooks, the budget and context cap, the kill switch, and never force-pushing all still hold; the choice of repository, when it is not clear, is always asked. Turning any of the seven on shows a warning you must confirm (once); the cockpit's top bar then shows how many are on, **J.O.B.S: Autonomous mode (turn on or off)** turns them all off, and so does the kill switch. Every skipped question is written to the Activity tab, to the trace, to `submission.md` and to the bell's history, marked autonomous. Application scope only: a repository cannot turn it on. All seven together are autonomous mode (the AUTONOMOUS flag): the command **J.O.B.S: Autonomous mode (turn on or off)** sets all seven, and an old `jobs.autonomous: true` is migrated once to the five pipeline switches it covered.",
+          "markdownDescription": "**Risk, and you are accountable for it.** With this on, J.O.B.S updates the docs for the touched files without quoting the model cost and asking first. The Documentation milestone still runs. **It never merges** (only your own click on Merge does), and it never bypasses a guard: the secret scan, protected branches, repository hooks, the budget and context cap, the kill switch, and never force-pushing all still hold; the choice of repository, when it is not clear, is always asked. Turning any of the eight on shows a warning you must confirm (once); the cockpit's top bar then shows how many are on, **J.O.B.S: Autonomous mode (turn on or off)** turns them all off, and so does the kill switch. Every skipped question is written to the Activity tab, to the trace, to `submission.md` and to the bell's history, marked autonomous. Application scope only: a repository cannot turn it on. All eight together are autonomous mode (the AUTONOMOUS flag): the command **J.O.B.S: Autonomous mode (turn on or off)** sets all eight, and an old `jobs.autonomous: true` is migrated once to the five pipeline switches it covered.",
           "order": 9015
         },
         "jobs.autonomous.skip.commitPush": {
@@ -2483,7 +2490,7 @@
           "title": "Autonomous: skip the commit and push question",
           "default": false,
           "scope": "application",
-          "markdownDescription": "**Risk, and you are accountable for it.** With this on, J.O.B.S commits (repository hooks run) and pushes the ticket branch without asking. The Commit and Push milestone still runs. **It never merges** (only your own click on Merge does), and it never bypasses a guard: the secret scan, protected branches, repository hooks, the budget and context cap, the kill switch, and never force-pushing all still hold; the choice of repository, when it is not clear, is always asked. Turning any of the seven on shows a warning you must confirm (once); the cockpit's top bar then shows how many are on, **J.O.B.S: Autonomous mode (turn on or off)** turns them all off, and so does the kill switch. Every skipped question is written to the Activity tab, to the trace, to `submission.md` and to the bell's history, marked autonomous. Application scope only: a repository cannot turn it on. All seven together are autonomous mode (the AUTONOMOUS flag): the command **J.O.B.S: Autonomous mode (turn on or off)** sets all seven, and an old `jobs.autonomous: true` is migrated once to the five pipeline switches it covered.",
+          "markdownDescription": "**Risk, and you are accountable for it.** With this on, J.O.B.S commits (repository hooks run) and pushes the ticket branch without asking. The Commit and Push milestone still runs. **It never merges** (only your own click on Merge does), and it never bypasses a guard: the secret scan, protected branches, repository hooks, the budget and context cap, the kill switch, and never force-pushing all still hold; the choice of repository, when it is not clear, is always asked. Turning any of the eight on shows a warning you must confirm (once); the cockpit's top bar then shows how many are on, **J.O.B.S: Autonomous mode (turn on or off)** turns them all off, and so does the kill switch. Every skipped question is written to the Activity tab, to the trace, to `submission.md` and to the bell's history, marked autonomous. Application scope only: a repository cannot turn it on. All eight together are autonomous mode (the AUTONOMOUS flag): the command **J.O.B.S: Autonomous mode (turn on or off)** sets all eight, and an old `jobs.autonomous: true` is migrated once to the five pipeline switches it covered.",
           "order": 9021
         },
         "jobs.autonomous.skip.pr": {
@@ -2491,15 +2498,23 @@
           "title": "Autonomous: open the pull request, and mark it ready once green",
           "default": false,
           "scope": "application",
-          "markdownDescription": "**Risk, and you are accountable for it.** With this on, J.O.B.S opens the pull request (as a draft) without asking, and once its pipelines pass and nothing blocks it (no Wiz finding, no change request), marks it ready for review and moves the Jira ticket to In Review. Off: the pull request still opens as a draft only after you approve it, and **Mark ready for review** waits for your click. The PR milestone still runs. **It never merges** (only your own click on Merge does), and it never bypasses a guard: the secret scan, protected branches, repository hooks, the budget and context cap, the kill switch, and never force-pushing all still hold; the choice of repository, when it is not clear, is always asked. Turning any of the seven on shows a warning you must confirm (once); the cockpit's top bar then shows how many are on, **J.O.B.S: Autonomous mode (turn on or off)** turns them all off, and so does the kill switch. Every skipped question is written to the Activity tab, to the trace, to `submission.md` and to the bell's history, marked autonomous. Application scope only: a repository cannot turn it on. All seven together are autonomous mode (the AUTONOMOUS flag): the command **J.O.B.S: Autonomous mode (turn on or off)** sets all seven, and an old `jobs.autonomous: true` is migrated once to the five pipeline switches it covered.",
+          "markdownDescription": "**Risk, and you are accountable for it.** With this on, J.O.B.S opens the pull request (as a draft) without asking, and once its pipelines pass and nothing blocks it (no Wiz finding, no change request), marks it ready for review and moves the Jira ticket to In Review. Off: the pull request still opens as a draft only after you approve it, and **Mark ready for review** waits for your click. The PR milestone still runs. **It never merges** (only your own click on Merge does), and it never bypasses a guard: the secret scan, protected branches, repository hooks, the budget and context cap, the kill switch, and never force-pushing all still hold; the choice of repository, when it is not clear, is always asked. Turning any of the eight on shows a warning you must confirm (once); the cockpit's top bar then shows how many are on, **J.O.B.S: Autonomous mode (turn on or off)** turns them all off, and so does the kill switch. Every skipped question is written to the Activity tab, to the trace, to `submission.md` and to the bell's history, marked autonomous. Application scope only: a repository cannot turn it on. All eight together are autonomous mode (the AUTONOMOUS flag): the command **J.O.B.S: Autonomous mode (turn on or off)** sets all eight, and an old `jobs.autonomous: true` is migrated once to the five pipeline switches it covered.",
           "order": 9022
+        },
+        "jobs.autonomous.skip.reviews": {
+          "type": "boolean",
+          "title": "Autonomous: post its own verdict on reviews",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "**Risk, and you are accountable for it.** With this on, J.O.B.S posts its review of other people's pull requests with its own verdict (approve or request changes), in your name, without showing it to you first. In Flow it also begins them by itself, once their checks passed. A review without a verdict is still yours, and so is a pull request that went back and forth three times. **It never merges** (only your own click on Merge does), and it cannot approve your own pull requests: GitHub does not allow it.",
+          "order": 9029
         },
         "jobs.autonomous.skip.decisions": {
           "type": "boolean",
           "title": "Autonomous: let the agent decide development questions",
           "default": false,
           "scope": "application",
-          "markdownDescription": "Let the agent decide development questions that are a choice: which repository a ticket changes when the evidence ties, and whether to start while the refinement left questions open. The agent picks from the ticket and J.O.B.S's evidence (up to 3 tries); a question it cannot settle, or one only a person can answer, is still asked. Every pick is recorded in the trace and the bell. The kill switch turns it off. The pipeline's five approvals keep their own switches; all seven together are autonomous mode.",
+          "markdownDescription": "Let the agent decide development questions that are a choice: which repository a ticket changes when the evidence ties, and whether to start while the refinement left questions open. The agent picks from the ticket and J.O.B.S's evidence (up to 3 tries); a question it cannot settle, or one only a person can answer, is still asked. Every pick is recorded in the trace and the bell. The kill switch turns it off. The pipeline's five approvals keep their own switches; all of them together are autonomous mode.",
           "order": 9029
         },
         "jobs.autonomous.skip.openOnClick": {
@@ -2507,8 +2522,60 @@
           "title": "Autonomous: open the item's chat on a click",
           "default": false,
           "scope": "application",
-          "markdownDescription": "With this on, a click on a ticket or pull request in the J.O.B.S cockpit also opens its chat (Dev, PO or Review), and creates it with its job when it has none. Off (the default), a click only shows the item so you can read it first; the chat opens, and the work starts, only from a button such as **Open in chat** or **Draft a review**. Never applies while the kill switch is on. Counted in the Autonomous n of 7 chip.",
+          "markdownDescription": "With this on, a click on a ticket or pull request in the J.O.B.S cockpit also opens its chat (Dev, PO or Review), and creates it with its job when it has none. Off (the default), a click only shows the item so you can read it first; the chat opens, and the work starts, only from a button such as **Open in chat** or **Draft a review**. Never applies while the kill switch is on. Counted in the Autonomous n of 8 chip.",
           "order": 9030
+        },
+        "jobs.flow.on": {
+          "type": "boolean",
+          "title": "Flow: the mode is on",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "Flow mode: J.O.B.S takes your ready tickets one after another and brings each one to a reviewed pull request, with nobody pressing Start. It also reviews the pull requests of others that wait for you. The **Flow** button beside Dev and PO in the cockpit sets this. It only works while every Autonomous switch is on and Stop all is off. It stops for you when something cannot be undone or only you can know it, when an access is missing, when three tries failed, and for every merge: only you merge.",
+          "order": 9040
+        },
+        "jobs.flow.atOnce": {
+          "type": "integer",
+          "title": "Flow: tickets at a time",
+          "default": 3,
+          "minimum": 1,
+          "maximum": 5,
+          "scope": "application",
+          "markdownDescription": "How many tickets Flow moves at the same time. One that waits for you or for the reviewers does not count, so the others go on.",
+          "order": 9041
+        },
+        "jobs.flow.withPeople": {
+          "type": "integer",
+          "title": "Flow: pull requests waiting for people",
+          "default": 8,
+          "minimum": 1,
+          "maximum": 50,
+          "scope": "application",
+          "markdownDescription": "Flow takes no new ticket while this many of your pull requests wait for a review or for your merge: more of them would only make the reviewers' pile higher.",
+          "order": 9042
+        },
+        "jobs.flow.unassigned": {
+          "type": "boolean",
+          "title": "Flow: also tickets nobody has",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "With this on, Flow also takes tickets with no assignee that are marked ready in the backlog, and assigns each one to you first. Off (the default), only your own tickets.",
+          "order": 9043
+        },
+        "jobs.flow.offered": {
+          "type": "boolean",
+          "title": "Flow: the offer was answered",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "Set by J.O.B.S when you entered Flow or chose **Not now** on the card that offers it. Turn it off to see the card again.",
+          "order": 9044
+        },
+        "jobs.flows.background": {
+          "type": "boolean",
+          "title": "Flows: go on with VS Code closed",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "While at least one of your flows is on, a small J.O.B.S process of your own account carries them while this PC is on, also with VS Code closed, and starts again when you sign in. It uses no model: a step that needs one waits for VS Code. With no flow on, nothing runs and nothing starts at sign-in. Turn it off to run flows only while VS Code is open.",
+          "order": 9045
         },
         "jobs.jira.transitions": {
           "type": "object",
@@ -3663,7 +3730,7 @@
         "name": "jobs_pushChatJob",
         "toolReferenceName": "jobsPushChatJob",
         "displayName": "J.O.B.S: Guard a chat job's worktree, then check and push its work",
-        "modelDescription": "How the work of a chat job (addressing review comments, fixing failing pipelines, a touch-up, resolving merge conflicts) is planned, followed and leaves the machine. Not for a ticket's own pipeline work: its pipeline pushes it (Commit & Push), and after committing ticket work by hand in its worktree you call jobsSyncPipeline instead. In your terminal the plain `git push` is disabled in the job's worktree, so J.O.B.S pushes. (1) Right after you make or reuse the pull request's worktree: action \"guard\", worktree = its absolute path (it disables the plain push in that worktree only; your own checkout is unchanged). (2) Before editing anything, after reading each item and the code it points at: action \"plan\" with items (item, how, files, verify), shown to the person under Plan. (3) After addressing each item: action \"addressed\" with item (its number) and summary; J.O.B.S records the files it changed. (4) When every item is addressed: action \"check\": J.O.B.S itself runs the repository's lint and test suites (as Setup saved them) in the worktree and records each result; it may take minutes. Addressed and send are refused until the plan is recorded, and send until the checks passed on the change as it is. (5) When the work is committed (the documents with it, nothing uncommitted left): action \"send\", worktree, and ticketKey when there is one. J.O.B.S then scans the change for secrets, checks the documentation and that no test was weakened, reviews the change itself (Self mode), asks the person on a card in the cockpit, and pushes the branch itself, never forced and never the default or a protected branch. If it says what to fix, fix it, commit, and call it again; if it says Needs you or that the person declined, stop and tell the person. Never try to push around it. Dev mode only.",
+        "modelDescription": "How the work of a chat job (addressing review comments, fixing failing pipelines, a touch-up, resolving merge conflicts) is planned, followed and leaves the machine. Not for a ticket's own pipeline work: its pipeline pushes it (Commit & Push), and after committing ticket work by hand in its worktree you call jobsSyncPipeline instead. In your terminal the plain `git push` is disabled in the job's worktree, so J.O.B.S pushes. (1) Right after you make or reuse the pull request's worktree: action \"guard\", worktree = its absolute path (it disables the plain push in that worktree only; your own checkout is unchanged). (2) Before editing anything, after reading each item and the code it points at: action \"plan\" with items (item, how, files, verify), shown to the person under Plan. For review comments each item also says intent (fix, reply or keep), because (what you found in the code that decides it) and looked (the files you read to decide): a comment is a claim to check, and a plan without them is refused. When no item changes the code, nothing is committed or sent: the replies are posted. (3) After addressing each item: action \"addressed\" with item (its number) and summary; J.O.B.S records the files it changed. (4) When every item is addressed: action \"check\": J.O.B.S itself runs the repository's lint and test suites (as Setup saved them) in the worktree and records each result; it may take minutes. Addressed and send are refused until the plan is recorded, and send until the checks passed on the change as it is. (5) When the work is committed (the documents with it, nothing uncommitted left): action \"send\", worktree, and ticketKey when there is one. J.O.B.S then scans the change for secrets, checks the documentation and that no test was weakened, reviews the change itself (Self mode), asks the person on a card in the cockpit, and pushes the branch itself, never forced and never the default or a protected branch. If it says what to fix, fix it, commit, and call it again; if it says Needs you or that the person declined, stop and tell the person. Never try to push around it. Dev mode only.",
         "canBeReferencedInPrompt": true,
         "inputSchema": {
           "type": "object",
@@ -3693,7 +3760,9 @@
                   "how": { "type": "string", "description": "How you will address it, after reading the code it points at" },
                   "files": { "type": "array", "items": { "type": "string" }, "description": "Where: the files you expect to change" },
                   "verify": { "type": "string", "description": "How you will check it (a test, the linter, a run)" },
-                  "intent": { "type": "string", "enum": ["fix", "keep"], "description": "For a review comment: fix (the comment stands; the default) or keep (it targets something the person decided: change nothing and reply with their reason). keep needs decision and the ticket key" },
+                  "intent": { "type": "string", "enum": ["fix", "reply", "keep"], "description": "For a review comment: fix (it is right and the change is needed), reply (no change is needed: answer why, with the code that shows it) or keep (it targets something the person decided: change nothing and reply with their reason). keep needs decision and the ticket key" },
+                  "because": { "type": "string", "description": "For a review comment: what you found in the code that decides it, in one or two sentences" },
+                  "looked": { "type": "array", "items": { "type": "string" }, "description": "For a review comment: the files you read to decide, from the worktree's root, with the line when there is one (src/a.ts:12)" },
                   "decision": { "type": "integer", "description": "With intent keep: the number of the person's decision (as listed in the job's intent record) that covers it" }
                 },
                 "required": ["item", "how"]
@@ -4195,6 +4264,51 @@
           },
           "required": [
             "step"
+          ]
+        }
+      },
+      {
+        "name": "jobs_flowRead",
+        "toolReferenceName": "jobsFlowRead",
+        "displayName": "J.O.B.S Flow: read the flows",
+        "modelDescription": "The person's J.O.B.S flows and how one is written. Without arguments: every flow with its state, the blocks with what they take and give, the tags that can start a flow, and the statuses, labels, agents and models this PC knows. With flow: that flow as it is on the canvas now (JSON), what is wrong with it, a proposal that still waits, and its last runs. Read only. Call it first and never guess a block, a tag or a name.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "flow": {
+              "type": "string",
+              "description": "Optional: the id of one flow, like development"
+            }
+          },
+          "required": []
+        }
+      },
+      {
+        "name": "jobs_flowPropose",
+        "toolReferenceName": "jobsFlowPropose",
+        "displayName": "J.O.B.S Flow: show a change on the canvas",
+        "modelDescription": "Show a changed flow on the canvas of the Flow page. The flow is checked first and what is wrong is answered in words. Nothing counts until the person presses Keep it; a new flow (isNew) is made switched off. It never switches a flow on and never runs one.",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "flow": {
+              "type": "object",
+              "description": "The whole flow as jobsFlowRead writes it: jobsFlow, id, name, steps, links, limits"
+            },
+            "says": {
+              "type": "string",
+              "description": "One short sentence for the person: what this changes"
+            },
+            "isNew": {
+              "type": "boolean",
+              "description": "True for a flow that is to be made"
+            }
+          },
+          "required": [
+            "flow",
+            "says"
           ]
         }
       },
@@ -5589,7 +5703,7 @@
             },
             "team": {
               "type": "string",
-              "description": "The team as Jira shows it, for example Falcon Team, or its id, for example 40197. \"none\" for no team."
+              "description": "The team as Jira shows it, for example Falcon Team, or its id, for example 501. \"none\" for no team."
             }
           },
           "required": [

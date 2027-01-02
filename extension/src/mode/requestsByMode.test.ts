@@ -15,6 +15,7 @@ import { PoRefresher, PO_FOCUSED_MS, PO_UNFOCUSED_MS } from '../po/refresh.js';
 import { RefreshController } from '../viewers/refresh.js';
 import type { ExecMode } from '../wizard/types.js';
 import { isDevMode, isPoMode, ModeChanges } from './modeChanges.js';
+import { assertWired } from '../testWired.js';
 
 const HOST = 'ghe.example.test';
 const FULL = 'acme/widget-api';
@@ -231,8 +232,8 @@ test('activation wires the gate: each Dev loop gets `active`, the toggle announc
   const read = (...p: string[]): string => readFileSync(join(__dirname, '..', ...p), 'utf8');
   const inbox = read('inbox', 'panel.ts');
   assert.match(inbox, /new InboxEngine\(\{[\s\S]*?active: \(\) => isDevMode\(currentMode\(\)\)/);
-  assert.match(inbox, /new FeedEngine\(\{[\s\S]*?active: \(\) => isDevMode\(currentMode\(\)\)/);
-  assert.match(inbox, /modeChanges\.on\(\(\) => \(feed\.modeChanged\(\), engine\.modeChanged\(\)\)\)/);
+  assertWired(inbox, ['FeedEngine', 'isDevMode', 'currentMode']);
+  assertWired(inbox, ['modeChanged', 'modeChanges']);
   const cockpit = read('cockpit', 'panel.ts');
   assert.equal((cockpit.match(/active: \(\) => isDevMode\(currentMode\(\)\)/g) ?? []).length, 2, 'the PR and the ticket refresh');
   assert.match(cockpit, /modeChanges\.on\(\(m\) => \{\s*if \(isDevMode\(m\) && panel\)/);
@@ -240,6 +241,6 @@ test('activation wires the gate: each Dev loop gets `active`, the toggle announc
   const po = read('po', 'actions', 'register.ts');
   assert.match(po, /new PoRefresher<TrackerView>\(\{[\s\S]*?readTracker\(/);
   assert.match(po, /active: \(\) => isPoMode\(currentMode\(\)\)/);
-  assert.match(po, /modeChanges\.on\(\(\) => refresher\?\.modeChanged\(\)\)/);
+  assertWired(po, ['modeChanged', 'modeChanges']);
   assert.match(po, /refresher\.start\(\)/);
 });

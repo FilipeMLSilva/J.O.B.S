@@ -7,6 +7,7 @@ import { dispatchInChat, JobClaims, type JobKind } from '../handoff/dispatch.js'
 import { chainFor, DEFAULT_MODELS, matchModel } from '../models/roles.js';
 import { resolveSlots, SLOT_MODEL_ROLE } from '../roster/slots.js';
 import { approvalsOf, BackgroundChats, FUSION_MODEL, parseEndpoints, parseEntry, readFrames, sessionIdOf, turnModel, type AhpConnection, type AhpMessage, type BackgroundPorts } from './agentHost.js';
+import { settledApprovals } from './switch.js';
 
 interface Fake {
   conn: AhpConnection;
@@ -26,9 +27,11 @@ function fakeHost(opts: { refuse?: string; protocol?: string; models?: { id: str
   const emit = (m: AhpMessage): void => {
     for (const l of listeners) l(m);
   };
+  let client = 'jobs-test'; // the client that said hello last: its actions are echoed to it (unechoed, each one waits 8 s)
   const conn: AhpConnection = {
     async request<T>(method: string, params: Record<string, unknown>): Promise<T> {
       requests.push(method);
+      if (method === 'initialize' && typeof params.clientId === 'string') client = params.clientId;
       if (method === 'initialize') return { protocolVersion: opts.protocol ?? '1.2.0', ...(opts.models ? { snapshots: [{ state: { agents: [{ provider: 'copilotcli', models: opts.models }] } }] } : {}) } as T;
       if (method === 'createSession') {
         const id = String(params.channel);
@@ -61,7 +64,7 @@ function fakeHost(opts: { refuse?: string; protocol?: string; models?: { id: str
         if (c.customizations.length) s.customizations = [{ type: 'plugin', name: 'VS Code Synced Data', children: [{ type: 'agent', name: 'J.O.B.S Dev', uri: 'file:///plugins/jobs-dev.agent.md' }] }];
       }
       if (s && action.type === 'session/activeClientRemoved') s.activeClients = s.activeClients.filter((x) => x.clientId !== action.clientId);
-      queueMicrotask(() => emit({ jsonrpc: '2.0', method: 'action', params: { channel, action, origin: { clientId: 'jobs-test', clientSeq: params.clientSeq }, ...(opts.refuse && action.type === opts.refuse ? { rejectionReason: 'no' } : {}) } }));
+      queueMicrotask(() => emit({ jsonrpc: '2.0', method: 'action', params: { channel, action, origin: { clientId: client, clientSeq: params.clientSeq }, ...(opts.refuse && action.type === opts.refuse ? { rejectionReason: 'no' } : {}) } }));
     },
     reply() {},
     onMessage: (l) => void listeners.add(l),
@@ -336,7 +339,16 @@ test('A chat J.O.B.S opens starts on the setting\'s approvals; an older chat sti
   assert.equal(created[0]!.mode, 'interactive');
   const configChanges = () => f.actions.filter((a) => a.action.type === 'session/configChanged');
   assert.equal(configChanges().length, 0, 'a new session already has it');
-  // An older chat (made on Manual): moved once per window, never again after that
+  // Manual chosen in the picker of a chat J.O.B.S made: it stays, in this window and after a reload
+  const store = new Map<string, unknown>();
+  const settled = () => settledApprovals({ get: <T>(k: string) => store.get(k) as T | undefined, update: (k, v) => void store.set(k, v) });
+  const g = fakeHost();
+  const mine = new BackgroundChats(ports(g, { approvals: () => 'autoApprove', approvalsSettled: settled() }).p, 'jobs-test-a');
+  const own = await mine.start({ title: 'Dev - ABC-2', query: 'one' });
+  await mine.start({ title: 'Dev - ABC-2', query: 'two', existing: own.uri });
+  await new BackgroundChats(ports(g, { approvals: () => 'autoApprove', approvalsSettled: settled() }).p, 'jobs-test-b').start({ title: 'Dev - ABC-2', query: 'three', existing: own.uri });
+  assert.equal(g.actions.filter((a) => a.action.type === 'session/configChanged').length, 0, 'never moved back to Allow all');
+  // An older chat (made on Manual): moved once, never again after that
   const older = new BackgroundChats(ports(f, { approvals: () => 'autoApprove' }).p, 'jobs-test-2');
   await older.start({ title: 'Dev - ABC-1', query: 'two', existing: first.uri });
   assert.deepEqual(configChanges().map((a) => a.action.config), [{ autoApprove: 'autoApprove' }]);

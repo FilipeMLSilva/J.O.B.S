@@ -30,7 +30,7 @@ test('the nine steps match the milestones of the lifecycle bar one for one (Self
 });
 
 test('Self-Review is never an autonomy skip: every switch on, it is still on the bar, not `auto`', () => {
-  const all = buildSteps({ planning: true, validation: true, docs: true, commitPush: true, pr: true, decisions: true, openOnClick: true });
+  const all = buildSteps({ planning: true, validation: true, docs: true, commitPush: true, pr: true, reviews: true, decisions: true, openOnClick: true });
   const sr = all.find((s) => s.id === 'self-review');
   assert.ok(sr);
   assert.equal(sr.auto, undefined);

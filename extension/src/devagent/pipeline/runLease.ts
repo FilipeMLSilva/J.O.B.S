@@ -31,7 +31,7 @@ export const LEASE_HEARTBEAT_MS = 30_000;
 export const LEASE_FRESH_MS = 3 * LEASE_HEARTBEAT_MS;
 
 /** The pipeline questions a run waits at (devagent/pipeline/gates.ts): a run waiting there is waiting on its own process, which a reload ends. */
-const RUN_GATES: ReadonlySet<string> = new Set(['planning', 'validation', 'docs', 'commit-push', 'git-commit', 'push', 'docs-commit', 'pr', 'repo', 'tests', 'dispute', 'self-review', 'steps-open']);
+const RUN_GATES: ReadonlySet<string> = new Set(['planning', 'validation', 'docs', 'commit-push', 'git-commit', 'push', 'docs-commit', 'pr', 'repo', 'tests', 'dispute', 'self-review', 'steps-open', 'own-question']);
 
 export interface RunRecordLike {
   kind: string;

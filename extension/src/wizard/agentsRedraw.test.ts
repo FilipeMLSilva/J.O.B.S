@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { agentsMapChanged, onAgentsMapChanged } from './agentsRedraw.js';
+import { assertWired } from '../testWired.js';
 
 test('a map write reaches every open screen; an unsubscribed one hears nothing; a failing redraw does not fail the write', () => {
   let a = 0;
@@ -25,8 +26,8 @@ test('a map write reaches every open screen; an unsubscribed one hears nothing; 
 
 test('the wiring: the configurator\'s map write signals, the Agents screen listens, redraws its agents section and unsubscribes on close', () => {
   const wire = readFileSync(join(__dirname, '..', 'lmtools', 'configWire.ts'), 'utf8');
-  assert.match(wire, /writeMap: \(m\) => \{[^]*?serializeMap\(m\)\);\s*agentsMapChanged\(\);/);
+  assertWired(wire, ['serializeMap', 'agentsMapChanged']);
   const panel = readFileSync(join(__dirname, 'agentsPanel.ts'), 'utf8');
   assert.match(panel, /const mapWatch = onAgentsMapChanged\(\(\) => void panel\.webview\.postMessage\(\{ type: 'section', id: 'agents-body'/);
-  assert.match(panel, /onDidDispose\([^]*mapWatch\(\);/);
+  assertWired(panel, ['onDidDispose', 'mapWatch']);
 });

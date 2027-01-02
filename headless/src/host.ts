@@ -17,7 +17,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { portFor } from './autonomyPort.js';
 import { AUTONOMOUS_SETTING, AUTONOMOUS_WARNING, createApprovalPort } from '../../extension/src/autonomy/approvals.js';
-import { InboxEngine } from '../../extension/src/inbox/engine.js';
+import { InboxEngine, type InboxEngineDeps } from '../../extension/src/inbox/engine.js';
 import { GhPrLister, JiraTicketSearch } from '../../extension/src/inbox/sources.js';
 import type { InboxSnapshot } from '../../extension/src/inbox/types.js';
 import { GuardedRunner } from '../../extension/src/live/allowList.js';
@@ -38,7 +38,7 @@ import { GhRepoResolver, JiraTicketSource } from '../../extension/src/live/ticke
 import { GhPrDiff } from '../../extension/src/review/ghReview.js';
 import type { PrDiffPort } from '../../extension/src/review/ports.js';
 import { resolveSidecarCommand } from '../../extension/src/sidecarCommand.js';
-import { SidecarManager, SidecarSpawnError } from '../../extension/src/sidecarManager.js';
+import { SidecarManager, SidecarSpawnError, type SidecarManagerOptions } from '../../extension/src/sidecarManager.js';
 import { DevAgentEngine, type DevAgentUi, type DevAgentWorkspace, type FileChange } from '../../extension/src/devagent/engine.js';
 import { PorcelainStatus } from '../../extension/src/devagent/gitStatus.js';
 import { PipelineGit } from '../../extension/src/devagent/pipeline/gitOps.js';
@@ -87,6 +87,12 @@ export interface HostOverrides {
   sidecarCommand?: () => { command: string; args: string[]; cwd: string; env?: NodeJS.ProcessEnv };
   /** A stand-in for the sidecar (a test's fake): used instead of spawning the real program. */
   sidecar?: SidecarManager;
+  /** The sidecar the windows of this PC share: attach to it, or hold it until one comes. */
+  share?: Pick<SidecarManagerOptions, 'lock' | 'socketPath'>;
+  /** What the cockpit hides from the lists. */
+  filters?: InboxEngineDeps['filters'];
+  /** Tokens the person already gave J.O.B.S, read from the keychain of this PC. */
+  secrets?: { get(key: string): Promise<string | undefined> };
   /** How long a start waits for the sidecar's own restart after it was killed at start (default 15 s). */
   sidecarRestartWaitMs?: number;
   /** Sleeper for the agent poll wait; production waits for real. */
@@ -236,6 +242,7 @@ J.O.B.S does not use a different model for development work without being told t
         log: (m) => this.note(m),
       }),
       log: (m) => this.note(`[sidecar] ${m.trim()}`),
+      ...overrides.share,
     }));
     this.rawSidecar = rawSidecar;
     this.restartWaitMs = overrides.sidecarRestartWaitMs ?? SIDECAR_RESTART_WAIT_MS;
@@ -264,6 +271,7 @@ J.O.B.S does not use a different model for development work without being told t
           env: { ...env, JOBS_JIRA_PAT: env.JOBS_JIRA_PAT ?? env[config.atlassianTokenEnv] },
           url: () => config.jiraUrl ?? env.JOBS_JIRA_URL ?? readWizardJiraUrl(config.storagePath),
           proxySetting: () => env.JOBS_HTTP_PROXY,
+          ...(overrides.secrets ? { secrets: overrides.secrets } : {}),
           trace: (line) => this.note(line),
         });
     const jira: JiraPort = overrides.jira ?? jiraClient!;
@@ -310,7 +318,7 @@ J.O.B.S does not use a different model for development work without being told t
       confirm: (title, detail, label) => this.approvals.confirm(title, detail, label),
       jira,
       repos,
-      github: createGitHubClient({ runner, cwd, env, trace: (line) => this.note(line), proxySetting: () => env.JOBS_HTTP_PROXY }),
+      github: createGitHubClient({ runner, cwd, env, ...(overrides.secrets ? { secrets: overrides.secrets } : {}), trace: (line) => this.note(line), proxySetting: () => env.JOBS_HTTP_PROXY }),
     };
 
     const noTimers = { setTimeout: () => undefined, clearTimeout: () => undefined };
@@ -322,6 +330,7 @@ J.O.B.S does not use a different model for development work without being told t
       repos,
       prs: new GhPrLister(runner, cwd),
       tickets: new JiraTicketSearch(jira),
+      ...(overrides.filters ? { filters: overrides.filters } : {}),
       clock: { now: () => Date.now() },
       timers: noTimers,
       state: { lastFetch: () => last, setLastFetch: (ms) => void (last = ms) },

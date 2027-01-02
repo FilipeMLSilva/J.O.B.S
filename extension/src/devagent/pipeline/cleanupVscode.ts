@@ -12,7 +12,7 @@ import { parseRepoRef } from '../../repoRef.js';
 import { deepReviewHub } from '../../review/deepReviewHub.js';
 import { conditionalApi } from '../../viewers/conditional.js';
 import { NodeCommandRunner } from '../../wizard/nodePorts.js';
-import { cleanupMerged, prFactsFrom, summaryText, type CleanupPorts, type CleanupSummary, type PrFact } from './cleanup.js';
+import { cleanupMerged, prFactsFrom, summaryText, usedInWindow, type CleanupPorts, type CleanupSummary, type PrFact } from './cleanup.js';
 import { discoverCheckouts } from './repoDiscover.js';
 import { pipelineRuns } from './runs.js';
 import { samePathIn } from './worktree.js';
@@ -73,7 +73,7 @@ export function registerWorktreeCleanup(context: vscode.ExtensionContext, w: Cle
     pr: async (url, n) => (await read(url, (o, r) => `repos/${o}/${r}/pulls/${n}`))?.[0],
     running: (key) => pipelineRuns.running().includes(key.toUpperCase()),
     reviewRunning: () => deepReviewHub()?.anyRunning() ?? false,
-    isOpen: (path) => (vscode.workspace.workspaceFolders ?? []).some((f) => samePathIn(f.uri.fsPath, path)),
+    isOpen: (path) => usedInWindow(path, (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath), vscode.workspace.textDocuments.filter((d) => d.isDirty && d.uri.scheme === 'file').map((d) => d.uri.fsPath)),
     note: (key, line) => {
       const r = recordOf(key);
       if (r) w.ledger.noteLog(r.id, line);

@@ -323,3 +323,14 @@ test('A-1: the shared Jira token goes to a Confluence host only when it is the p
   const unknown = confluenceSecretSource(secrets, () => 'wiki.beta.example.net', () => undefined);
   assert.equal(await unknown.get('wiki.beta.example.net'), undefined, 'an unknown Jira primary shares nothing');
 });
+
+test('with several sites a page is never created on a guessed one', async () => {
+  const other = 'https://wiki.other.example.test';
+  const map = { confluenceInstances: () => [DC, other], primaryConfluence: () => DC, confluenceOfSpace: (s: string) => (s === 'OPS' ? other : undefined), confluenceOfIssue: () => undefined, confluenceOfHost: () => undefined };
+  const t = new Fake(() => json(200, page('9')));
+  const c = new ConfluenceClient({ http: new HttpClient({ transport: t, sleep: async () => undefined }), credentials: new CredentialChain([{ name: 'env', get: async () => 'pat-1' }]), baseUrl: () => DC, allowWrite: () => true, route: () => map as never });
+  await assert.rejects(c.create({ title: 'T', spaceKey: 'NEW', markdown: 'x' }, W), /the space NEW belongs to no project J\.O\.B\.S knows, and there are 2 Confluence sites/);
+  assert.equal(t.sent.length, 0);
+  await c.create({ title: 'T', spaceKey: 'OPS', markdown: 'x' }, W);
+  assert.ok(t.sent[0]!.url.startsWith(other));
+});

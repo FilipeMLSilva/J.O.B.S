@@ -18,6 +18,9 @@ to.
 - **PO mode.** Refine stories, check them against the code and the docs, keep a
   board of what is Ready, what moved backward and what is blocked, and draft the
   comment or the ticket before anything is written.
+- **Flow mode.** With every autonomy switch on, ready tickets run by themselves and
+  you supervise. What happens by itself is drawn as flows you can change. See
+  [Flow mode and flows](#flow-mode-and-flows).
 - **ITSM.** ServiceNow incidents, requests and changes sit beside the Jira work,
   coloured by SLA, with the same consent and read-back rules.
 - **Headless.** The same sidecar and pipelines run from a terminal or CI
@@ -34,6 +37,62 @@ Nine steps: Draft, Refine, Edge cases, Criteria, Research, Definition of Ready, 
 - Dev plan follow-ups become local PO drafts.
 - The PR step moves the ticket to In Review on the PO board.
 
+## Flow mode and flows
+
+Flow mode opens when all eight autonomy switches are on. There is no Start
+button: a ticket that is ready is taken, developed, reviewed and brought to its
+pull request, and the next one follows. The pull requests of others that wait
+for your review are reviewed too.
+
+It stops for you in four cases: something that cannot be undone or that only you
+know, an access that is missing, three tries that failed, and the merge. A ticket
+that waits does not hold the others.
+
+A **flow** is a start, conditions and steps, drawn on a canvas and kept as a JSON
+file on your PC.
+
+| Part | What it does |
+|---|---|
+| Basic flows | Development, Review, Address comments and Refinement. Their own steps are locked. You choose the agent and the model of each step, and add steps before the first or after the last. |
+| Your flows | A copy of a basic one, or one you build. They choose tickets first, from the top of the list down; the basic ones take the rest. |
+| Starts | A J.O.B.S tag (Ready, Changes requested, Needs review and so on), a change on the board, a time, or your hand |
+| By hand | Right-click a ticket, **Run a flow**, or **Run it now** on the flow. Only what meets the conditions of the flow is offered, and they are checked again at the click. It goes before new tickets, within the same number at a time. Nothing else starts on that ticket meanwhile. |
+| Conditions | **If** and **Split** on title, label, type, priority, status, assignee, repository or tag |
+| Try it | Runs the flow on what is there now. It reads for real, and writes, spends and tells nothing. |
+| The yes | Switching a flow on lists what it may do and what its pull requests go without. A later change waits until you agree to it; until then the earlier version works. |
+| J.O.B.S Flow | A chat agent that reads the flows and proposes a change on the canvas. It cannot keep the change, switch a flow on, run one or merge. |
+
+**Address comments** does not follow a comment blindly. It reads the comment with the
+code it points at, the ticket and your earlier decisions, and decides for each one: a
+change, or an answer with the reason. The tool that takes the plan refuses one that
+does not name its reason and the files it looked at.
+
+J.O.B.S works out the tags from the state of the ticket and its pull request. Nobody
+sets them by hand. No flow merges, and the checks always run before a commit.
+
+With VS Code closed, a small process of your own account carries on the steps that
+need no model (`jobs.flows.background`). It uses the same guards, and it stands
+back when a window opens.
+
+### Limits of the services
+
+Every request to GitHub, Jira, Confluence, ServiceNow and the models goes through
+one queue per service, shared by all windows on the PC (`extension/src/pace/`).
+
+- **Before the limit:** requests are spaced out and only some run at once. The
+  allowance a service reports is read from every answer, and background work stops
+  at the last tenth, which is left for what you click.
+- **At the limit:** nobody asks again before the time the service gives. Then one
+  request goes first, and the others follow when it came through.
+- **Waiting is not failing:** background work waits and goes on by itself, without
+  using up a try. The Work page says which service asked and until when.
+
+A service that does not say how much is left can still answer "slow down" now and
+then. That answer is waited out, and no run fails because of it. The load tests
+(`extension/src/pace/load.test.ts`) hold both cases to numbers: with a simulated
+Jira that reports its allowance, 810 requests meet no refusal; with one that
+reports nothing, 500 requests from five runs meet at most 25, and all are answered.
+
 ## Safety model
 
 J.O.B.S is built so that a bug or a bad model answer cannot quietly change your
@@ -41,9 +100,9 @@ trackers or your repositories.
 
 - **Consent first.** By default every write to Jira, GitHub, Confluence or
   ServiceNow shows the exact text and waits for you. Autonomy is off by default.
-  Its seven switches (the cockpit's autonomy chip shows "n of 7") let you skip
-  named questions such as the plan, commit and push, or the pull request, but
-  never the floor rules, a guarded question (for example a probable secret) or
+  Its eight switches (the cockpit's autonomy chip shows "n of 8") let you skip
+  named questions such as the plan, commit and push, the pull request, or posting
+  a review, but never the floor rules, a guarded question (for example a probable secret) or
   a merge: only your own click merges.
 - **Verified writes.** After a write, J.O.B.S reads the record back. If the
   server silently ignored a field, J.O.B.S says which.
@@ -62,7 +121,9 @@ trackers or your repositories.
   temporary review copies of closed or merged pull requests can be
   force-removed.
 - **Privacy.** Credentials live in VS Code SecretStorage, never in settings or
-  files, and each Jira or Confluence address has its own token that is never sent
+  files. A copy of the Jira, Confluence and GitHub tokens is kept in the keychain
+  of your system, so that flows can read your lists with VS Code closed; turn that
+  off with `jobs.secrets.keychainMirror`. Each Jira or Confluence address has its own token that is never sent
   to another host. Nothing is uploaded to a service of ours: there is none.
   Reports that J.O.B.S writes when something breaks are sanitised first
   (secrets, e-mail addresses, hosts, IP addresses, home-folder paths and ticket
@@ -150,7 +211,7 @@ says what has only been tried against stand-ins.
 
 All commands start with **J.O.B.S:** in the palette. The ones to know:
 **Open the cockpit**, **Show Status**, **Open Setup Wizard**, **Settings**,
-**Switch Mode (Dev/PO)**, **Stop everything**, **Resume**, **Toggle kill
+**Switch Mode (Dev/PO)**, **Ask J.O.B.S Flow**, **Stop everything**, **Resume**, **Toggle kill
 switch**. `jobs <command>` in a terminal covers the same ground (`jobs jira`,
 `jobs servicenow`, `jobs verify`, `jobs mutation`).
 

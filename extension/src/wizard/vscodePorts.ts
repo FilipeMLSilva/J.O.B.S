@@ -6,6 +6,7 @@
 import * as os from 'node:os';
 import { isEffectiveInstructionsDir, userPromptsDirFor } from './globalInstructionsStep.js';
 import * as vscode from 'vscode';
+import { aiTurn } from '../pace/ai.js';
 import { selectConcreteModel } from '../modelSelection.js';
 import { atlassianOptionsFrom, type AtlassianConnectOptions } from './mcpStages.js';
 import type { CopilotChatDetector, CopilotModelInfo, CopilotPort, InstructionsConfigPort, SecretVaultPort } from './ports.js';
@@ -40,11 +41,12 @@ export class VsCodeCopilotPort implements CopilotPort {
     const messages = [vscode.LanguageModelChatMessage.User(prompt)];
     const cancellation = new vscode.CancellationTokenSource();
     try {
-      const response = await model.sendRequest(messages, {}, cancellation.token);
-      let text = '';
-      for await (const fragment of response.text) {
-        text += fragment;
-      }
+      const text = await aiTurn(async () => {
+        const response = await model.sendRequest(messages, {}, cancellation.token);
+        let all = '';
+        for await (const fragment of response.text) all += fragment;
+        return all;
+      });
       return { text, latencyMs: Date.now() - started };
     } finally {
       cancellation.dispose();

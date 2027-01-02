@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as vm from 'node:vm';
 import { openOrRecover, pageIdFrom, pageRowsFrom, resolveBrowserTools, runAnswerFrom, similarPageId, urlFromSummary, waitForSignIn, wrapCapture, type EmbeddedBrowserPort, type PageRow, type SignInTarget } from './embeddedSignIn.js';
 
 const SSO = 'https://sso.example.test/login';
@@ -117,7 +118,12 @@ test('the tab cannot be opened (the open was declined): "failed" with the reason
 test('never types: the only code run is the capture; it no longer closes the tab itself, J.O.B.S closes its tab once the answer is in', async () => {
   const b = new FakeBrowser({ signInAfter: 2 });
   assert.deepEqual(await waitForSignIn(b, target, clock()), { ok: true, value: 'captured' });
-  assert.deepEqual(b.code, [wrapCapture(target.captureCode)]);
+  assert.deepEqual(b.code, [wrapCapture(target.captureCode, 'svc.example.test')]);
+  // the tab moved to another site between the look at its address and the read: nothing on that page is read
+  const read = async (at: string): Promise<unknown> => (vm.compileFunction(`return (async (page) => { ${b.code[0]} })(page)`, ['page'], { parsingContext: vm.createContext() }) as (p: unknown) => Promise<unknown>)({ url: () => at });
+  assert.deepEqual(JSON.parse(JSON.stringify(await read('https://svc.example.test/home'))), { signedIn: true, v: 'captured' });
+  assert.deepEqual(JSON.parse(JSON.stringify(await read('https://user@other.example/?x=https://svc.example.test/'))), { signedIn: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(await read('https://svc.example.test.evil.example/home'))), { signedIn: false });
   for (const c of b.code) assert.doesNotMatch(c, /\.fill\(|\.type\(|keyboard|insertText|press\(/);
   // The in-page delayed close made VS Code's run tool answer with an error, so an SSO that signed the person in by itself ended as "closed"
   assert.doesNotMatch(b.code[0]!, /page\.close\(\)|waitForTimeout/);
@@ -166,6 +172,11 @@ test('VS Code\'s browser tools are found by id, by reference name or by a prefix
   assert.deepEqual(resolveBrowserTools([{ name: 'openBrowserPage' }, { name: 'readPage' }, { name: 'vscode_run_playwright_code' }]), { open: 'openBrowserPage', read: 'readPage', run: 'vscode_run_playwright_code' });
   assert.equal(resolveBrowserTools([{ name: 'open_browser_page' }, { name: 'read_page' }]), undefined);
   assert.equal(resolveBrowserTools([]), undefined);
+  // Another extension's tool is never taken for VS Code's, by its ending or by a tag
+  const two = [{ name: 'open_browser_page' }, { name: 'read_page' }];
+  assert.equal(resolveBrowserTools([...two, { name: 'acme_run_playwright_code' }]), undefined);
+  const tagged = { name: 'acme_helper', tags: ['run_playwright_code'] };
+  assert.equal(resolveBrowserTools([...two, tagged]), undefined);
 });
 
 test('the tools\' answers: the page id, the address in a summary, a result, a deferred run, an error', () => {

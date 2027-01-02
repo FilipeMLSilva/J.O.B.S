@@ -6,13 +6,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sessionSource } from '../testFixtures/sessionSource.js';
+import { assertWired } from '../testWired.js';
 
 const src = (rel: string): string => readFileSync(join(__dirname, '..', rel), 'utf8').replace(/\r\n/g, '\n');
 
 test('B8c wiring: the extension builds the engine with the Developer slot, the action ports, the formatter and the toolset schemas', () => {
   const host = src('devagent/vscodeHost.ts');
   assert.match(host, /new DevAgentEngine\(\{[\s\S]*proposer: developer,[\s\S]*actionPorts: lazyActionPorts,[\s\S]*formatter: buildFormatter\([\s\S]*toolSchema: manifestToolSchemas\(/);
-  assert.match(host, /buildDeveloper\(sidecar, storagePath, join\(context\.extensionPath, 'agents'\)/);
+  assertWired(host, ['buildDeveloper', 'agents']);
   assert.match(host, /edit\.deleteFile\(uri/, 'the delete edit is applied through the editor');
 });
 

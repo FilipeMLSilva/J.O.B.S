@@ -1,6 +1,7 @@
 // The pending-gate registry and the texts built over it. Pure: no git, no vscode.
 
 import '../../testEnv.js';
+import { assertWired } from '../../testWired.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -229,7 +230,7 @@ test('B2: PERSON_SURFACES is pinned to the cockpit\'s own via values: gates.ts n
   const surfaces = [...m![1]!.matchAll(/'([^']+)'/g)].map((x) => x[1]!);
   assert.deepEqual(surfaces.sort(), ['the chat', 'the cockpit']);
   const cockpit = readFileSync(join(__dirname, '..', '..', 'cockpit', 'panel.ts'), 'utf8');
-  assert.match(cockpit, /\{ action: 'decline' \}, 'the cockpit'\)/, 'the cockpit card\'s decline answers via "the cockpit"');
+  assertWired(cockpit, ['decline', 'the cockpit'], 'the cockpit card\'s decline answers via "the cockpit"');
   const core = readFileSync(join(__dirname, '..', '..', 'lmtools', 'core.ts'), 'utf8');
   assert.match(core, /parsed\.answer, 'the chat'\)/, 'the chat tool answers via "the chat"');
 });

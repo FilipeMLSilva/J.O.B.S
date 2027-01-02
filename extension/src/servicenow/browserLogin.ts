@@ -139,7 +139,8 @@ export interface BrowserCookie {
 export function sessionFromCookieList(cookies: readonly BrowserCookie[], host: string, token: string, capturedAt: number): SnowSession | undefined {
   const forHost = cookies.filter((c) => {
     const d = c.domain.replace(/^\./, '');
-    return host === d || host.endsWith(`.${d}`);
+    const name = host.replace(/:\d+$/, ''); // a cookie's domain never carries the port
+    return name === d || name.endsWith(`.${d}`);
   });
   if (forHost.length === 0) return undefined;
   return { cookie: forHost.map((c) => `${c.name}=${c.value}`).join('; '), userToken: token, host, capturedAt };
@@ -306,6 +307,11 @@ export class BrowserLogin {
     return this.paused;
   }
 
+  /** A sign-in worked and its session was refused: nothing opens by itself until the person signs in. */
+  holdForPerson(): void {
+    this.paused = true;
+  }
+
   /** The sign-in in VS Code's integrated browser: the session, or why not in a sentence. Calls that arrive together share one tab. */
   embeddedLogin(opts: { quietOnly?: boolean } = {}): Promise<{ ok: true; session: SnowSession } | { ok: false; reason: string }> {
     const e = this.s.embedded;
@@ -382,9 +388,12 @@ export class BrowserLogin {
     if (!executable) throw new Error('No Chrome, Edge or Chromium was found. Set JOBS_SERVICENOW_BROWSER to the browser program to use.');
     if (opts.silentFirst || opts.hiddenOnly) {
       const hidden = await captureSession(this.base(true, this.s.hiddenWaitMs ?? 30_000)!);
+      if (hidden) this.paused = false;
       if (hidden || opts.hiddenOnly) return hidden;
     }
-    return captureSession(this.base(false, this.s.windowWaitMs ?? 5 * 60_000)!);
+    const shown = await captureSession(this.base(false, this.s.windowWaitMs ?? 5 * 60_000)!);
+    if (shown) this.paused = false;
+    return shown;
   }
 
   /**
@@ -408,7 +417,7 @@ export class BrowserLogin {
         this.s.trace?.(`[jobs-servicenow] the sign-in in VS Code's browser did not complete: ${r.reason}. No tab opens again by itself: sign in from the cockpit (Sign in to ServiceNow).`);
         return undefined;
       }
-      if (!this.everUsed() || !this.available()) return undefined;
+      if (this.paused || !this.everUsed() || !this.available()) return undefined;
       this.s.trace?.(`[jobs-servicenow] the session is gone; ${mode === 'window' ? 'opening the login window' : 'renewing it in a hidden window'}`);
       return this.login({ silentFirst: mode === 'silent-then-window' });
     })().finally(() => (this.running = undefined));

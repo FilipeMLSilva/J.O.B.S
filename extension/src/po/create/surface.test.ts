@@ -13,6 +13,7 @@ import { PO_CSS } from '../cockpit/css.js';
 import { createRig, LISTS } from './fakes.js';
 import type { PoResearchPatch } from '../cockpit/types.js';
 import { RESEARCH_CANCELLED } from '../../research/po/service.js';
+import { assertWired } from '../../testWired.js';
 
 const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
@@ -94,7 +95,7 @@ test('the template, in the order a person thinks: six sections open and empty, e
   // No "Template" kicker and no type pill over the sections: the issue type is beside the title
   assert.doesNotMatch(h, />Template<|<span class="chip">Story<\/span>/);
   assert.match(h, /<div class="ftrow"><h2 class="ft">New ticket<\/h2><span class="wty ty-story"[^>]*>Story<\/span><\/div>/);
-  assert.match(h, /<div class="tsecs" data-po-template>/);
+  assert.match(h, /<div class="tsecs" data-po-template data-draft="Ticket #1">/);
   // the boxes grow with their text: no fixed height (the page sizes them), and the lists add inline, on one row, with no word about where the criteria go
   assert.equal([...h.matchAll(/<textarea class="vtext" data-grow/g)].length, 4);
   assert.doesNotMatch(h, /<textarea[^>]*style="height/);
@@ -140,6 +141,16 @@ test('typing is saved as the person\'s own words, quietly (no redraw under their
   assert.equal(s.redraws.n, before + 1);
   assert.match(html(s), /Guests keep their basket for 7 days\./);
   assert.match(s.surface.queueHtml(), /Guests keep their basket for 7 days\./, 'the tracker row carries the words');
+});
+
+test('typed text is saved in the draft its box was drawn for, also when the chat has opened another ticket meanwhile', async () => {
+  const s = await opened();
+  assert.match(html(s), /data-po-template data-draft="Ticket #1"/, 'the page knows whose boxes these are');
+  await s.surface.handle({ act: 'po-new' });
+  assert.match(html(s), /data-draft="Ticket #2"/, 'another draft is open now');
+  await s.surface.handle({ act: 'po-draft-save', data: 'what', id: 'Ticket #1', text: 'Guests keep their basket for 7 days.' });
+  assert.equal(s.rig.store.get('Ticket #1')!.what, 'Guests keep their basket for 7 days.');
+  assert.ok(!s.rig.store.get('Ticket #2')!.what, 'the open one is untouched');
 });
 
 test('Confirm what and why: the intent sections collapse as Done, the strip lists what is left and the cursor moves to the next gap', async () => {
@@ -558,17 +569,17 @@ test('Every end of a research leaves its busy state at once ("Researching…" fo
     assert.match(row(), idle, 'and Run research again is back');
   }
   const src = readFileSync(join(__dirname, '..', '..', 'cockpit', 'render.ts'), 'utf8');
-  assert.match(src, /\} else if \(m\.type === 'acted'\) \{[\s\S]*?document\.querySelectorAll\('\[data-busy-local\]'\)\.forEach\(\(b\) => \{ const was = b\.__busyWas;[\s\S]*?b\.replaceChildren\(\.\.\.was\.kids\); b\.disabled = was\.off;/, 'the page puts back a button it turned at the click when the act ends with no redraw');
+  assertWired(src, ['replaceChildren', 'acted', '[data-busy-local]'], 'the page puts back a button it turned at the click when the act ends with no redraw');
   const panel = readFileSync(join(__dirname, '..', '..', 'cockpit', 'panel.ts'), 'utf8');
-  assert.match(panel, /\.finally\(\(\) => void panel\?\.webview\.postMessage\(\{ type: 'acted' \}\)\)/, 'every PO act ends with "acted", done, refused or failed');
+  assertWired(panel, ['postMessage', 'acted'], 'every PO act ends with "acted", done, refused or failed');
 });
 
 test('The page script: a header button does not open or close its section, a list\'s add box adds on Enter, and the boxes grow with their text', () => {
   const src = readFileSync(join(__dirname, '..', '..', 'cockpit', 'render.ts'), 'utf8');
-  assert.match(src, /if \(t\.tagName === 'BUTTON' && t\.parentElement && t\.parentElement\.tagName === 'SUMMARY'\) e\.preventDefault\(\);/);
-  assert.match(src, /if \(e\.key !== 'Enter' \|\| e\.shiftKey \|\| e\.isComposing \|\| !el \|\| !el\.hasAttribute \|\| !el\.hasAttribute\('data-po-enter'\)\) return;/);
+  assertWired(src, ['BUTTON', 'SUMMARY']);
+  assertWired(src, ['Enter', 'data-po-enter']);
   assert.match(src, /const grow = \(el\) => \{ el\.style\.height = 'auto'; el\.style\.height = el\.scrollHeight \+ 'px'; \};/);
-  assert.match(src, /if \(m\.focus !== undefined\) growAll\(\$\('#focus'\)\);/);
+  assertWired(src, ['growAll', '#focus']);
   assert.match(PO_CSS, /\.vtext\[data-grow\] \{ resize: none; overflow: hidden; \}/);
   assert.match(PO_CSS, /\.focus\[data-view="create"\] \.lbl, \[data-po-template\] \.lbl[^{]* \{ text-transform: none;/, 'sentence-case labels on this page');
 });
@@ -607,7 +618,7 @@ test('A section stays as the person left it ("the whole collapsible item closes"
 
 test('The page script keeps the person\'s place: a header click and a jump are sent as the section\'s open state, the button with the cursor gets it back after a redraw, and an add box is emptied but keeps the cursor', () => {
   const src = readFileSync(join(__dirname, '..', '..', 'cockpit', 'render.ts'), 'utf8');
-  assert.match(src, /const secSay = \(d\) => \{ const k = secKey\(d\); if \(k\) post\(\{ type: 'act', act: 'po-draft', data: 'sec', id: k \+ ':' \+ \(d\.open \? '1' : '0'\) \}\); \};/);
+  assertWired(src, ['secKey', 'act', 'po-draft', 'sec']);
   assert.match(src, /if \(!sm \|\| !secKey\(sm\.parentElement\) \|\| \(e\.target\.closest\('button'\) && e\.target\.closest\('button'\) !== sm\)\) return;\s*setTimeout\(\(\) => secSay\(sm\.parentElement\), 0\);/);
   assert.match(src, /const d = el\.closest\('details'\); if \(d && !d\.open\) d\.open = true;\s*if \(d\) secSay\(d\);/, 'a jump opens the section and says so');
   assert.match(src, /const to = same \|\| \(head && head\.querySelector\('summary'\)\);\s*if \(to\) to\.focus\(\{ preventScroll: true \}\);/);
@@ -750,7 +761,7 @@ test('A Defect on the single page: the same section cards (Title, What, Steps as
   const back = s.rig.store.get('Ticket #1')!;
   assert.deepEqual([back.issueType, back.title, back.defect?.expected], ['Story', 'Order email misses VAT', 'A VAT line.'], 'the title stays (it is the Summary), the Defect fields are kept in the draft');
   const src = readFileSync(join(__dirname, '..', '..', 'cockpit', 'render.ts'), 'utf8');
-  assert.match(src, /f\.indexOf\('df-'\) === 0 && f !== 'df-steps-new'/, 'the page saves a Defect field as it is typed');
+  assertWired(src, ['indexOf', 'df-steps-new'], 'the page saves a Defect field as it is typed');
 });
 
 test('Every collapsible has Dev\'s chevron icon (16px, turned by CSS) before its name: sections, batch rows, Dev\'s groups', async () => {

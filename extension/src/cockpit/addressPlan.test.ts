@@ -32,6 +32,11 @@ test('the blocks number every comment, with where it is; the goal carries the ap
   assert.equal(prBlock(pr), 'ghe.example.test/acme/api#7: [ABC-1] - Retry\nbranch: feature/ABC-1-retry\nurl: https://ghe.example.test/acme/api/pull/7');
   assert.match(addressGoal(pr, ' 1. Fix: rename it. '), /^Pull request ghe\.example\.test\/acme\/api#7 \(\[ABC-1\] - Retry\), branch feature\/ABC-1-retry, https:.*\nThe plan I approved:\n1\. Fix: rename it\.$/);
   assert.match(addressGoal(pr), /\nNo plan yet\.$/);
+  assert.match(addressGoal(pr, '1. Fix: rename it.', undefined, true), /nobody approved it\):\n1\. Fix: rename it\.$/, 'a plan nobody approved never says the person did');
+  const hunk = ['@@ -1,20 +1,20 @@', ...Array.from({ length: 20 }, (_, n) => `+line ${n}`)].join('\n');
+  const withCode = commentsBlock(openThreads([c(3, 'dave', 'Rename this', { diff_hunk: hunk })], 'me'), [], true);
+  assert.match(withCode, /Rename this\n {3}the code it stands on:\n {5}\| \+line 6\n[\s\S]*\| \+line 19$/, 'the last lines: the comment stands on the last one');
+  assert.doesNotMatch(commentsBlock(openThreads([c(3, 'dave', 'Rename this', { diff_hunk: hunk })], 'me'), []), /line 19/);
 });
 
 test('Failed pipelines: the newest run per check, only failures, GitHub\'s report quoted as data in Development\'s task', () => {

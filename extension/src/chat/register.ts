@@ -6,6 +6,7 @@ import { iconFiles } from '../ui/icons.js';
 import { getModelServices } from '../models/register.js';
 import { fetchChatTemplate } from '../expose/core.js';
 import * as vscode from 'vscode';
+import { aiStream } from '../pace/ai.js';
 import { BriefingEngine, DEFAULT_WINDOW_MS } from '../briefing/engine.js';
 import { vsCodeBudgetSettings } from '../budget/vscodePorts.js';
 import { creditHook } from '../budget/credits.js';
@@ -75,13 +76,16 @@ function modelPort(model: vscode.LanguageModelChat, token: vscode.CancellationTo
     // Absent on a VS Code without `countTokens` (engines ^1.90): countCall then uses chars/4.
     ...(typeof (model as { countTokens?: unknown }).countTokens === 'function' ? { countTokens: (text: string) => Promise.resolve(model.countTokens(text)) } : {}),
     async send(turns, tools) {
-      const response = await model.sendRequest(
-        toMessages(turns),
-        { tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })), justification: 'J.O.B.S answers your question in Copilot Chat.' },
-        token,
-      );
+      const stream = await aiStream(async () => {
+        const response = await model.sendRequest(
+          toMessages(turns),
+          { tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })), justification: 'J.O.B.S answers your question in Copilot Chat.' },
+          token,
+        );
+        return response.stream;
+      });
       return (async function* (): AsyncGenerator<ChatModelPart> {
-        for await (const part of response.stream) {
+        for await (const part of stream) {
           if (part instanceof vscode.LanguageModelTextPart) yield { kind: 'text', text: part.value };
           else if (part instanceof vscode.LanguageModelToolCallPart) yield { kind: 'toolCall', callId: part.callId, name: part.name, input: (part.input ?? {}) as Record<string, unknown> };
         }

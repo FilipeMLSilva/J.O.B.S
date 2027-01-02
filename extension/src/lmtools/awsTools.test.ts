@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { AwsCli, type AwsExecResult } from '../aws/cli.js';
 import { awsEnvsFrom, type AwsEnv } from '../aws/profiles.js';
-import { AWS_TOOLS, formatLogEvents } from './awsTools.js';
+import { ACCOUNT_TTL_MS, AWS_TOOLS, formatLogEvents } from './awsTools.js';
 import { invokeGuarded, type LmToolDeps } from './core.js';
 import { liveDecision, withLiveDecision } from './liveGate.js';
 import type { LiveCheckInput, LiveCheckResult } from '../devagent/liveCheck.js';
@@ -252,7 +252,7 @@ function envRig(o: { verdict?: LiveCheckResult; envs?: readonly AwsEnv[]; accoun
   const traces: string[] = [];
   const d = deps({ aws: () => cli, awsAllowedWrites: () => ({ 'non-prod': ['update-function-configuration'] }), workspaceRoot: () => '/w', liveRoots: () => ['/w'], devNote: async (_k, _h, line) => void notes.push(line), trace: (l) => void traces.push(l), liveCheck: async () => o.verdict ?? checked('approve', 'Planner (claude-opus-5.5): approve. Matches the plan.'), gates });
   const profileOf = (args: readonly string[]) => args[args.indexOf('--profile') + 1];
-  return { cli, calls, gates, notes, traces, d, changes: () => calls.filter((c) => c[0] !== 'sts'), profileOf };
+  return { cli, calls, accounts, gates, notes, traces, d, changes: () => calls.filter((c) => c[0] !== 'sts'), profileOf };
 }
 
 test('several environments: jobs_awsWhoAmI reports every one (account and ARN, prod and default marked), or the one named; an unknown env runs nothing', async () => {
@@ -303,6 +303,26 @@ test('an expected account: a match runs as before and is asked once; a mismatch 
   assert.match(await invokeGuarded(write, { args: CHANGE, ticket: 'ABC-1', why: 'The plan raises the timeout.', env: 'test' }, r.d), /environment test \(profile acct-wrong\) is signed in to AWS account 444444444444, but jobs\.aws\.profiles expects account 333333333333/);
   assert.equal(r.changes().length, changes, 'nothing ran in the wrong account');
   assert.equal(r.gates.pending().length, 0, 'the person is not asked about a change in the wrong account');
+});
+
+test('a new sign-in puts the same profile in another account: the account is asked again right before a change, and before a read after a few minutes', async (t) => {
+  const envs = awsEnvsFrom({ profiles: { 'non-prod': { profile: 'acct-moves', region: 'eu-central-1', account: '111111111111' } } });
+  const r = envRig({ envs, accounts: { 'acct-moves': '111111111111' } });
+  const accounts: Record<string, string> = r.accounts;
+  const read = () => invokeGuarded(def('jobs_awsRun'), { args: ['lambda', 'list-functions'] }, r.d);
+  assert.match(await read(), /aws lambda list-functions/);
+  accounts['acct-moves'] = '999999999999';
+  const later = Date.now() + ACCOUNT_TTL_MS + 1;
+  t.mock.method(Date, 'now', () => later);
+  assert.match(await read(), /^Refused, nothing was run: .*signed in to AWS account 999999999999/);
+
+  // a change: right after a read that found the right account, with a sign-in in between (the question was answered meanwhile)
+  accounts['acct-moves'] = '111111111111';
+  assert.match(await read(), /aws lambda list-functions/);
+  accounts['acct-moves'] = '999999999999';
+  const changes = r.changes().length;
+  assert.match(await write.run({ args: CHANGE, ticket: 'ABC-1', why: 'The plan raises the timeout.' }, r.d), /^Refused, nothing was run: .*999999999999/);
+  assert.equal(r.changes().length, changes);
 });
 
 test('an expected account that is not a 12-digit id: the environment is kept, warned about and refused with the reason, before AWS is reached', async () => {

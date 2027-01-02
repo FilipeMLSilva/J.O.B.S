@@ -58,6 +58,8 @@ import { selectConcreteModel } from '../modelSelection.js';
 import { isAutoModel } from '../modelChoice.js';
 import { parseMap } from '../roster/map.js';
 import { parseAllPicks, resolveSlots } from '../roster/slots.js';
+import { slotPicks } from '../flows/lines.js';
+import { FlowShelf } from '../flows/shelf.js';
 import { chooseSessionModel } from '../review/sessionModel.js';
 import { creditHook } from '../budget/credits.js';
 import { countCall } from '../models/routing.js';
@@ -367,7 +369,7 @@ function buildDeepReviews(storagePath: string, sidecar: SidecarManager, actions:
     integration,
     // PR mode, a read-only session over the kept worktree (review/prSession.ts). The model is the person's Copilot pick; each turn is guarded by, and counted in, the credit budget.
     sessionReview: createPrSessionReviewer({
-      model: async ({ repo }) => {
+      model: async ({ repo, number }) => {
         // Review's step pick (repo > All > Default, the Agents screen's select) decides the session's model; `Default` is the person's own Copilot pick. A model that cannot
         // use tools falls back by the same-family rule and the step is said in the Activity (review/sessionModel.ts), never silent.
         const concrete = (await vscode.lm.selectChatModels({ vendor: 'copilot' })).filter((m) => !isAutoModel(m));
@@ -376,7 +378,8 @@ function buildDeepReviews(storagePath: string, sidecar: SidecarManager, actions:
         const aliases = [repo, repo.split('/').pop() ?? repo];
         const repoKey = aliases.find((a) => Object.keys(map.repos).some((k) => k.trim().toLowerCase() === a.trim().toLowerCase())) ?? repo;
         // `models` is left out of the resolution on purpose: a pick Copilot no longer offers is judged (and said) by chooseSessionModel, not dropped silently.
-        const slot = resolveSlots({ repo: repoKey, all: parseAllPicks(vscode.workspace.getConfiguration('jobs.agents').get('slots')), map, agents: undefined }).review;
+        const ofFlow = slotPicks(await new FlowShelf(storagePath).recipe(`${repo}#${number}`, 'review').catch(() => undefined)); // A model chosen on the step of the flow that reviews it
+        const slot = resolveSlots({ flow: ofFlow, repo: repoKey, all: parseAllPicks(vscode.workspace.getConfiguration('jobs.agents').get('slots')), map, agents: undefined }).review;
         const asCandidate = (m: vscode.LanguageModelChat) => ({ id: m.id, family: m.family, name: m.name, tools: (m as { capabilities?: { toolCalling?: boolean | number } }).capabilities?.toolCalling });
         const choice = chooseSessionModel({ wanted: slot.modelFrom !== 'default' ? slot.model : undefined, models: concrete.map(asCandidate), current: own ? asCandidate(own) : undefined });
         for (const line of choice.lines) trace(`[jobs-review] ${line}`);

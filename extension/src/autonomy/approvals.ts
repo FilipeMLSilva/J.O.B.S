@@ -53,6 +53,7 @@ export const APPROVAL_ACTIONS = [
   'dispute', // B6: a review finding RLCD and the Planner could not settle. Always asked: it is the person's tie-break, and it teaches RLCD.
   'steps-open', // The run is about to enter a step while an earlier one is still open (failed or sent back, never closed). Always asked: every step behind is green first.
   'review-open', // Self-Review left findings open after its rounds: accept them, send them back, or stop. Always asked: the step goes green only on the person's word.
+  'own-question', // A question the person put in their flow "Develop a ticket". Always asked: it is there to be answered by them.
   'start-with-ambiguities', // Start development on a ticket whose refinement still has open ambiguities: yes = Start anyway, no = Resolve first
 ] as const;
 export type ApprovalAction = (typeof APPROVAL_ACTIONS)[number];
@@ -170,6 +171,8 @@ export interface ApprovalPort {
   ui<U extends ConfirmUi>(inner: U): U & { confirmGate: NonNullable<ConfirmUi['confirmGate']> };
   decisions(): readonly AutonomousRecord[];
   autonomousOn(): boolean;
+  /** Would this action be answered without asking now? For a screen that says so beforehand; the answer itself is `request`'s. */
+  covers(action: ApprovalAction): boolean;
 }
 
 export const AUTONOMOUS_SETTING = 'jobs.autonomous';
@@ -244,7 +247,7 @@ export function createApprovalPort(deps: ApprovalPortDeps): ApprovalPort {
       return askPerson(req);
     }
     // A choice between repositories is never made for the person (autonomous mode included); it is still a gate, so the chat can answer it.
-    if (req.action === 'choose-repo' || req.action === 'tests-env' || req.action === 'dispute' || req.action === 'review-open' || req.action === 'steps-open') return askPerson(req);
+    if (req.action === 'choose-repo' || req.action === 'tests-env' || req.action === 'dispute' || req.action === 'review-open' || req.action === 'steps-open' || req.action === 'own-question') return askPerson(req);
     if (onFor(req.action)) {
       const record: AutonomousRecord = { at: (deps.now?.() ?? new Date()).toISOString(), action: req.action, title: req.title, ...(req.subject ? { subject: req.subject } : {}) };
       records.push(record);
@@ -358,6 +361,7 @@ export function createApprovalPort(deps: ApprovalPortDeps): ApprovalPort {
     },
     decisions: () => records,
     autonomousOn: on,
+    covers: onFor,
   };
 }
 

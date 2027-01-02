@@ -9,6 +9,8 @@ export const JOB_PLAN_TTL_MS = 14 * 24 * 60 * 60_000;
 
 type Stored = Record<string, { text: string; at: number }>;
 
+const DECIDED = 'Decided on each comment after reading the code (where it differs from the plan above, this is what the change follows):';
+
 export class JobPlans {
   constructor(
     private readonly dir: string,
@@ -36,6 +38,12 @@ export class JobPlans {
     else delete all[k];
     await fsp.mkdir(dirname(this.file), { recursive: true });
     await fsp.writeFile(this.file, `${JSON.stringify(all, null, 2)}\n`);
+  }
+
+  /** What was decided on each comment once the code was read, after the plan the person approved, when there is one. Said again, it replaces what it said. */
+  async decided(key: string, text: string): Promise<void> {
+    const before = ((await this.get(key)) ?? '').split(DECIDED)[0]!.trim();
+    await this.set(key, `${before ? `${before}\n\n` : ''}${DECIDED}\n${text}`);
   }
 
   async get(key: string): Promise<string | undefined> {

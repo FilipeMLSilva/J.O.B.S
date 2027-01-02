@@ -1,33 +1,9 @@
 {
- "_about": "Tests test:changed always runs: they read the source tree as text (guards, allow-lists, registries), so they can fail on a change they import nothing from. A test that scans OUTSIDE its own folder must be listed here or in `exempt` with a reason; extension/src/testChanged.test.ts fails otherwise.",
+ "_about": "Tests that scan the source tree are found by extension/scripts/test-changed.mjs and always run. \"always\" lists only the ones that rule cannot see; \"exempt\" lists the ones it finds and must not always run, each with its reason.",
  "always": [
-  {
-   "test": "extension/src/handover/oldInstall.test.ts",
-   "why": "reads src/extension.ts as text to hold the order: the storage handover runs before the start-up marks create the folder"
-  },
-  {
-   "test": "extension/test/regression/noRequireCycles.test.ts",
-   "why": "reads every non-test .ts under extension/src and fails on a top-level import cycle (any edit can close one)"
-  },
   {
    "test": "extension/src/roster/slots.test.ts",
    "why": "reads devagent/pipeline/host.ts (the picks wiring) and package.json (jobs.agents.slots) as text"
-  },
-  {
-   "test": "extension/src/provision/r0.test.ts",
-   "why": "reads publish.ts (the multi-repo sink writes the Provisioned section) and package.json (the jobs.rules.warn enum)"
-  },
-  {
-   "test": "extension/src/cockpit/actCoverage.test.ts",
-   "why": "scans the source tree as text (every cockpit button has a handler)"
-  },
-  {
-   "test": "extension/src/contract/catalogue.test.ts",
-   "why": "scans the source tree and package.json (every contributed command, tool and PO action has a catalogue entry; every timer file is placed)"
-  },
-  {
-   "test": "extension/src/lmtools/toolManifest.test.ts",
-   "why": "scans the source tree as text (every registered tool is contributed in package.json)"
   },
   {
    "test": "extension/src/agentChecks/tool.test.ts",
@@ -42,31 +18,7 @@
    "why": "reads the production wiring as text (vscodeHost, register, session, engine): a green module proves nothing about the path that runs"
   },
   {
-   "test": "extension/src/automations/store.test.ts",
-   "why": "scans the source tree as text"
-  },
-  {
-   "test": "extension/src/budget/spendHardline.test.ts",
-   "why": "scans the source tree as text (every writer path routes through the spend guard)"
-  },
-  {
-   "test": "extension/src/chat/guard.test.ts",
-   "why": "scans the source tree as text"
-  },
-  {
-   "test": "extension/src/devagent/guard.test.ts",
-   "why": "scans the source tree as text"
-  },
-  {
-   "test": "extension/src/docs/noRepoWrite.test.ts",
-   "why": "scans the source tree as text"
-  },
-  {
    "test": "extension/src/expose/configKeys.test.ts",
-   "why": "scans the source tree as text"
-  },
-  {
-   "test": "extension/src/github/mergeConsent.test.ts",
    "why": "scans the source tree as text"
   },
   {
@@ -74,23 +26,7 @@
    "why": "scans the source tree as text"
   },
   {
-   "test": "extension/src/po/actions/intent.test.ts",
-   "why": "scans the source tree as text"
-  },
-  {
-   "test": "extension/src/po/create/onePath.test.ts",
-   "why": "scans the source tree as text"
-  },
-  {
    "test": "extension/src/po/create/store.test.ts",
-   "why": "scans the source tree as text"
-  },
-  {
-   "test": "extension/src/po/tracker/groups.test.ts",
-   "why": "scans the source tree as text"
-  },
-  {
-   "test": "extension/src/provenance/provenance.guard.test.ts",
    "why": "scans the source tree as text"
   },
   {
@@ -98,36 +34,8 @@
    "why": "scans the source tree as text"
   },
   {
-   "test": "extension/src/review/engine.test.ts",
-   "why": "scans the source tree as text"
-  },
-  {
-   "test": "extension/src/standup/engine.test.ts",
-   "why": "scans the source tree as text"
-  },
-  {
-   "test": "extension/src/ui/harness.test.ts",
-   "why": "scans the source tree as text"
-  },
-  {
-   "test": "extension/src/wizard/fieldRound2.test.ts",
-   "why": "scans the source tree as text"
-  },
-  {
-   "test": "extension/test/regression/e2e_behaviours.test.ts",
-   "why": "scans the source tree as text"
-  },
-  {
    "test": "extension/test/regression/findings.test.ts",
    "why": "scans the source tree as text"
-  },
-  {
-   "test": "extension/test/regression/handoff_agents.test.ts",
-   "why": "reads every agents/*.agent.md and the package.json chatAgents as text (the agent roster and their tool lists)"
-  },
-  {
-   "test": "extension/test/regression/rosterB3.test.ts",
-   "why": "reads every agents/*.agent.md and package.json as text (the 2.5.0 B3 roster: seven agents, no conducting instructions in any agent file)"
   },
   {
    "test": "extension/test/regression/mutation_rosterBlanket.test.ts",
@@ -147,10 +55,6 @@
   },
   {
    "test": "extension/test/regression/roster_hardline.test.ts",
-   "why": "scans the source tree as text"
-  },
-  {
-   "test": "headless/src/golden.test.ts",
    "why": "scans the source tree as text"
   },
   {
@@ -176,10 +80,6 @@
   {
    "test": "extension/src/po/actions/armWriter.test.ts",
    "why": "2.5.1 test gaps: reads lmtools/register.ts and viewers/panel.ts as text (the Criteria source and the review session model lines)"
-  },
-  {
-   "test": "extension/src/po/cockpit/render.test.ts",
-   "why": "2.5.4: reads src/cockpit/render.ts (the page script the PO pages rely on) and walks every non-test file under src/po (one Dev-size button rule), so an edit anywhere in PO or the page script can fail it"
   }
  ],
  "exempt": [
@@ -210,6 +110,10 @@
   {
    "test": "extension/src/lmtools/noticeTools.test.ts",
    "why": "2.5.1 M7: reads the fixture repos under extension/test-fixtures/notice"
+  },
+  {
+   "test": "extension/src/flows/agentTools.test.ts",
+   "why": "2.6.0: reads package.json and agents/jobs-flow.agent.md (outside its imports)"
   },
   {
    "test": "extension/src/lmtools/configurator.test.ts",

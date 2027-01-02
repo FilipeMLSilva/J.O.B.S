@@ -7,7 +7,7 @@ import { barOf, buildFocus, phaseProse, progressOf, renderFocus, TABS } from './
 import type { PhaseStatus, RunStep, StepPhase, WorkRecord } from './ledger.js';
 import { COCKPIT_CSS } from './render.js';
 import { openSteps } from './stepDone.js';
-import { MemoryLedgerStore, WorkLedger } from './ledger.js';
+import { answerStep, MemoryLedgerStore, WorkLedger } from './ledger.js';
 
 const NOW = Date.parse('2026-10-18T12:00:00Z');
 const queue = buildQueue({ now: NOW, me: { github: 'alice-dev', jira: 'alice-dev' }, runs: [{ key: 'ABC-4', title: 'A run', status: 'waiting', gate: 'validation', stage: 'Validation' }] });
@@ -377,4 +377,31 @@ test('C-11: a run recorded by 2.5.4 (a Validation step of its own, Self-Review b
   assert.deepEqual(bar.map((b) => b.id), ['research', 'planning', 'development', 'tests', 'self-review', 'checks', 'docs', 'commit-push', 'pr'], 'no validation chip; Tests before Self-Review, as today');
   assert.equal(bar.find((b) => b.state === 'current' || b.state === 'waiting')?.id, 'checks', 'the Validation question is the end of Checks');
   assert.ok(!openSteps(record).some((o) => o.id === 'validation'), 'no open step named validation');
+});
+
+test('The answer to a review says where it is, and one that needs no change ends when its answers are on GitHub', () => {
+  const l = new WorkLedger(new MemoryLedgerStore());
+  const pr = { repo: 'acme/api', number: 7 };
+  const at = () => answerStep(l.get(l.agentId('address', pr))!);
+  l.dispatch('address', pr, 'T');
+  assert.equal(at(), 'research', 'the first reading');
+  const id = l.dispatch('address', pr, 'T', { head: 'h1', branch: 'b' });
+  assert.equal(at(), 'weigh');
+  assert.ok(l.chatJobPlan(pr, [{ item: 'Rename it', how: 'Say it is the public name', reply: true, because: 'Two clients read it', looked: ['src/a.ts:4'] }, { item: 'Add a test', how: 'add it', because: 'nothing covers it', looked: ['src/a.test.ts'] }]));
+  assert.deepEqual([at(), l.chatJobChanges(pr), l.chatJobKind(pr)], ['change', 1, 'address']);
+  const shown = l.get(id)!.progress!.find((p) => p.step === 'chat-plan')!.phases;
+  assert.match(shown[0]!.detail!, /No change, a reply:\*\* Two clients read it[\s\S]*Read:\*\* `src\/a\.ts:4`/);
+  assert.match(shown[1]!.detail!, /\*\*Change:\*\* nothing covers it/);
+  l.noteChatJobStep(pr, 'checks', 'done', 'x');
+  assert.equal(at(), 'checks');
+  l.noteChatJobStep(pr, 'push', 'done', 'x');
+  assert.equal(at(), 'push');
+  assert.ok(l.chatJobPlan(pr, [{ item: 'Rename it', how: 'Say why not', reply: true, because: 'Two clients read it', looked: ['src/a.ts:4'] }]));
+  assert.equal(at(), 'reply', 'nothing to change: straight to the answers');
+  const later = new Date(Date.now() + 60_000).toISOString();
+  const over = (o: object = {}) => l.chatRunsOver([{ ...pr, headSha: 'h1', ...o }]).map((x) => x.why);
+  assert.deepEqual(over({ authorRepliedAt: later }), [], 'its item is not done yet');
+  l.chatJobAddressed(pr, 1, [], 'answered');
+  assert.deepEqual(over(), [], 'GitHub shows no answer yet');
+  assert.deepEqual(over({ authorRepliedAt: later }), ['Every comment was answered, and none needed a change.']);
 });

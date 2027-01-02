@@ -18,13 +18,14 @@ export const GATE_PRIMARY: Readonly<Record<string, string>> = {
   tests: 'Run the tests again',
   'self-review': 'Accept them as they are',
   'steps-open': 'Confirm them done',
+  'own-question': 'Go on',
 };
 
 /** The send-back answer per step: what it asks the work to do again (a revise, with the person's words). */
-export const REVISE_LABEL: Readonly<Record<string, string>> = { planning: 'Rewrite the plan', validation: 'Send back to Development', 'commit-push': 'Send back to Development', 'git-commit': 'Send back to Development', push: 'Send back to Development', pr: 'Send back to Development', docs: 'Rewrite the docs', tests: 'Fix the tests', 'self-review': 'Send back with instructions', 'steps-open': 'Send back with instructions' };
+export const REVISE_LABEL: Readonly<Record<string, string>> = { planning: 'Rewrite the plan', validation: 'Send back to Development', 'commit-push': 'Send back to Development', 'git-commit': 'Send back to Development', push: 'Send back to Development', pr: 'Send back to Development', docs: 'Rewrite the docs', tests: 'Fix the tests', 'self-review': 'Send back with instructions', 'steps-open': 'Send back with instructions', 'own-question': 'Send back with instructions' };
 
 /** The decline answer, where "Decline" says too little. */
-export const REFUSE_LABEL: Readonly<Record<string, { label: string; title: string }>> = { 'self-review': { label: 'Stop', title: 'ends the run; the edits stay in the worktree, uncommitted' }, 'steps-open': { label: 'Stop', title: 'ends the run; the edits stay in the worktree, uncommitted' }, tests: { label: 'Go on, not verified', title: 'Goes on without these tests: the change is marked not verified in the pull request' } };
+export const REFUSE_LABEL: Readonly<Record<string, { label: string; title: string }>> = { 'self-review': { label: 'Stop', title: 'ends the run; the edits stay in the worktree, uncommitted' }, 'steps-open': { label: 'Stop', title: 'ends the run; the edits stay in the worktree, uncommitted' }, 'own-question': { label: 'Stop', title: 'ends the run; its work stays on this PC' }, tests: { label: 'Go on, not verified', title: 'Goes on without these tests: the change is marked not verified in the pull request' } };
 
 export interface GateOption {
   label: string;
@@ -51,6 +52,7 @@ const SEND_BACK_DOES: Readonly<Record<string, string>> = {
   planning: 'the planner writes a new plan with your words, then this question comes back',
   docs: 'the docs are written again with your words, then this question comes back',
   tests: 'the writer fixes the tests with your words, then they run again',
+  'own-question': 'Development takes your words, and the run goes on from there',
 };
 
 /**

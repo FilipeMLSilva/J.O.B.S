@@ -8,7 +8,7 @@ import { PENDING_CSS } from '../pending/render.js';
 import { WATCH_CSS } from '../boards/render.js';
 
 export const PO_CSS = `
-/* PO surface: project badge, count tile, label chip, picker, text diff, quick suggestions, layout helpers (design/2.3/KIT.md "new in 2.3") */
+/* 2.3.0 PO surface: project badge, count tile, label chip, picker, text diff, quick suggestions, layout helpers (design/2.3/KIT.md "new in 2.3") */
 .proj { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 26px; height: 22px; padding: 0 6px; border-radius: 6px; background: var(--s2); color: var(--fg); font-size: 11px; letter-spacing: 0.04em; font-family: 'IBM Plex Mono', var(--vscode-editor-font-family, ui-monospace), monospace; }
 .proj.lg { min-width: 32px; height: 28px; font-size: 12px; border-radius: 8px; }
 .tile { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--s1); min-width: 0; }
@@ -32,7 +32,7 @@ export const PO_CSS = `
 /* A pill that does something (a row's Gap: to its question) is a real button with Dev's hover; a plain pill is not */
 .pill.pillbtn { cursor: pointer; font: inherit; font-size: 11px; line-height: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone, var(--dim)) 40%, transparent); }
 .pill.pillbtn:hover, .pill.pillbtn:focus-visible { background: color-mix(in srgb, var(--tone, var(--dim)) 26%, var(--bg)); outline: none; }
-/* A selected row is Dev's selected row; the counts are one line of pills; the question card is compact;
+/* 2.5.4 (the batch "in line with ... single US creation"): a selected row is Dev's selected row; the counts are one line of pills; the question card is compact;
    "Shared by all" sits in the What's left panel under its rows; the source step's decision is the same compact card */
 .brow.sel > summary { background: color-mix(in srgb, var(--queue-blue) 9%, var(--s1)); }
 .brow[open] > summary { margin-bottom: 4px; }
@@ -134,16 +134,17 @@ export const PO_CSS = `
 .pg-tgl[disabled] { opacity: 0.55; cursor: default; }
 .pg-tgl:focus-visible { outline: 2px solid var(--queue-blue); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .pg-tgl:after { transition: none; } }
-/* close-out: the Overview's header stays on one line (the heading, the count line that gives way, the filter that shrinks, Sort, New batch, New ticket); a narrow
+/* The Overview's header stays on one line (the heading, the count line that gives way, the filter that shrinks, Sort, New batch, New ticket); a narrow
    window shows one column, so it gets a button each way between the tracker and the Overview */
 .narrow-only { display: none; }
-@media (max-width: 760px) { .narrow-only { display: inline-flex; align-self: flex-start; } .ovh { flex-wrap: wrap; } .queue > .narrow-only { margin: 0 0 8px 2px; } }
+@media (max-width: 760px) { .narrow-only { display: inline-flex; align-self: flex-start; } .queue > .narrow-only { margin: 0 0 8px 2px; } }
 .ovh { flex-wrap: nowrap; }
 .ovh .ft { flex: none; white-space: nowrap; }
 .ovh .ovm { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ovh .u-grow { flex: 1 1 0; min-width: 0; }
 .ovh .pg-inp { flex: 0 1 150px; width: 150px; min-width: 84px; }
 .ovh .act, .ovh .fchip { flex: none; white-space: nowrap; }
+@media (max-width: 760px) { .ovh { flex-wrap: wrap; } .ovh .u-grow { flex-basis: 20px; } } /* after the one-line rule, or it never counts and the last button is cut */
 /* Sort is a dropdown (its menu hangs under the chip, right-aligned); an icon in a button sits on the label's centre line, not its baseline */
 .sortpick { flex: none; display: inline-flex; }
 .sortmenu { top: calc(100% + 4px); right: 0; }
@@ -155,7 +156,7 @@ export const PO_CSS = `
 /* the focus panel's tabs stay on one line too (they scroll sideways before they wrap; a narrow window may wrap them) */
 @media (min-width: 761px) { .tabscard .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .tabscard .tab { flex: none; white-space: nowrap; } }
 .tray:has(.tip) .tlist { max-height: 350px; }
-/* close-out: the tray's line in PO mode, as the frame draws it: project badge, key, what happened, the ticket's pill, the age; the ticket's title under it */
+/* The tray's line in PO mode, as the frame draws it: project badge, key, what happened, the ticket's pill, the age; the ticket's title under it */
 .ti.tip { align-items: flex-start; padding: 7px 10px; }
 .ti.tip .dot { margin-top: 9px; }
 .ti.tip .proj { margin-top: 1px; }
@@ -193,7 +194,7 @@ export const PO_CSS = `
 .menu .mi .k { flex: none; min-width: 56px; }
 /* the Board's chosen filter chips are blue; the shipped .fchip.on (Dev's Notifications filter) stays KIT.md's --s3, so this is scoped to the Board */
 .focus[data-view="board"] .fchip.on { background: color-mix(in srgb, var(--queue-blue) 14%, var(--s1)); color: var(--queue-blue); }
-/* close-out: the Board's header stays on one line down to ~740 px (the project switcher shrinks, the "Swimlanes" word goes first; "Assignee: anyone" never wraps).
+/* The Board's header stays on one line down to ~740 px (the project switcher shrinks, the "Swimlanes" word goes first; "Assignee: anyone" never wraps).
    A narrow window (one column) reads the Board without sideways scroll: the five stages stack, each column carries its own stage name, empty ones are left out. */
 .bhead { flex-wrap: nowrap; container-type: inline-size; }
 .bhead .bsw { flex: 0 1 210px; min-width: 120px; }
@@ -202,13 +203,14 @@ export const PO_CSS = `
 @container (max-width: 820px) { .bhead .lbl { display: none; } }
 @media (max-width: 760px) {
   .bhead { flex-wrap: wrap; }
-  .binner { min-width: 0; }
-  .bscroll { overflow-x: visible; }
-  .bgrid5 { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .binner > ol.bgrid5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .binner > div.bgrid5 { display: none; }
-  .bcol:not(:has(.bcard)) { display: none; }
-  .bcol[data-title]::before { content: attr(data-title); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); padding: 0 2px; }
+  /* the project Board only: a watched board keeps every column and scrolls sideways in its own frame */
+  .focus[data-view="board"] .binner { min-width: 0; }
+  .focus[data-view="board"] .bscroll { overflow-x: visible; }
+  .focus[data-view="board"] .bgrid5 { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .focus[data-view="board"] .binner > ol.bgrid5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .focus[data-view="board"] .binner > div.bgrid5 { display: none; }
+  .focus[data-view="board"] .bcol:not(:has(.bcard)) { display: none; }
+  .focus[data-view="board"] .bcol[data-title]::before { content: attr(data-title); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); padding: 0 2px; }
 }
 /* PO on Dev's spacing. The Board's status lines are one stack of one size (working blue, said plain, Jira's problem yellow), its columns sit in a card like
    every Dev card (18 x 20 padding, 12 gap), and its empty state is a quiet line in that card, not text floating between gaps. */
@@ -225,11 +227,11 @@ export const PO_CSS = `
 .bempty { padding: 18px 12px; text-align: center; border-radius: 8px; background: var(--s1); }
 .focus[data-view="board"] { gap: 12px; }
 /* "Ready to develop?" lines: the label, its state in words under it, and its way to close it under that, all in the one row (Dev's phase row) */
-.phase.dor { align-items: flex-start; flex-wrap: nowrap; padding: 9px 12px; }
+.phase.dor { flex-direction: row; align-items: flex-start; flex-wrap: nowrap; gap: 10px; padding: 9px 12px; } /* the dot beside its words: a plain .phase is a column */
 .phase.dor > .dot { margin-top: 5px; }
 .phase.dor .dor-b { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .phase.dor .pl { flex: none; }
-.phase.dor .pd { font-size: 12px; color: var(--muted); }
+.phase.dor .pd { margin: 0; font-size: 12px; color: var(--muted); }
 .phase.dor .dor-fix { margin-top: 6px; }
 .phase.dor .dor-fix .note2 { margin: 0; }
 .phase.dor .dor-fix .act { flex: none; }
@@ -273,7 +275,7 @@ ${WATCH_CSS}
 .ctemplate .decision.sug { padding: 10px 12px; }
 .ctemplate .dgrid { gap: 8px; }
 [data-po-gap] { scroll-margin-top: 16px; scroll-margin-bottom: 16px; }
-/* sentence-case labels; the issue type beside the title; each section a framed card
+/* Sentence-case labels; the issue type beside the title; each section a framed card
    with ONE header line (name, question or value, Suggest, the state pill); a Done section closed shows its value, open shows its field (never both); lists
    with their add box on one row; boxes that grow with their text; the Definition of Ready folded into the strip as one line that opens */
 /* One label style on every PO page (the board, the boards, a batch, New ticket's source, the Overview, a ticket, a draft): sentence case */
@@ -362,7 +364,7 @@ ${WATCH_CSS}
 .pcrumb .psep { color: var(--muted); }
 .pcrumb .here { color: var(--fg); overflow-wrap: anywhere; min-width: 0; }
 .pcrumb .pstat, .pcrumb .wb-calm { color: var(--dim); font-size: 13px; }
-/* Design pass: the creation page, a batch and its tickets, New
+/* The creation page, a batch and its tickets, New
    ticket's source and a Jira ticket on Dev's measures. Every card's content starts 20px in (the What's left panel too, so its edge is the header's); 12px
    between cards; a button row is one height; a field is Dev's control height (30px, 13px text, a lighter fill when focused); a picker's value keeps to
    its line beside the chevron, and a Details row is four pickers or two, never a squeezed four; a numbered row numbers in Dev's criteria column; a row's

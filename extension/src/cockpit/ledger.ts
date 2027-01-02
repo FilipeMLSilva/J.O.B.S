@@ -128,6 +128,8 @@ export interface WorkRecord {
   chatStep?: ChatJobStep;
   /** How many items the chat job's recorded plan has (none: no plan yet). */
   chatPlanItems?: number;
+  /** How many of them change the code. 0: every comment is answered without one. */
+  chatPlanChanges?: number;
   /** The pull request's head branch, recorded when a chat job is dispatched: a push is matched to its job by the worktree's branch (two jobs on one repo). */
   chatBranch?: string;
   /**
@@ -163,6 +165,15 @@ export const CHAT_JOB_STEPS: readonly { id: 'plan' | 'address' | 'checks' | 'com
   { id: 'push', label: 'Push' },
   { id: 'reply', label: 'Reply' },
 ];
+/** Its plan has no change in it, and every item was done: nothing will be pushed. */
+export const answeredOnly = (r: Pick<WorkRecord, 'chatPlanItems' | 'chatPlanChanges' | 'progress'>): boolean => !!r.chatPlanItems && r.chatPlanChanges === 0 && (r.progress?.find((p) => p.step === 'chat-address')?.phases ?? []).every((p) => p.status === 'done');
+/** Where the answer to a review is: its first reading, its comments weighed against the code, and then what was decided. */
+export function answerStep(r: Pick<WorkRecord, 'head' | 'chatStep' | 'chatPlanItems' | 'chatPlanChanges'>): 'research' | 'weigh' | 'change' | 'checks' | 'push' | 'reply' {
+  if (!r.head) return 'research';
+  if (!r.chatPlanItems) return 'weigh';
+  if (r.chatPlanChanges === 0 || r.chatStep === 'reply') return 'reply';
+  return r.chatStep === 'checks' ? 'checks' : r.chatStep === 'commit' || r.chatStep === 'push' ? 'push' : 'change';
+}
 export type ChatJobStep = (typeof CHAT_JOB_STEPS)[number]['id'];
 export const chatStepId = (s: ChatJobStep): string => `chat-${s}`;
 
@@ -172,6 +183,11 @@ export interface ChatPlanItem {
   how: string;
   files?: string[];
   verify?: string;
+  keeps?: number;
+  /** No change is needed: it is answered. */
+  reply?: true;
+  because?: string;
+  looked?: string[];
 }
 
 /** What a chat-job tool call carries to find its record: the ticket key, or the pull request (repo and number), or the remote address of its worktree. */
@@ -1056,7 +1072,7 @@ export class WorkLedger {
 
   /**
    */
-  chatRunsOver(rows: readonly { repo: string; number: number; headSha: string; ci?: string }[]): { id: string; repo: string; number: number; agent: AgentKind; why: string }[] {
+  chatRunsOver(rows: readonly { repo: string; number: number; headSha: string; ci?: string; authorRepliedAt?: string }[]): { id: string; repo: string; number: number; agent: AgentKind; why: string }[] {
     const out: { id: string; repo: string; number: number; agent: AgentKind; why: string }[] = [];
     for (const r of this.records) {
       if (r.kind !== 'agent' || r.status !== 'running' || (r.agent !== 'fix' && r.agent !== 'address' && r.agent !== 'merge' && r.agent !== 'touchup') || !r.repo || r.number === undefined) continue;
@@ -1069,6 +1085,8 @@ export class WorkLedger {
           ? 'New commits reached the pull request.'
           : r.agent === 'fix' && row.ci !== undefined && row.ci !== 'failing'
             ? row.ci === 'pending' ? 'Its pipelines are running again.' : 'Its pipelines no longer fail.'
+            : r.agent === 'address' && answeredOnly(r) && Date.parse(row.authorRepliedAt ?? '') > r.startedAt
+              ? 'Every comment was answered, and none needed a change.' // No commit will come
             : r.agent === 'touchup' && this.now() - r.updatedAt >= CHAT_REPLY_AFTER_END_MS
               ? 'Ended: no new commit within 2 h.' // A touch-up that needs no commit would stay "Touching up" for good
               : undefined;
@@ -1210,7 +1228,7 @@ export class WorkLedger {
     if (!target || !items.length) return false;
     const prog = target.progress ?? [];
     const was = prog.find((p) => p.step === chatStepId('address'))?.phases ?? [];
-    const plan: StepPhase[] = items.map((it, n) => ({ id: `plan-item:${n + 1}`, label: clipLine(it.item, 300), status: 'done', detail: [`- **How:** ${it.how}`, it.files?.length ? `- **Where:** ${it.files.map((f) => `\`${f}\``).join(', ')}` : '', it.verify ? `- **Verified by:** ${it.verify}` : ''].filter(Boolean).join('\n') }));
+    const plan: StepPhase[] = items.map((it, n) => ({ id: `plan-item:${n + 1}`, label: clipLine(it.item, 300), status: 'done', detail: [it.because ? `- **${it.reply ? 'No change, a reply' : it.keeps !== undefined ? 'Kept, a reply' : 'Change'}:** ${it.because}` : '', `- **How:** ${it.how}`, it.looked?.length ? `- **Read:** ${it.looked.map((f) => `\`${f}\``).join(', ')}` : '', it.files?.length ? `- **Where:** ${it.files.map((f) => `\`${f}\``).join(', ')}` : '', it.verify ? `- **Verified by:** ${it.verify}` : ''].filter(Boolean).join('\n') }));
     const parts: StepPhase[] = items.map((it, n) => {
       const same = was.find((p) => p.writer && p.label === clipLine(it.item, 300));
       return same ? { ...same, id: `address:${n + 1}` } : { id: `address:${n + 1}`, label: clipLine(it.item, 300), status: 'queued', writer: 'agent' };
@@ -1224,6 +1242,7 @@ export class WorkLedger {
     // the worktree made ready (and any other Plan row) stays; the plan's own items are replaced
     set('plan', [...(prog.find((p) => p.step === chatStepId('plan'))?.phases ?? []).filter((p) => !p.id.startsWith('plan-item:')), ...plan]);
     target.chatPlanItems = items.length;
+    target.chatPlanChanges = items.filter((x) => !x.reply && x.keeps === undefined).length;
     set('address', [{ id: 'address', label: 'Address the approved items', status: allDone ? 'done' : 'running' }, ...parts]);
     target.progress = prog;
     this.moveChatJob(target, 'plan');
@@ -1238,6 +1257,14 @@ export class WorkLedger {
     const r = this.chatJobOf(m);
     if (!r) return undefined;
     return r.chatPlanItems ?? 0;
+  }
+
+  chatJobKind(m: ChatJobMatch): string | undefined {
+    return this.chatJobOf(m)?.agent;
+  }
+
+  chatJobChanges(m: ChatJobMatch): number | undefined {
+    return this.chatJobOf(m)?.chatPlanChanges;
   }
 
   /** Item `n` (1-based) of the plan is addressed: its row is done, with the files it changed (and their lines) and what was done. */

@@ -23,8 +23,8 @@ test('M2: the Self-Reviewer agent is gone from the files, the manifest, the hidd
 });
 
 // + Testing (the Testing step's agent)
-test('roster: exactly eight agent files (Dev, PO, Planner, Researcher, Developer, Review, Configuration, Testing)', () => {
-  assert.deepEqual(agentFiles(), ['jobs-configuration.agent.md', 'jobs-dev.agent.md', 'jobs-developer.agent.md', 'jobs-planner.agent.md', 'jobs-po.agent.md', 'jobs-researcher.agent.md', 'jobs-review.agent.md', 'jobs-testing.agent.md']);
+test('roster: exactly nine agent files (Dev, PO, Planner, Researcher, Developer, Review, Configuration, Testing, Flow)', () => {
+  assert.deepEqual(agentFiles(), ['jobs-configuration.agent.md', 'jobs-dev.agent.md', 'jobs-developer.agent.md', 'jobs-flow.agent.md', 'jobs-planner.agent.md', 'jobs-po.agent.md', 'jobs-researcher.agent.md', 'jobs-review.agent.md', 'jobs-testing.agent.md']);
 });
 
 /** Phrases taken from the text removed from jobs-dev.agent.md in B3 M4: they conduct the pipeline instead of starting it. Short and explicit on purpose. */

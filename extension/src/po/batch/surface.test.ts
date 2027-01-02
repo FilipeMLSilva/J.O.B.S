@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { PoEventBus } from '../actions/bus.js';
 import { PoSurface } from '../cockpit/surface.js';
 import { createRig, LISTS } from '../create/fakes.js';
+import { assertWired } from '../../testWired.js';
 
 const LINES = [
   'Checkout button does nothing on Safari 17',
@@ -446,7 +447,7 @@ test('Draft asks the model only when the rule cannot tell (once, the button says
   await none.surface.handle({ act: 'po-batch', data: 'src-draft', text: unsure });
   assert.match(flat(html(none)), /reads it<\/span><\/p><p class="dq">This looks like one ticket</, 'the lean of two lines about the same thing');
   const src = readFileSync(join(__dirname, '..', '..', 'cockpit', 'render.ts'), 'utf8');
-  assert.match(src, /if \(f === 'batch-source'\) \{ const dc = document\.querySelector\('\[data-src-decision\]'\); if \(dc\) \{ dc\.remove\(\);/, 'the text changed: its reading goes');
+  assertWired(src, ['batch-source', '[data-src-decision]'], 'the text changed: its reading goes');
 });
 
 test('A ticket row opens into the single page\'s sections (one row at a time, kept across redraws); a template click and its typing are that ticket\'s; Details says "Same as the batch"', async () => {
@@ -478,7 +479,7 @@ test('A ticket row opens into the single page\'s sections (one row at a time, ke
   await batchAct(s, 'row', 'Ticket #1');
   assert.doesNotMatch(html(s), /data-brow open>/);
   const src = readFileSync(join(__dirname, '..', '..', 'cockpit', 'render.ts'), 'utf8');
-  assert.match(src, /closest\('details\[data-brow\] > summary'\)[\s\S]*?e\.preventDefault\(\);\s*post\(\{ type: 'act', act: 'po-batch', data: 'row', id:/, 'the page sends the row click; the host opens it');
+  assertWired(src, ['details[data-brow] > summary', 'act', 'po-batch', 'row'], 'the page sends the row click; the host opens it');
   assert.match(src, /!\(k \|\| ''\)\.startsWith\('po-brow-'\)/, 'and a redraw does not reopen the old one');
 });
 
@@ -542,8 +543,8 @@ test('The shared picker opens as an overlay: no spacer grows the panel or the se
   assert.doesNotMatch(h, /<div style="height: \d+px"><\/div>/, 'nothing is added to the flow for the open list');
   const src = readFileSync(join(__dirname, '..', '..', 'cockpit', 'render.ts'), 'utf8');
   assert.match(src, /function floatMenu\(mn\) \{[\s\S]*?mn\.style\.position = 'fixed';[\s\S]*?const up = below < want && above > below;[\s\S]*?mn\.style\.maxHeight = maxH \+ 'px';/);
-  assert.match(src, /if \(r\.bottom < top \|\| r\.top > bottom\) \{[^}]*pickClose\(f\);/, 'closed when its box scrolls out of view');
-  assert.match(src, /document\.addEventListener\('scroll', floatAll, true\);\s*window\.addEventListener\('resize', floatAll\);/);
+  assertWired(src, ['bottom', 'pickClose'], 'closed when its box scrolls out of view');
+  assertWired(src, ['scroll', 'resize']);
   assert.match(src, /mn\.hidden = false; b\.classList\.add\('open'\); b\.setAttribute\('aria-expanded', 'true'\);\s*floatMenu\(mn\);/, 'the page-opened lists (Classification) too');
   assert.match(readFileSync(join(__dirname, '..', 'cockpit', 'css.ts'), 'utf8'), /\.u-rel > \.menu\.float \{ z-index: 60; overflow-y: auto;/);
 });

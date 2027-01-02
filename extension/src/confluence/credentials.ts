@@ -18,8 +18,8 @@ export const CONFLUENCE_SECRET_KEY = 'jobs.secret.confluence-token';
 export const confluenceHostSecretKey = (host: string): string => `jobs.secret.confluence-token@${host.trim().toLowerCase()}`;
 
 const forPrimary = (host: string, primaryHost?: () => string | undefined): boolean => {
-  const p = primaryHost?.()?.trim().toLowerCase();
-  return !p || !host || host.trim().toLowerCase() === p;
+  if (!primaryHost || !host) return true; // one instance only, or no address yet
+  return host.trim().toLowerCase() === primaryHost()?.trim().toLowerCase(); // an unknown primary matches no host
 };
 
 export const confluenceEnvSource = (env: Record<string, string | undefined> = process.env, primaryHost?: () => string | undefined): TokenSource => ({

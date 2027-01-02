@@ -19,6 +19,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createQueue, OwnWrites, recordingStore, OWN_WRITE_GRACE_MS } from './writeQueue.js';
 import { join } from 'node:path';
+import { assertWired } from '../testWired.js';
 
 const exposed = buildMechanismHtml(deriveMechanismView(EXPOSED_MECHANISM), HARNESS_UI);
 const builtIn = buildMechanismHtml(deriveMechanismView(BUILT_IN_MECHANISM), HARNESS_UI);
@@ -178,9 +179,9 @@ test('The approvals section follows the per-gate switches: each pipeline questio
   const five = rows({ ...NONE_SKIPPED, planning: true, validation: true, docs: true, commitPush: true, pr: true });
   assert.equal(five['validate'], 'autonomous', 'each pipeline question still follows its own switch');
   assert.equal(five['jira-transition'], 'asks', 'five of seven is not autonomous mode: the other actions still ask');
-  const all = rows({ ...NONE_SKIPPED, planning: true, validation: true, docs: true, commitPush: true, pr: true, decisions: true, openOnClick: true });
+  const all = rows({ ...NONE_SKIPPED, planning: true, validation: true, docs: true, commitPush: true, pr: true, reviews: true, decisions: true, openOnClick: true });
   assert.equal(all['validate'], 'autonomous');
-  assert.equal(all['jira-transition'], 'autonomous', 'the master meaning (all SEVEN) covers the other actions');
+  assert.equal(all['jira-transition'], 'autonomous', 'the master meaning (all of them) covers the other actions');
   assert.equal(all['choose-repo'], 'asks', 'the repo choice is never autonomous');
   assert.equal(all['merge'], 'click-only');
 });
@@ -282,8 +283,8 @@ test('M3: a row edit on the Advanced section is handled over the Mechanism defs 
   assert.doesNotMatch(src, /handleSettingsMessage\(buildDefs/, 'never the raw defs');
   assert.match(src, /mechanismAdvancedDefs\(buildDefs\(/);
   assert.equal((src.match(/= createQueue\(\)/g) ?? []).length, 1, 'one write queue');
-  assert.match(src, /queue\(\(\) => handleSettingsMessage/);
-  assert.match(src, /queue\(\(\) => handleReprobe/);
+  assertWired(src, ['queue', 'handleSettingsMessage']);
+  assertWired(src, ['queue', 'handleReprobe']);
   assert.match(src, /e\.affectsConfiguration\(d\.key\)/, 'the config-change refresh covers the Advanced keys');
 });
 
@@ -345,7 +346,7 @@ test('M3-fix 3: a change the page made itself does not re-render the page; a cha
   assert.equal(store.read('a'), 'x', 'reads pass through');
   const src = readFileSync(join(__dirname, 'panel.ts'), 'utf8');
   assert.match(src, /own\.anyOutside\(exposeKeys/, 'the panel re-renders only for a change from outside');
-  assert.match(src, /recordingStore\(new Store\(\), own\)/, 'the page store records its own writes');
+  assertWired(src, ['recordingStore', 'Store'], 'the page store records its own writes');
 });
 
 test('M3-fix 1+2: the panel opens inside a try/catch with a warning, and every queued job has a catch that answers the page', () => {

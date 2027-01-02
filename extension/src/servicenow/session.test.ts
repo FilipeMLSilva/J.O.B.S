@@ -153,3 +153,28 @@ test('Responses that renew different cookies together are merged one after the o
   await Promise.all([auth.absorbCookies('A=2; Path=/'), auth.absorbCookies('B=2; Path=/'), auth.absorbCookies('C=9; Path=/')]);
   assert.deepEqual(value.cookie.split('; ').sort(), ['A=2', 'B=2', 'C=9']);
 });
+
+test('A session refused right after its sign-in opens nothing again by itself; a late refusal of the old one leaves the new one alone', async () => {
+  const { SnowAuth } = await import('./auth.js');
+  let now = Date.parse('2026-12-02T09:00:00Z');
+  let stored: { cookie: string; capturedAt: number } | undefined = { cookie: 'OLD', capturedAt: 1 };
+  const did: string[] = [];
+  const auth = new SnowAuth({
+    http: {} as never, baseUrl: () => 'https://x.service-now.test', now: () => now,
+    sessions: { get: async () => stored, set: async (s: { cookie: string; capturedAt: number }) => void (stored = s), clear: async () => void (stored = undefined) } as never,
+    renewSession: async () => (did.push('tab'), { cookie: `NEW${did.length}`, capturedAt: now }) as never,
+    renewRefused: () => void did.push('wait'),
+  });
+  const old = await auth.authorize();
+  const alsoOld = await auth.authorize();
+  assert.equal(await auth.invalidate(old), true);
+  assert.equal(await auth.invalidate(alsoOld), true, 'sent before the renewal: tried again with the new session');
+  assert.equal(stored?.cookie, 'NEW1');
+  assert.deepEqual(did, ['tab']);
+  assert.equal(await auth.invalidate(await auth.authorize()), false);
+  assert.deepEqual(did, ['tab', 'wait']);
+  stored = { cookie: 'NEW1', capturedAt: now };
+  now += 8 * 3_600_000;
+  assert.equal(await auth.invalidate(await auth.authorize()), true, 'a session that held for hours and ended is renewed');
+  assert.deepEqual(did, ['tab', 'wait', 'tab']);
+});

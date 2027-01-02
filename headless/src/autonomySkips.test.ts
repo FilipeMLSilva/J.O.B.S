@@ -9,7 +9,7 @@ import { loadConfig } from './config.js';
 import { portFor } from './autonomyPort.js';
 
 const cfg = (env: Record<string, string>) => loadConfig({ env: env as NodeJS.ProcessEnv, cwd: '/x' });
-const NONE = { planning: false, validation: false, docs: false, commitPush: false, pr: false, decisions: false, openOnClick: false };
+const NONE = { planning: false, validation: false, docs: false, commitPush: false, pr: false, reviews: false, decisions: false, openOnClick: false };
 
 test('nothing set: no gate is skipped', () => {
   const c = cfg({});
@@ -17,16 +17,16 @@ test('nothing set: no gate is skipped', () => {
   assert.equal(c.autonomous, false);
 });
 
-test('the old jobs.autonomous true turns on all seven', () => {
+test('the old jobs.autonomous true turns on all eight', () => {
   const c = cfg({ JOBS_AUTONOMOUS: 'true' });
-  assert.deepEqual(c.autonomousSkips, { planning: true, validation: true, docs: true, commitPush: true, pr: true, decisions: true, openOnClick: true });
+  assert.deepEqual(c.autonomousSkips, { planning: true, validation: true, docs: true, commitPush: true, pr: true, reviews: true, decisions: true, openOnClick: true });
   assert.equal(c.autonomous, true);
 });
 
 test('each jobs.autonomous.skip.<gate> switch is read on its own', () => {
   const c = cfg({ JOBS_AUTONOMOUS_SKIP_PLANNING: 'true', JOBS_AUTONOMOUS_SKIP_COMMITPUSH: 'true' });
   assert.deepEqual(c.autonomousSkips, { ...NONE, planning: true, commitPush: true });
-  assert.equal(c.autonomous, false, 'the master is "all seven"');
+  assert.equal(c.autonomous, false, 'the master is "all eight"');
 });
 
 test('a config file with nested skip keys is read', () => {

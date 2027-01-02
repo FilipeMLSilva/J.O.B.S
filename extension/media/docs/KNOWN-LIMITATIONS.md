@@ -181,3 +181,11 @@ styles. The wizard still prints its state as raw JSON.
   the offer to draft the story comes once after 5, from the window where the fifth was answered.
 - **The chat hand-over needs the cockpit.** A background chat stops following and asks you itself when the cockpit opens it (Check in chat, Open in
   chat). Opening it from VS Code's own chat list hands it over only when VS Code tells J.O.B.S the window took the chat.
+
+## 8. 2.6.0: Flow and the flows
+
+- **Flow has only run on made-up tickets.** How often it stops for you with real ones is not known yet. Begin with `jobs.flow.atOnce` at 1 if you want to watch it.
+- **The steps of a development keep their order.** Each works on what the one before made. Tests, Self-Review and Documentation can be left out; questions and notices can be added. Nothing else can be put between two of them yet.
+- **A flow cannot merge, close or delete anything.** There is no step for it.
+- **The background process has only run on Windows.** It is written for a Mac too, and was never seen there. While a VS Code window is open the flows run on both.
+- **What was missed while the PC was off runs once**, when it is on again, not once for every time that passed.

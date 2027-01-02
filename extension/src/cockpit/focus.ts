@@ -1142,6 +1142,7 @@ const GATE_STEP: Readonly<Record<string, string>> = {
   tests: 'tests',
   'self-review': 'self-review',
   'steps-open': 'steps-open',
+  'own-question': 'own-question',
 };
 const normStep = (s: string | undefined): string => (s ?? '').toLowerCase().replace(/&/g, ' ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -1678,7 +1679,7 @@ export function chatGateCard(i: Pick<FocusInput, 'item' | 'chat' | 'planText'>, 
 
 export function addressCard(i: Pick<FocusInput, 'item' | 'pr'>, a: NonNullable<FocusInput['address']>): FocusDecision {
   if (a.phase === 'drafting') {
-    return { title: i.item.state, label: 'Planning', text: 'J.O.B.S is reading the comments waiting on you and drafting a plan in the background: a fix or a reply per comment. Nothing is changed or posted. The plan shows here to edit and approve.', buttons: [] };
+    return { title: i.item.state, label: 'Planning', text: 'J.O.B.S is reading the comments waiting on you, with the code they stand on, and drafts a plan in the background: a fix, a reply or something to check per comment. Nothing is changed or posted. The plan shows here to edit and approve.', buttons: [] };
   }
   if (a.phase === 'running' && a.withYou) {
     return {
@@ -1696,7 +1697,7 @@ export function addressCard(i: Pick<FocusInput, 'item' | 'pr'>, a: NonNullable<F
     return {
       title: i.item.state,
       label: 'Addressing',
-      text: `Running in ${a.chat}, following the plan you approved. Open the chat to follow it; this row leaves Running when new commits reach the pull request.`,
+      text: `Running in ${a.chat}: it checks each comment against the code, changes what holds up and answers the rest. Open the chat to follow it; this row leaves Running when new commits reach the pull request, or every comment is answered.`,
       ...(a.plan ? { detail: a.plan } : {}),
       buttons: [
         { id: 'chat-open', label: 'Open in chat' },
@@ -2210,7 +2211,8 @@ export function renderMerge(v: MergeView | undefined, inTab = false): string {
   } else {
     parts.push(`<h3>${esc(v.merged ?? 'Merged.')}</h3>`);
     if (v.noTicket) parts.push(`<p class="muted small">${esc(v.noTicket)}</p>`);
-    if (v.moveToDone && v.phase === 'merged') parts.push(`<p class="row-actions">${button({ id: 'done-open', label: `Move ${v.moveToDone.key} to Done`, primary: true }).replace('data-act="done-open"', `data-act="done-open" data-id="${id}"`)}</p>`);
+    if (v.moveToDone?.note && v.phase !== 'done') parts.push(`<p class="caution tone-yellow">${esc(v.moveToDone.note)}</p>`);
+    if (v.moveToDone && v.phase === 'merged') parts.push(`<p class="row-actions">${button({ id: 'done-open', label: `Move ${v.moveToDone.key} to Done`, primary: !v.moveToDone.note }).replace('data-act="done-open"', `data-act="done-open" data-id="${id}"`)}</p>`);
     if (v.draft && (v.phase === 'draft' || v.phase === 'publishing')) {
       parts.push(`<p class="muted small">This note goes on ${esc(v.draft.key)} in plain language. Nothing is posted until you press Publish. Edit it if you like.${v.draft.why ? ` (${esc(v.draft.why)})` : ''}</p>`);
       parts.push(`<textarea id="merge-note" aria-label="The note for the ticket"${v.phase === 'publishing' ? ' disabled' : ''}>${esc(v.draft.text)}</textarea>`);
@@ -2437,7 +2439,8 @@ function renderTabs(m: FocusModel): string {
   ].join('');
 }
 
-function renderDecision(m: FocusModel): string {
+/** Also the question on top of Flow mode, so the two screens never ask differently. */
+export function renderDecision(m: FocusModel): string {
   const d = m.decision;
   if (!d) return '';
   // Each changed file opens in VS Code's diff editor, the real file of the run's worktree on the right

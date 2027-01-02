@@ -105,6 +105,8 @@ export function buildDecideHtml(ui?: UiOptions): string {
     "    document.addEventListener('keydown', (ev) => {",
     "      const target = ev.target;",
     "      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;",
+    // An editor shortcut (Ctrl+1 goes to the first editor group) is not an answer, and a key held down must not answer the next question too.
+    '      if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;',
     '      if (items.length === 0) return;',
     '      const item = items[0];',
     "      if (ev.key >= '1' && ev.key <= '3') {",
@@ -114,7 +116,7 @@ export function buildDecideHtml(ui?: UiOptions): string {
     '        }',
     "      } else if (ev.key === '4' || ev.key.toLowerCase() === 'o') {",
     "        const el = document.getElementById('other-' + item.id);",
-    '        if (el) el.focus();',
+    '        if (el) { ev.preventDefault(); el.focus(); }',
     '      }',
     '    });',
     '',

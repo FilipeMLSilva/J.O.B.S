@@ -20,7 +20,7 @@ import { cockpitHome, isWelcomeTab } from './placement.js';
 import { acceptanceRuntime } from '../acceptance/acceptanceVscode.js';
 import type { DoubleCheckResult } from '../acceptance/doubleCheck.js';
 import type { TicketStory } from '../acceptance/story.js';
-import { isAutonomous, skipState, suspendedReason } from '../autonomy/state.js';
+import { flowIsAtWork, isAutonomous, onSkipsChanged, setFlowAtWork, skipState, suspendedReason } from '../autonomy/state.js';
 import { poAutonomousCount } from '../research/po/poAutonomyVscode.js';
 import { PO_SWITCHES } from '../research/po/poAutonomy.js';
 import { FileBacklogStore } from '../backlog/store.js';
@@ -73,7 +73,7 @@ import { RefreshController, refreshPrs, refreshTickets } from '../viewers/refres
 import { ticketKeyOfPr } from '../viewers/prActions.js';
 import type { ViewersRegistration } from '../viewers/panel.js';
 import type { PrListing, PrRow, PrStatus } from '../viewers/types.js';
-import { buildFocus, esc, gateStepOf, sendBackText, groupPrs, groupWork, logEvent, type FocusInput, type FocusModel, type TabId, type TimelineEvent } from './focus.js';
+import { buildFocus, esc, gateStepOf, renderDecision, sendBackText, groupPrs, groupWork, logEvent, type FocusInput, type FocusModel, type TabId, type TimelineEvent } from './focus.js';
 import { mergeClickFromUi, updateClickFromUi } from '../github/mergeConsent.js';
 import { checkUpdateClick, conflictsQuestion } from './updateMain.js';
 import { acceptanceLines } from '../jira/lifecycle.js';
@@ -88,7 +88,7 @@ import { openSteps, openStepsLine } from './stepDone.js';
 import { gateRegistry } from '../devagent/pipeline/gateHub.js';
 import { settleOutside } from './outsideSettle.js';
 import type { MergeMethodSetting } from '../github/gh.js';
-import { FileLedgerStore, REVIEW_STEPS, sameRepo, WorkLedger, type WorkRecord } from './ledger.js';
+import { answeredOnly, answerStep, FileLedgerStore, REVIEW_STEPS, sameRepo, WorkLedger, type WorkRecord } from './ledger.js';
 import { reRequestsDue, rememberAsk, type ReRequestMemo } from './reRequest.js';
 import { attachPr, parseAttachData, type AttachPrInput, type AttachPrResult } from './attachPr.js';
 import { notifyCockpitHidden, setCockpitVisible, setStartControl, setWorkLedger } from './ledgerHub.js';
@@ -98,7 +98,7 @@ import { shortPrRef, unifiedGoal } from '../review/siblings.js';
 import { deepReviewHub } from '../review/deepReviewHub.js';
 import { chatText } from '../review/deepReview.js';
 import { autonomyCount, groupByTicket, opensOnClick, PR_GROUP_PREFIX, visibleQueue, type QueueFilter, type TopBar } from './model.js';
-import { bulkSummary, commonActions, drawnRowIds, familyOf, keepVisible, launchActionOf, launchAll, launchConfirm, launchSummary, menuActionsOf, nextSelection, renderRowMenu, renderSetMenu, runBulk, saidOutcome, type BulkOutcome, type LaunchFamily, type LaunchRow, type SetFocusModel } from './rowMenu.js';
+import { bulkSummary, commonActions, drawnRowIds, familyOf, keepVisible, launchActionOf, launchAll, launchConfirm, launchSummary, menuActionsOf, nextSelection, renderRowMenu, renderSetMenu, runBulk, heard, hearOne, saidOutcome, type BulkOutcome, type LaunchFamily, type LaunchRow, type SetFocusModel } from './rowMenu.js';
 import { stopItem } from '../control/itemStops.js';
 import { getBudgetHub, scopeOf } from '../budget/hub.js';
 import { prKey } from '../handoff/chat.js';
@@ -166,6 +166,27 @@ import { admitPrompt, chatActivityNow, initChatActivity, notePromptSent, sampleC
 import { NodeCommandRunner } from '../wizard/nodePorts.js';
 import { currentMode } from '../mode/statusBar.js';
 import { isDevMode, modeChanges } from '../mode/modeChanges.js';
+import { flowsDesk, flowsWorkWith } from '../automations/panel.js';
+import { FlowHost } from '../flow/host.js';
+import { setFlowLive } from '../flow/live.js';
+import { pace } from '../pace/shared.js';
+import { FlowsPage, type World } from '../flows/pageHost.js';
+import { renderFlowTabs } from '../flows/page.js';
+import { setFlowAgentPort } from '../flows/agentTools.js';
+import { develops } from '../flows/places.js';
+import { startOf } from '../flows/runs.js';
+import { rowsOf, seenIn, StepClock, thingsOf, type RowPorts } from '../flow/world.js';
+import { clock as paceClock, SERVICE_NAME } from '../pace/pace.js';
+import { buildPlanRoster } from '../devagent/pipeline/host.js';
+import { FileFlowStore } from '../flow/store.js';
+import { flowItemPage, renderFlow, renderFlowOffer } from '../flow/render.js';
+import { factsOf, placesLeftOut, type FlowInput, type Move } from '../flow/core.js';
+import { workPort } from '../flow/work.js';
+import { TicketChanges } from '../flow/changes.js';
+import { added, inSettings, type BasicId } from '../flows/lines.js';
+import { parseAllPicks, resolveSlots } from '../roster/slots.js';
+import { FlowShelf } from '../flows/shelf.js';
+import type { Carried } from '../flow/keeper.js';
 import { createPoCockpit } from '../po/cockpit/wire.js';
 import { poLookups } from '../po/board/lookups.js';
 import { lifecycleFrom } from '../po/actions/lifecycleConfig.js';
@@ -173,7 +194,7 @@ import { unreadByKey, type PoSurface } from '../po/cockpit/surface.js';
 import { jiraWrites } from '../jira/writeFunnel.js';
 import { setFlag } from '../jira/flag.js';
 import { PageAsks } from './pageAsk.js';
-import { askButtons, askNative, askPerson, askPick, askPickMany, askText, askYes, setPageAsks } from './pageAskVscode.js';
+import { askButtons, askNative, askPerson, askPick, askPickMany, askText, askYes, setPageAsks, tellWaiting } from './pageAskVscode.js';
 import { JobPlans } from '../adhoc/jobPlans.js';
 import { stopRun } from '../devagent/pipeline/runStop.js';
 
@@ -264,6 +285,11 @@ interface OpenArg {
   repo?: string;
   number?: number;
 }
+
+/** Flow starts nothing on what was read longer ago than this (the network is down, or a sign-in is gone). */
+const FLOW_FRESH_MS = 10 * 60_000;
+/** A run writes many lines in a row: Flow looks once after them. */
+const FLOW_WAKE_MS = 3_000;
 
 export function registerCockpit(context: vscode.ExtensionContext, sidecar: SidecarManager, viewers: ViewersRegistration | undefined, sources: CockpitSources): CockpitHandle | undefined {
   const shared = inboxShared();
@@ -733,10 +759,10 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
     if (now - a.since < IDLE_AFTER_MS) return r;
     const rec = r.dispatch ? (r.id ? ledger.get(r.id) : undefined) : ledger.list().find((x) => x.kind === 'run' && x.key === r.key);
     if (!rec || rec.updatedAt > a.since || rec.startedAt > a.since) return r;
-    if (r.dispatch) return CHAT_JOB_AGENTS.has(r.dispatch.agent) ? { ...r, chatWait: { kind: 'idle' } } : r;
+    if (r.dispatch) return CHAT_JOB_AGENTS.has(r.dispatch.agent) ? { ...r, chatWait: { kind: 'idle', ...(a.kind === 'idle' && a.limited ? { limited: true as const } : {}) } } : r;
     const k = r.key?.toUpperCase();
     if (!k || r.gate || r.adhoc || liveRuns().get(k) || pipelineRuns.running().includes(k)) return r;
-    return { ...r, chatWait: { kind: 'idle' } };
+    return { ...r, chatWait: { kind: 'idle', ...(a.kind === 'idle' && a.limited ? { limited: true as const } : {}) } };
   };
   /** Types a J.O.B.S job into the chat now in view, through the prompt guard. Undefined: sent; a string: why it was not. */
   const sendToChat = async (title: string, query: string, opts: { whileAsking?: 'hold' | 'allow' } = {}): Promise<string | undefined> => {
@@ -807,6 +833,9 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
   /** The re-requests in flight (`repo#n@head:logins`); what was asked is kept in `RE_REQUEST_KEY`. */
   const reRequesting = new Set<string>();
   const RE_REQUEST_KEY = 'jobs.cockpit.reRequested';
+  /** The tickets the queue was last built from (Flow reads the assignee, the sprint and the priority there). */
+  let queueTickets: TicketInput[] = [];
+  let ticketChanges: TicketChanges | undefined;
   const rebuildQueue = (): void => {
     devChats = new Set((chatSwitcher()?.records() ?? []).map((r) => /^Dev - (.+)$/.exec(r.title)?.[1]?.toUpperCase()).filter((k): k is string => !!k));
     const listing = prActions.listing;
@@ -939,7 +968,7 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
       now: Date.now(),
       me: { ...(listing?.me ? { github: listing.me } : {}), ...(board?.me ? { jira: board.me } : {}), ...(selfAliases.length ? { aliases: selfAliases } : {}) },
       prs,
-      tickets: (board?.tickets ?? [])
+      tickets: queueTickets = (board?.tickets ?? [])
         .filter((t) => !DONE_RE.test(t.status.trim()))
         .map((t) => {
           const branches = ticketBranches.get(t.key.toUpperCase())?.map((b) => (engaged.branchJoined(b.repo, b.branch) ? { ...b, joined: true } : b));
@@ -960,6 +989,7 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
       ...(itsmFeed.snapshot ? { itsm: { records: itsmShown(), links: itsmLinks.all() } } : {}),
     });
     itsmFeed.noteUnknownStates(queue.itsmUnknown);
+    void ticketChanges?.note(queueTickets, flowIsAtWork()).catch((err: unknown) => trace(`[jobs-flows] the changes on the boards: ${err instanceof Error ? err.message : String(err)}`));
   };
 
   /** S4: what Dev mode's "Needs refinement" follows: the PO lifecycle's Refine by Devs (a label, or a status in statuses mode). */
@@ -1015,6 +1045,7 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
       const v = readIssue(await shared.jira.issue(key, ['summary', 'description']));
       return { summary: v.summary, acceptance: acceptanceLines(v.description) };
     },
+    stillOpen: (key, except) => prActions.listing?.groups.flatMap((g) => g.rows).filter((r) => `${r.repo}#${r.number}` !== except && ticketKeyOfPr(r.title, r.headRef) === key).map((r) => shortPrRef(r.repo, r.number)),
     life: {
       draftDone: (pr, facts) => lifeOf().draftDone(pr, facts),
       publishDone: (key, pr, sha, comment, runId, source) => lifeOf().publishDone(key, pr, sha, comment, runId, source),
@@ -1632,8 +1663,7 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
           const r = await startClickAct(now, a.phase as StartPhase, false);
           return r?.status === 'error' ? { ok: false, reason: r.message } : r?.status === 'ignored' ? { ok: false, reason: r.reason } : { ok: true };
         }
-        await act(a.id, a.data);
-        return saidOutcome(message);
+        return saidOutcome(await hearOne(() => act(a.id, a.data)));
       } finally {
         // back to what the page shows, unless the person picked something else meanwhile
         if (selected === now.id) ({ selected, follow, tab } = keep);
@@ -1680,7 +1710,7 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
       config,
       ...(config ? { configInfo: configInfo() } : {}),
       // The bell counts ITEMS with something unread (a ticket's notifications are one), the number the tray's header says.
-      top: { ...top, config, tray: trayOpen, unread: trayOf(entriesNow(), trayItems(), Date.now()).items, ...(bannerNow() ? { modelBanner: bannerNow()! } : {}) },
+      top: { ...top, ...(top.mode ? { flow: { on: flow.shown(), ...flow.open() } } : {}), config, tray: trayOpen, unread: trayOf(entriesNow(), trayItems(), Date.now()).items, ...(bannerNow() ? { modelBanner: bannerNow()! } : {}) },
       prsRefresh: prsRefresh.state,
       ticketsRefresh: ticketsRefresh.state,
       ...(itsmFeed.snapshot || itsmRefresh.state.failed ? { itsmRefresh: itsmRefresh.state } : {}),
@@ -1692,6 +1722,14 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
       expanded: [...expanded],
       ...notifyState(),
     };
+  };
+
+  /** Flow mode's page, or undefined when it is not what the cockpit shows (another mode, Configuration, the notifications). */
+  const flowPage = (s: CockpitViewState): string | undefined => {
+    if (!flow.shown() || s.config || s.nview) return undefined;
+    if (flowsPage.open) return flowsPage.html();
+    const all = flow.all;
+    return all && all === s.selected ? flowItemPage(renderFocusRegion(s), itemById(all)?.key ?? '') : renderFlow(flow.page()) + flowsPage.over();
   };
 
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1722,7 +1760,8 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
     const wide = !!p && !s.nview && !s.config && p.wide();
     // An ITSM record opened from a board is the shared focus; with the tracker column hidden it needs its own way back
     const poFocus = p && !s.nview && !s.config ? (poOwns ? p.focusHtml() : wide && s.selected ? itsmWithCrumb(renderFocusRegion(s), p.backLabel(), queue.items.find((i) => i.id === s.selected)?.key ?? '') : undefined) : undefined;
-    const next = { wide, topLeft: renderTopLeft(s.top), topRight: renderTopRight(s.top), banner: renderModelBanner(s.top), queue: poQueue ?? renderQueue(s), focus: asks.html() + (poFocus ?? renderFocusRegion(s)), config: s.config === true, tray: renderTrayHost(s), budget: renderBudgetBar(s.budget), nview: s.nview !== undefined };
+    const fl = flowPage(s);
+    const next = { wide: wide || fl !== undefined, topLeft: renderTopLeft(s.top) + (s.top.flow?.on && !s.top.config ? renderFlowTabs(flowsPage.open) : ''), topRight: renderTopRight(s.top), banner: renderModelBanner(s.top), queue: poQueue ?? renderQueue(s), focus: asks.html() + flowsPage.asksHtml() + (fl ?? poFocus ?? (flow.offers() && !s.config && !s.nview && !s.set ? renderFlowOffer() : '') + renderFocusRegion(s)), config: s.config === true, tray: renderTrayHost(s), budget: renderBudgetBar(s.budget), nview: s.nview !== undefined };
     const patch: Record<string, unknown> = { type: 'view' };
     if (!last || next.topLeft !== last.topLeft) patch.topLeft = next.topLeft;
     if (!last || next.topRight !== last.topRight) patch.topRight = next.topRight;
@@ -1778,7 +1817,7 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
       sidecar: down.includes('sidecar') ? 'down' : control.kind === 'known' ? 'up' : 'unknown',
       ...(control.kind === 'known' ? { stopped: control.stopped, running: control.runningCount, ...(control.stopped && stopReason() ? { stoppedBy: stopReason()! } : {}) } : {}),
       autonomous: isAutonomous() && suspendedReason() === undefined,
-      // Seven, since the confirmed switches (autonomy/state.ts; all 0 while the kill switch is engaged), not the raw settings: an unconfirmed one is put back.
+      // The confirmed switches (autonomy/state.ts; all 0 while the kill switch is engaged), not the raw settings: an unconfirmed one is put back.
       ...(m === 'po'
         ? { autonomousCount: poAutonomousCount(control.kind === 'known' && control.stopped === true), autonomousTotal: PO_SWITCHES.length }
         : { autonomousCount: autonomyCount((k) => skipState()[k]) }),
@@ -1820,6 +1859,7 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
       await vscode.commands.executeCommand('jobs.dispatchInChat', { kind: 'start', key }).then(undefined, (err: unknown) => trace(`[jobs-cockpit] the Dev chat for ${key} did not open: ${msg(err)}`));
     },
     toast: (text, undo) => {
+      if (flowCarries) return; // Flow shows it on the ticket's line
       // Never modal: a toast with an Undo button, not awaited.
       void Promise.resolve(vscode.window.showInformationMessage(`J.O.B.S: ${text}`, ...(undo ? [undo.label] : []))).then((c) => {
         if (undo && c === undo.label) undo.run();
@@ -1966,8 +2006,11 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
   };
 
   // ---- actions ------------------------------------------------------------------------------------------------------------------------
+  /** A move of Flow's keeper is being carried out: nothing takes the focus, nothing pops up (the person did not press anything). */
+  let flowCarries = 0; // how many of Flow's moves are under way
   const say = (text: string | undefined): void => {
     message = text;
+    heard(text);
     schedule();
   };
   /**
@@ -2009,12 +2052,13 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
   const withBusy = async (label: string, task: () => Promise<string | undefined>): Promise<void> => {
     busy = label;
     message = undefined;
+    heard(undefined);
     schedule();
     try {
       const said = await task();
-      if (said) message = said;
+      if (said) heard((message = said));
     } catch (err) {
-      message = `Failed: ${msg(err)}`;
+      heard((message = `Failed: ${msg(err)}`));
     }
     busy = undefined;
     schedule();
@@ -2175,18 +2219,20 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
       if (!threads.length && !notes.length) return { ok: false, text: 'No review comment is waiting on you on this pull request.' };
       // The intent behind the change goes with the pull request, so a comment against the person's own decision is planned as a Reply with their reason
       const tk = ticketKeyOfPr(pr.title, pr.headRef);
-      const answer = await roleAsk.ask('address-plan', { PR_BLOCK: `${prBlock(pr)}${tk ? `\n\n${intentBlock(tk, readPersonDecisions(tk))}` : ''}`, COMMENTS_BLOCK: commentsBlock(threads, notes) });
+      const ask = (code: boolean) => roleAsk.ask('address-plan', { PR_BLOCK: `${prBlock(pr)}${tk ? `\n\n${intentBlock(tk, readPersonDecisions(tk))}` : ''}`, COMMENTS_BLOCK: commentsBlock(threads, notes, code) });
+      let answer = await ask(true);
+      if (!answer.ok && answer.status === 'blocked') answer = await ask(false); // A line of the code looks like a secret: the comments go without it
       return answer.ok ? { ok: true, text: answer.text.trim() } : { ok: false, text: answer.message };
     })().then(
       (out) => {
         const trusted = out.ok && skipState().planning;
         if (out.ok && !trusted) plans.set(k, out.text);
-        ledger.finishDispatch(id, out.ok ? (trusted ? 'The plan was approved by autonomous mode (Planning is trusted); it runs in the Dev chat.' : 'The plan is ready: edit it and approve it here; it then runs in the Dev chat.') : `No plan: ${out.text}`, out.ok);
+        ledger.finishDispatch(id, out.ok ? (trusted ? 'The comments are read; the Dev chat checks each one against the code and decides.' : 'The plan is ready: edit it and approve it here; it then runs in the Dev chat.') : `No plan: ${out.text}`, out.ok);
         if (!out.ok) say(`No plan for ${name}: ${out.text}`);
         if (trusted) {
           const fk = ticketKeyOfPr(pr.title, pr.headRef);
           void (fk ? recordFollowUpPlan(new FileRunMemory(storagePath), fk, out.text).catch(() => undefined) : Promise.resolve())
-            .then(() => sendAddress(item, out.text))
+            .then(() => sendAddress(item, out.text, true))
             .catch((err: unknown) => say(`The plan for ${name} could not be sent to its Dev chat: ${msg(err)}`));
         }
       },
@@ -2201,22 +2247,23 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
     schedule();
   };
   /** Sends the comments job to the Dev chat: with the approved plan (the cockpit stays in front), or without one (the chat, with the person). */
-  const sendAddress = async (item: QueueItem, plan?: string): Promise<void> => {
+  /** `first`: nobody approved this plan (Planning is trusted). It is where the chat starts: what it finds in the code decides. */
+  const sendAddress = async (item: QueueItem, plan?: string, first = false): Promise<void> => {
     const pr = prRowOf(item);
     if (!pr) return;
     const k = `${pr.repo}#${pr.number}`;
     const key = addressKey(pr);
     const tk = ticketKeyOfPr(pr.title, pr.headRef);
-    const goal = addressGoal({ repo: pr.repo, number: pr.number, title: pr.title, headRef: pr.headRef, ...(pr.url ? { url: pr.url } : {}) }, plan, tk ? intentBlock(tk, readPersonDecisions(tk)) : undefined);
+    const goal = addressGoal({ repo: pr.repo, number: pr.number, title: pr.title, headRef: pr.headRef, ...(pr.url ? { url: pr.url } : {}) }, plan, tk ? intentBlock(tk, readPersonDecisions(tk)) : undefined, first);
     follow = { repo: pr.repo, number: pr.number };
     const withYou = plan === undefined;
     const drafted = plans.get(k);
     const id = ledger.dispatch('address', { repo: pr.repo, number: pr.number }, pr.title, { head: pr.headSha, branch: pr.headRef, ...(withYou ? { withYou: true } : {}) });
     addressing.set(k, { id, head: pr.headSha, plan: plan ?? drafted ?? '', ...(withYou ? { withYou: true } : {}) });
     // The plan the person approved is what this job's push is reviewed against (ahead of the ticket's earlier pipeline plan); taken over in the chat, none
-    void new JobPlans(storagePath).set(key, withYou ? '' : (plan ?? '')).catch((err: unknown) => trace(`[jobs-cockpit] the approved plan of ${key} was not kept: ${msg(err)}`));
+    void new JobPlans(storagePath).set(key, withYou || first ? '' : (plan ?? '')).catch((err: unknown) => trace(`[jobs-cockpit] the approved plan of ${key} was not kept: ${msg(err)}`));
     plans.delete(k);
-    ledger.noteLog(id, withYou ? `you took it over in Dev - ${key}: you and the agent address the comments there` : `the approved plan runs in Dev - ${key}`);
+    ledger.noteLog(id, withYou ? `you took it over in Dev - ${key}: you and the agent address the comments there` : first ? `each comment is checked against the code in Dev - ${key}` : `the approved plan runs in Dev - ${key}`);
     const out = (await vscode.commands.executeCommand('jobs.dispatchInChat', { kind: 'address', key, goal })) as { status?: string; message?: string } | undefined;
     if (out?.status === 'held') return say(out.message ?? `Dev - ${key} already has this job.`);
     if (out?.status === 'error') {
@@ -2225,7 +2272,7 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
       return say(out.message ?? 'The Dev chat did not take the job.');
     }
     // The approved plan works in the chat; the person stays on the cockpit.
-    if (plan !== undefined) panel?.reveal();
+    if (plan !== undefined && !flowCarries) panel?.reveal();
     say(plan !== undefined ? `The plan runs in Dev - ${key}. Open the chat any time: the whole context is there.` : `You took it over: Dev - ${key} has the comments, and the agent works with you there. This pull request is Running until your next push reaches it.`);
     schedule();
   };
@@ -2307,7 +2354,7 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
       schedule();
       return say(out.message ?? 'The Dev chat did not take the job.');
     }
-    panel?.reveal();
+    if (!flowCarries) panel?.reveal();
     say(`The agent fixes the pipelines of ${name} in Dev - ${key}. Its push ends the run; the new pipelines decide the row.`);
   };
 
@@ -2327,7 +2374,8 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
     return pr;
   };
 
-  const updateWithMain = async (item: QueueItem, data: string | undefined): Promise<void> => {
+  /** True when GitHub merged the base in. */
+  const updateWithMain = async (item: QueueItem, data: string | undefined): Promise<boolean | void> => {
     const pr = checkedPr(item, data);
     if (!pr) return;
     if (modeCache === 'po') return say('Updating a pull request with its base is a Dev-mode action. Switch to Dev mode first.');
@@ -2342,20 +2390,21 @@ export function registerCockpit(context: vscode.ExtensionContext, sidecar: Sidec
       rebuildQueue();
       void prsRefresh.trigger('manual');
       schedule();
-      return;
+      return true;
     }
     // 18.1: only GitHub's own answer that the base conflicts sends an agent (after one question). Any other failure is said here and dispatches nothing.
-    if (out.conflicts) return sendConflicts(pr, 'GitHub could not update it by itself: the base conflicts with the branch.');
+    if (out.conflicts) return sendConflicts(pr, 'GitHub could not update it by itself: the base conflicts with the branch.', flowCarries > 0);
     say(`${name} could not be updated with its base: ${out.reason}`);
   };
 
-  const sendConflicts = async (pr: PrRow, why?: string): Promise<void> => {
+  const sendConflicts = async (pr: PrRow, why?: string, asked = false): Promise<void> => {
     if (modeCache === 'po') return say('Resolving merge conflicts is a Dev-mode action. Switch to Dev mode first.');
     const name = shortPrRef(pr.repo, pr.number);
     const key = addressKey(pr);
     if (ledger.get(ledger.agentId('merge', { repo: pr.repo, number: pr.number }))?.status === 'running') return say(`The agent is resolving the conflicts of ${name} already, in Dev - ${key}.`);
     // 18.1: asked ONCE, before anything is sent. The agent merges, runs the checks and pushes the merge to the branch (never forced): the question says so.
-    const yes = await askYes(conflictsQuestion(undefined), `${name}: an agent merges the base into the branch in its own worktree, resolves each conflict keeping both sides, runs the checks and pushes the merge to ${pr.headRef} (never forced).`, 'Send it to the agent', key);
+    // In Flow mode the answer was given once, with the mode: the agent resolves what it can, and a person approves the result in the pull request.
+    const yes = asked || await askYes(conflictsQuestion(undefined), `${name}: an agent merges the base into the branch in its own worktree, resolves each conflict keeping both sides, runs the checks and pushes the merge to ${pr.headRef} (never forced).`, 'Send it to the agent', key);
     if (!yes) return say(`Nothing was sent. ${name} still conflicts with its base.`);
     const goal = `Pull request ${pr.repo}#${pr.number} (${pr.title}), branch ${pr.headRef}${pr.url ? `, ${pr.url}` : ''}.${why ? `
 ${why}` : ''}`;
@@ -2370,7 +2419,7 @@ ${why}` : ''}`;
       schedule();
       return say(out.message ?? 'The Dev chat did not take the job.');
     }
-    panel?.reveal();
+    if (!flowCarries) panel?.reveal();
     say(`${why ? `${why} ` : ''}The agent resolves the conflicts of ${name} in Dev - ${key}. Its push ends the run; the pipelines run again on the result.`);
   };
 
@@ -2578,7 +2627,325 @@ ${why}` : ''}`;
     });
   };
 
+  // ---- Flow mode (flow/host.ts) ------------------------------------------------------------------------------------------
+  /** The merge a person pressed (the focus card's button, or Flow's): the one place a MergeClick is made from the page's own head commit. */
+  const mergeShown = async (it: QueueItem, row: PrRow, headSha: string): Promise<{ status: 'merged' | 'refused' | 'failed'; message: string }> => {
+    const out = await mergeCtl.merge(mergeClickFromUi({ repo: row.repo, number: row.number, headSha }, Date.now()), row);
+    if (out.status !== 'merged') return out;
+    held.set(it.id, { item: it, row });
+    const key = prTicketKey(row.title, row.headRef);
+    worktreeCleanup.afterMerge(key);
+    // The run's proof, offered once for the Jira ticket
+    if (key) void testingHost()?.offerProof(key, shared.jira);
+    void prsRefresh.trigger('manual');
+    return out;
+  };
+  /**
+   * One move of Flow's keeper, through the function behind the button a person would have pressed. Those functions say what came of it in words, so the
+   * move went when the work it starts is really there (the run, the agent's record), and else the words are the reason.
+   */
+  /** The Jira move that waits on an item: its own row, or the pull request it is shown on. */
+  const flowOrder = (it: QueueItem): string | undefined => it.lifecycleId ?? (it.kind === 'decision' && lifecycleNow()?.items().some((o) => o.id === it.id) ? it.id : undefined);
+  const flowCarry = async (m: Move): Promise<Carried> => {
+    rebuildQueue();
+    const item = (m.itemId ? itemById(m.itemId) : undefined) ?? queue.items.find((i) => i.ref.key?.toUpperCase() === m.key);
+    if (!item) return { ok: false, why: 'it left the queue' };
+    const before = message;
+    message = undefined;
+    flowCarries++;
+    try {
+      if (m.do === 'start') {
+        if (m.free) {
+          const a = await startClickAct(item, 'assign', false);
+          if (a?.status !== 'assigned') return { ok: false, why: a?.status === 'error' ? a.message : 'it could not be assigned to you' };
+        }
+        const phase = startView(item)?.phase;
+        if (phase !== 'start' && phase !== 'continue') return { ok: false, why: 'the ticket is not one that can be started now' };
+        const r = await startClickAct(item, phase, false);
+        rereadBoardWhenIdle(0);
+        return r?.status === 'started' ? { ok: true } : { ok: false, why: r?.status === 'error' ? r.message : 'it did not start' };
+      }
+      if (m.do === 'flow') {
+        const no = await flowsDesk()?.runner.startOn(m.flow, m.given);
+        return no ? { ok: false, why: no } : { ok: true };
+      }
+      if (m.do === 'refine') {
+        await refineIn(item, 'tech-refine');
+        const r = ledger.get(ledger.agentId('refine', { key: m.key }));
+        return r?.status === 'running' || r?.refine?.outcome === 'posted' ? { ok: true } : { ok: false, why: r?.result ?? 'its chat did not take it' };
+      }
+      if (m.do === 'resume') {
+        const r = await dispatchStart(m.key);
+        return r.ok ? { ok: true } : { ok: false, why: r.reason ?? 'its chat did not take it' };
+      }
+      if (m.do === 'order') {
+        const life = lifecycleNow();
+        const id = flowOrder(item);
+        if (!life || !id) return { ok: false, why: 'Jira is not connected' };
+        const out = await life.carry(id, `flow-${Date.now()}`);
+        rereadBoardWhenIdle(0);
+        return out.status === 'error' || out.status === 'unknown' ? { ok: false, why: out.message } : { ok: true };
+      }
+      const pr = prRowOf(item);
+      if (!pr) return { ok: false, why: 'its pull request is not in the list' };
+      const at = { repo: pr.repo, number: pr.number };
+      const agentRuns = (): boolean => (['address', 'fix', 'merge'] as const).some((a) => ledger.get(ledger.agentId(a, at))?.status === 'running') || pipelineRuns.running().includes(m.key);
+      if (m.do === 'review') {
+        const out = await prActions.dispatchReview(pr.repo, pr.number);
+        return out.status === 'error' ? { ok: false, why: out.message ?? 'the review did not start' } : { ok: true };
+      }
+      if (m.do === 'fix') await sendFixChecks(item);
+      else if (m.do === 'address') draftAddressPlan(item);
+      else if (m.do === 'conflicts') await sendConflicts(pr, undefined, true);
+      else {
+        const out = await updateWithMain(item, `${pr.repo}#${pr.number}@${pr.headSha}`);
+        if (out) return { ok: true };
+      }
+      return agentRuns() ? { ok: true } : { ok: false, why: message ?? 'no agent took it' };
+    } finally {
+      flowCarries--;
+      message = before;
+      schedule();
+    }
+  };
+  // What a flow asks for is done by these same functions, and the queue says how it stands (flow/work.ts)
+  const flowItem = (a: { ticket?: string; pr?: string }): QueueItem | undefined => {
+    const all = queue.items.flatMap((it) => [it, ...(it.children ?? [])]);
+    const pr = a.pr?.toLowerCase();
+    return (pr ? all.find((it) => it.ref.repo && it.ref.number !== undefined && `${it.ref.repo}#${it.ref.number}`.toLowerCase() === pr) : undefined) ?? (pr ? undefined : (all.find((it) => it.kind === 'run' && it.ref.key?.toUpperCase() === a.ticket?.toUpperCase()) ?? all.find((it) => it.ref.key?.toUpperCase() === a.ticket?.toUpperCase())));
+  };
+  const flowShelf = new FlowShelf(storagePath);
+  const flowTicket = (key: string): TicketInput | undefined => queueTickets.find((x) => x.key.toUpperCase() === key.toUpperCase());
+  const flowWork = workPort({
+    item: flowItem,
+    free: (key) => flowTicket(key)?.assignee === null,
+    carry: (m) => flowCarry(m),
+    round: (m) => flow.began(m),
+    seen: (kind, a) => {
+      const [repo, number] = (a.pr ?? '').split('#');
+      const r = kind === 'dev' ? ledger.list().find((x) => x.kind === 'run' && x.key?.toUpperCase() === a.ticket?.toUpperCase()) : ledger.get(ledger.agentId(kind, kind === 'refine' ? { key: a.ticket!.toUpperCase() } : { repo: repo!, number: Number(number) }));
+      if (!r) return undefined;
+      const failed = r.refine?.outcome === 'failed';
+      return { status: failed ? 'failed' : r.status, startedAt: r.startedAt, updatedAt: r.updatedAt, ...(r.result ? { why: r.result } : {}) };
+    },
+    assign: async (subject, id) => {
+      await flowShelf.worksOn(subject, id);
+      flowWorking = await flowShelf.working();
+    },
+    mergedAt: (key) => flow.mergedAt(key),
+    open: (key) => (flowFresh(prsRefresh) ? queue.items.flatMap((it) => [it, ...(it.children ?? [])]).some((it) => it.kind === 'pr' && (it.ref.key ?? ticketKeyOfPr(prRowOf(it)?.title ?? '', prRowOf(it)?.headRef ?? ''))?.toUpperCase() === key) : undefined),
+    credits: (key) => creditsOfItem([key], [], key)?.credits,
+    now: Date.now,
+  });
+  let flowWorking: Record<string, string> = {};
+  ticketChanges = new TicketChanges(joinPath(storagePath, 'flows', 'seen', 'boards.json'), async (ev) => flowsDesk()?.runner.onEvent(ev));
+  void flowShelf.working().then((w) => void (flowWorking = w));
+  flowsWorkWith({
+    work: flowWork,
+    facts: (a) => {
+      const q = flowQueue();
+      const it = flowItem({ ...(typeof a['ticket'] === 'string' ? { ticket: a['ticket'] } : {}), ...(typeof a['pr'] === 'string' ? { pr: a['pr'] } : {}) });
+      return q && it ? factsOf(it, q) : undefined;
+    },
+    place: (work, a) => (work === 'line.dev' && typeof a['ticket'] === 'string' && flow.working() && flow.room(a['ticket']) <= 0 ? `${flow.settings().atOnce} tickets are under way. This one begins when there is room.` : undefined),
+  });
+  // what the pages of Flow show of the queue, and who did it last; built once per look, since both pages ask for it several times
+  const flowClock = new StepClock();
+  let flowSeen: { at: number; world: World } | undefined;
+  let flowNames: Pick<World['options'], 'agents' | 'models' | 'settings'> = { agents: [], models: [] };
+  const readFlowNames = (): void => {
+    const roster = buildPlanRoster();
+    void Promise.all([roster.agents(), roster.models()]).then(([agents, models]) => (flowNames = { agents: [...agents], models: models.filter((m) => /\s/.test(m)), settings: inSettings(resolveSlots({ all: parseAllPicks(vscode.workspace.getConfiguration('jobs.agents').get('slots')), map: { version: 1, repos: {} }, agents, models })) }), (err: unknown) => trace(`[jobs-flows] the agents and models could not be read: ${msg(err)}`));
+  };
+  readFlowNames();
+  const flowRowPorts: RowPorts = {
+    sub: (key, repo) => {
+      const t = flowTicket(key);
+      return [t?.issuetype, t?.priority, (repo ?? '').split('/').pop()].filter((x): x is string => !!x);
+    },
+    since: (key, place) => flowClock.see(key, place, Date.now()),
+    credits: (key) => creditsOfItem([key], [], key)?.credits,
+  };
+  const flowWorld = (): World | undefined => {
+    if (flowSeen && Date.now() - flowSeen.at < 1000) return flowSeen.world;
+    const i = flow.knows();
+    if (!i) return undefined;
+    flowSeen = { at: Date.now(), world: { things: thingsOf(i), rows: rowsOf(flow.view(), flowsPage.keptRuns, flowRowPorts), options: { ...flowNames, ...seenIn(i) } } };
+    return flowSeen.world;
+  };
+  const flowStories = new Set<string>();
+  const flowFresh = (r: RefreshController): boolean => !r.state.fromCache && r.state.lastUpdated !== undefined && Date.now() - r.state.lastUpdated < FLOW_FRESH_MS;
+  // The flows page, one click inside Flow. Its questions stand above everything, in every mode: a flow that waits must be seen
+  const flowsPage: FlowsPage = new FlowsPage({
+    desk: flowsDesk,
+    world: () => (flow.shown() ? flowWorld() : undefined),
+    handed: (key, tags, id) => flow.handed(key, tags, id),
+    chat: async (id) => void (await vscode.commands.executeCommand('jobs.flowInChat', id)),
+    copy: async (t) => void (await vscode.env.clipboard.writeText(t)),
+    saveAs: async (name, t) => {
+      const root = vscode.workspace.workspaceFolders?.[0]?.uri;
+      const to = await vscode.window.showSaveDialog({ ...(root ? { defaultUri: vscode.Uri.joinPath(root, name) } : {}), filters: { 'J.O.B.S flow': ['json'] }, title: 'Save the flow' });
+      if (!to) return undefined;
+      await vscode.workspace.fs.writeFile(to, Buffer.from(t, 'utf8'));
+      return to.fsPath;
+    },
+    choose: async () => {
+      const from = await vscode.window.showOpenDialog({ canSelectMany: false, filters: { 'J.O.B.S flow': ['json'] }, title: 'Bring in a flow' });
+      return from?.[0] ? Buffer.from(await vscode.workspace.fs.readFile(from[0])).toString('utf8') : undefined;
+    },
+    openFile: async (file) => void (await vscode.window.showTextDocument(vscode.Uri.file(file))),
+    changed: () => schedule(),
+    now: Date.now,
+  });
+  // the chat of J.O.B.S Flow reads the flows and shows its proposals here
+  setFlowAgentPort({
+    flows: () => flowsPage.seen(),
+    notYet: () => flowsDesk()?.notYet ?? new Set(),
+    options: () => flowsPage.options(),
+    shown: () => flow.shown(),
+    propose: async (f, says, fresh) => {
+      const no = await flowsPage.propose(f, says, fresh);
+      if (no) return no;
+      selected = undefined;
+      config = whole = false;
+      if (!panel) await vscode.commands.executeCommand('jobs.openCockpit');
+      schedule({ resetScroll: true });
+      return undefined;
+    },
+  });
+  // other windows and the clock move the runs too: looked at while the page is open, and more seldom for a question while it is not
+  let flowsRead = 0;
+  const flowsLook = setInterval(() => {
+    if (!panel || Date.now() - flowsRead < (flowsPage.open ? 4000 : 20_000)) return;
+    flowsRead = Date.now();
+    const before = flowsPage.open ? flowsPage.html() + flowsPage.asksHtml() : flowsPage.asksHtml();
+    void flowsPage.refresh().then(() => (flowsPage.open ? flowsPage.html() + flowsPage.asksHtml() : flowsPage.asksHtml()) !== before && schedule(), (err: unknown) => trace(`[jobs-flows] the page could not read the flows: ${msg(err)}`));
+  }, 2000);
+  context.subscriptions.push({ dispose: () => clearInterval(flowsLook) });
+  const flowQueue = (): Omit<FlowInput, 'memory' | 'now' | 'settings'> | undefined => {
+    if (!board || !prActions.listing) return undefined;
+    return {
+      items: queue.items,
+      tickets: queueTickets,
+      ...(board.me ? { me: selfMatcher({ ...(prActions.listing.me ? { github: prActions.listing.me } : {}), jira: board.me, aliases: selfAliases }) } : {}),
+      mine: (i) => ((r) => r !== undefined && isMinePr(r))(prRowOf(i)),
+      order: flowOrder,
+      // its checks first: a change that does not build goes back to its author by itself, and a security finding is for a person
+      reviews: (i) => ((r) => r !== undefined && !r.draft && (r.ci === 'passing' || r.ci === 'none'))(prRowOf(i)),
+      delivered: (key) => {
+        const r = ledger.list().find((x) => x.kind === 'run' && x.key?.toUpperCase() === key);
+        return r?.status === 'done' && (r.stage === 'PR' || r.stage === 'Commit & Push') ? r.updatedAt : undefined;
+      },
+      answering: (i) => ((r) => r && answerStep(r))(i.ref.repo && i.ref.number !== undefined ? ledger.get(ledger.agentId('address', { repo: i.ref.repo, number: i.ref.number })) : undefined),
+      answered: (i) => {
+        const pr = prRowOf(i);
+        const r = pr && ledger.get(ledger.agentId('address', { repo: pr.repo, number: pr.number }));
+        return !!r && r.status === 'done' && answeredOnly(r) && r.head === pr.headSha && !(Date.parse(pr.feedbackAt ?? '') > r.updatedAt);
+      },
+      refines: (i) => i.kind === 'ticket' && !ledger.refineOf(i.ref.key ?? '') && !flowTicket(i.ref.key ?? '')?.chat,
+      flowOf: (key) => flowWorking[key.toUpperCase()],
+      keyOf: (i) => i.ref.key ?? ((r) => (r ? ticketKeyOfPr(r.title, r.headRef) : undefined))(prRowOf(i)),
+    };
+  };
+  const flow: FlowHost = new FlowHost({
+    store: new FileFlowStore(storagePath),
+    get: (name) => vscode.workspace.getConfiguration('jobs.flow').get(name),
+    set: async (name, value) => void (await vscode.workspace.getConfiguration('jobs.flow').update(name, value, vscode.ConfigurationTarget.Global)),
+    skips: skipState,
+    stopped: () => top.stopped === true || suspendedReason() !== undefined,
+    dev: () => modeCache !== 'po' && isDevMode(currentMode()),
+    queue: () => flowQueue(),
+    flows: async () => {
+      const own = (await flowsDesk()?.runner.onTags()) ?? [];
+      const basics = await flowShelf.basics();
+      flowWorking = await flowShelf.working();
+      const hand = ((await flowsDesk()?.runner.byHand()) ?? []).map((r) => ({ key: startOf(r).subject!, place: !startOf(r).subject!.includes('#') && develops(r.flow, flowsPage.find) }));
+      return { hand, own: own.map((f) => ({ id: f.id, name: f.flow.name, flow: f.flow, links: f.links })), off: basics.filter((b) => !b.on).map((b) => b.id as BasicId), more: basics.filter((b) => added(b.flow).length > 0).map((b) => b.id as BasicId) };
+    },
+    fresh: () => flowFresh(prsRefresh) && flowFresh(ticketsRefresh),
+    read: () => (void prsRefresh.trigger('timer'), void ticketsRefresh.trigger('timer')),
+    rebuild: rebuildQueue,
+    carry: flowCarry,
+    book: (v) => ({
+      flows: flowsPage.flows.map((f) => ({ id: f.id, name: f.flow?.name ?? f.draft?.name ?? f.id, on: f.on, ...(f.flow?.limits.atOnce ? { atOnce: f.flow.limits.atOnce } : {}) })),
+      find: flowsPage.find, rows: rowsOf(v, flowsPage.keptRuns, flowRowPorts), now: Date.now(),
+      slow: pace().waits().map((w) => ({ name: SERVICE_NAME[w.service], until: paceClock(w.until), waits: w.what.length })),
+    }),
+    quiet: (s) => pace().quiet(s),
+    asked: () => asks.count + flowsPage.asks,
+    card: (id, label) => {
+      const it = itemById(id);
+      const m = it ? buildFocusFor(it, undefined, modeCache) : undefined;
+      return m?.decision ? renderDecision({ ...m, decision: { ...m.decision, label } }) : undefined;
+    },
+    load: (id) => {
+      const it = itemById(id);
+      if (it) void loadFocusData(it);
+    },
+    point: (id) => void (selected = id),
+    criteria: (key) => {
+      const s = stories.get(key);
+      if (!s && !flowStories.has(key)) {
+        flowStories.add(key); // asked once: a ticket that cannot be read is not asked for at every redraw
+        void ensureStory(key);
+      }
+      const on = s ? marks.marksFor(key, s.criteria.rows) : [];
+      return s?.criteria.rows.map((r, n) => ({ text: r.text, done: on[n] ? on[n]!.state === 'met' : r.done === true }));
+    },
+    did: (l) => {
+      const it = itemById(l.itemId);
+      return (it ? (buildFocusFor(it, 'activity', modeCache).tabs?.activity.rows ?? []) : []).map((r) => [r.t, r.text].filter(Boolean).join(' '));
+    },
+    leftOut: (key) => placesLeftOut(ledger.list().filter((r) => r.kind === 'run' && r.key?.toUpperCase() === key)),
+    credits: (key) => creditsOfItem([key], [], key)?.credits,
+    creditsToday: () => top.creditsNum?.used,
+    mergeRow: (id) => {
+      const it = itemById(id);
+      const row = it ? prRowOf(it) : undefined;
+      if (!it || !row) return undefined;
+      const v = mergeCtl.view(withBehind(row), it.id);
+      return { id: `${row.repo}#${row.number}`, sha: row.headSha, title: row.title, facts: it.reason, ...(v?.busy ? { busy: true } : {}), ...(v?.error ? { error: v.error } : {}) };
+    },
+    merge: async (id, sha) => {
+      const it = itemById(id);
+      const row = it ? prRowOf(it) : undefined;
+      if (!it || !row) return { ok: false, message: 'it is not in the list any more' };
+      const out = await mergeShown(it, row, sha);
+      return { ok: out.status === 'merged', message: out.message };
+    },
+    decisions: (since) => (decisionLog()?.read() ?? []).filter((d) => Date.parse(d.at) >= since).reverse(),
+    words: async (key, text) => {
+      await vscode.commands.executeCommand('jobs.openItemChat', { role: 'dev', key });
+      await vscode.commands.executeCommand('workbench.action.chat.open', { mode: DEV_AGENT, query: text, isPartialQuery: true });
+    },
+    trace,
+    changed: () => schedule(),
+  });
+  setFlowLive(() => flow.shown());
+  setFlowAtWork(() => flow.working());
+  let flowWake: ReturnType<typeof setTimeout> | undefined;
+  context.subscriptions.push(
+    flow.run(),
+    // a run asked, ended or went on: no need to wait for the next beat
+    ledger.onChange(() => {
+      flowWake ??= setTimeout(() => ((flowWake = undefined), flow.woke()), FLOW_WAKE_MS);
+    }),
+    { dispose: () => clearTimeout(flowWake) },
+    onSkipsChanged(() => (schedule(), flow.woke())),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('jobs.flow')) (schedule(), flow.woke());
+    }),
+  );
+  /** The command box in Flow: a ticket key or a pull request number opens that one; the queue it filters elsewhere is not on screen. */
+  const flowFind = (q: string): void => {
+    const w = q.trim().toUpperCase().replace(/^#/, '');
+    const hit = w ? queue.items.find((i) => i.ref.key?.toUpperCase() === w || String(i.ref.number ?? '') === w || i.key.toUpperCase() === w) : undefined;
+    if (hit) void flow.act('flow-all', hit.id);
+  };
+
   const act = async (actId: string, data: string | undefined, text?: string): Promise<void> => {
+    if (await flowsPage.act(actId, data)) return;
+    if (actId.startsWith('flow-') && (await flow.act(actId, data))) return;
     const picked = itemById(selected);
     const item = picked ? effective(picked) : picked;
     const key = item?.ref.key;
@@ -2704,6 +3071,22 @@ ${why}` : ''}`;
       case 'mode': {
         // The switch shows at once (the page redraws in the mode clicked); the top bar is read again once the sidecar has switched, and a
         // refusal puts the old mode back there. It used to read the mode before the switch had run, so the page kept the old one until the next poll.
+        // Flow is Dev's work with nobody pressing Start: J.O.B.S itself stays in dev mode under it
+        if (last) last.topLeft = ''; // the page lit the button it was pressed on: it is told the truth again, whatever comes of it
+        if (data === 'flow') {
+          if (modeCache === 'po') await vscode.commands.executeCommand('jobs.toggleMode', 'dev');
+          modeCache = 'dev';
+          selected = undefined;
+          config = whole = false;
+          if (!(await flow.enter())) say(`Flow opens when every Autonomous switch is on. Off now: ${flow.open().missing.join(', ') || 'none, but development is off in this mode'}.`);
+          schedule({ resetScroll: true });
+          return;
+        }
+        if (flow.shown()) {
+          await flow.leave();
+          schedule({ resetScroll: true });
+          if (data === 'dev') return;
+        }
         const want = data === 'po' || data === 'dev' ? data : modeCache === 'po' ? 'dev' : 'po';
         if (want !== modeCache) {
           modeCache = want;
@@ -3903,7 +4286,9 @@ ${why}` : ''}`;
       panel = created;
       seedFromCache();
       rebuildQueue();
-      created.webview.html = renderCockpit(viewState(), uiOptionsFor(created.webview));
+      const first = viewState();
+      const firstFlow = flowPage(first);
+      created.webview.html = renderCockpit(firstFlow ? { ...first, po: { queue: '', focus: firstFlow, wide: true } } : first, uiOptionsFor(created.webview));
       last = undefined;
       let poll: ReturnType<typeof setInterval> | undefined;
       let itsmPoll: ReturnType<typeof setInterval> | undefined;
@@ -3933,6 +4318,7 @@ ${why}` : ''}`;
             void budgetRefresh.trigger('focus');
           } else {
             stopPolling();
+            tellWaiting(asks, () => void vscode.commands.executeCommand('jobs.openCockpit'));
             notifyCockpitHidden('hidden'); // A plan question waiting on the card gets a Needs you toast (B3); only a closed cockpit raises the popup
           }
         }),
@@ -3984,6 +4370,9 @@ ${why}` : ''}`;
           case 'ready':
             schedule();
             break;
+          case 'flow-at':
+            if (flow.shown() && typeof m.id === 'string') selected = m.id;
+            break;
           case 'select':
             void select(m.id, { fromPage: true });
             break;
@@ -4014,6 +4403,7 @@ ${why}` : ''}`;
             break;
           case 'query':
             query = typeof m.query === 'string' ? m.query.slice(0, 600) : '';
+            if (flow.shown()) flowFind(query);
             schedule();
             break;
           case 'run-command':
@@ -4039,18 +4429,7 @@ ${why}` : ''}`;
             const it = itemById(selected);
             const row = it ? prRowOf(it) : undefined;
             if (!it || !row || m.id !== `${row.repo}#${row.number}` || typeof m.headSha !== 'string' || m.headSha === '') break;
-            const click = mergeClickFromUi({ repo: row.repo, number: row.number, headSha: m.headSha }, Date.now());
-            void mergeCtl.merge(click, row).then((out) => {
-              if (out.status === 'merged') {
-                held.set(it.id, { item: it, row });
-                worktreeCleanup.afterMerge(prTicketKey(row.title, row.headRef));
-                // The run's proof, offered once for the Jira ticket
-                const merged = prTicketKey(row.title, row.headRef);
-                if (merged) void testingHost()?.offerProof(merged, shared.jira);
-                void prsRefresh.trigger('manual');
-              }
-              say(out.message);
-            });
+            void mergeShown(it, row, m.headSha).then((out) => say(out.message));
             break;
           }
           case 'merge-all-click': {

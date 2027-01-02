@@ -13,7 +13,6 @@ const SRC = resolve(__dirname, '..', '..', 'src');
 /** Cycles that already exist and may only shrink: each is the sorted list of its files, relative to src, joined by " <-> ". Found in the tree at 2.5.1 S0 and left as they are (none has thrown: each side calls the other only inside functions); remove an entry when its cycle is broken. */
 const BASELINE: string[] = [
   'mode/statusBar.ts <-> notify/register.ts',
-  'autonomy/register.ts <-> backlog/register.ts <-> devagent/pipeline/host.ts',
   'expose/index.ts <-> mechanism/panel.ts',
 ];
 

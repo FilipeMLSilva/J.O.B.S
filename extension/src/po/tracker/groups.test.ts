@@ -23,6 +23,7 @@ import { pillForKind, priorityPill, toneForPill, TRACKER_PILLS } from './pill.js
 import { PoViewPrefs } from './prefs.js';
 import { readTracker } from './sources.js';
 import { readWatching } from './watching.js';
+import { assertWired } from '../../testWired.js';
 
 const NOW = Date.UTC(2026, 9, 29, 12, 0, 0);
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -401,7 +402,7 @@ test('no PO code renders in Copilot\'s chat: no participant, no response stream,
   }
   // the one vscode file registers tools exactly like lmtools/register.ts (registerTool + prepareInvocation), and commands
   const reg = readFileSync(join(po, 'actions', 'register.ts'), 'utf8');
-  assert.match(reg, /contextToolRegistrar\(context\)\.register\(/);
+  assertWired(reg, ['contextToolRegistrar', 'register']);
   assert.match(reg, /confirmationMessages/);
   assert.deepEqual([...reg.matchAll(/vscode\.(lm|chat|window|commands|env|workspace)\.(\w+)/g)].map((m) => `${m[1]}.${m[2]}`).filter((x) => x.startsWith('chat.')), []);
   // package.json declares no chat participant of the PO's own

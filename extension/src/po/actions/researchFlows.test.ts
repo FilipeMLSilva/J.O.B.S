@@ -103,7 +103,7 @@ test('an open blocker refuses Mark backlog ready; an overrule with a reason adds
 
   const asked = w.registry.confirmationFor('overruleFinding', { key: 'SHOP-41', findingId: f.id, reason: 'Legal confirmed 30 days.' });
   assert.ok(asked.ok);
-  assert.match((asked as { text: string }).text, /If it is a blocker, the Refine by Devs tag is added to SHOP-41 too/);
+  assert.match((asked as { text: string }).text, /It is a blocker, so the Refine by Devs tag is added to SHOP-41 too/);
   const noReason = await yes(w, 'overruleFinding', { key: 'SHOP-41', findingId: f.id, reason: '  ' });
   assert.equal(noReason.ok, false);
   assert.equal(w.jira.writes().length, 0, 'no reason: no tag, no overrule');

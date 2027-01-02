@@ -42,9 +42,9 @@ const ext = await run(
   [path.join(here, 'with-data-tmp.mjs'), 'node', '--import', 'tsx', '--import', './src/testEnv.ts', '--import', '../scripts/test-tmp-sweep.mjs', '--test', 'src/**/*.test.ts', 'test/**/*.test.ts'],
   path.join(root, 'extension'),
 );
-if (ext.code !== 0) process.exit(ext.code);
+// Both parts always run: a failure in the first must not hide one in the second and cost another full round.
 const head = await run('npm --prefix ../headless test', [], path.join(root, 'extension'), true);
-if (head.code !== 0) process.exit(head.code);
+if (ext.code !== 0 || head.code !== 0) process.exit(ext.code || head.code);
 
 const extC = parseCounts(ext.tail);
 const headC = parseCounts(head.tail);

@@ -14,11 +14,12 @@ import type { RosterMap, SlotPick } from './map.js';
 /** The pointer: "the next level decides". Same string as the plan contract's `DEFAULT_PICK`. */
 export const DEFAULT_SLOT_VALUE = 'Default';
 
-export type SlotLevel = 'repo' | 'all' | 'default';
+/** `flow`: chosen on the step of the flow that runs (flows/lines.ts). It wins: it was said for this very work. */
+export type SlotLevel = 'flow' | 'repo' | 'all' | 'default';
 export type FellBackWhy = 'removed' | 'retired' | 'unknown-model';
 
 export interface FellBack {
-  level: 'repo' | 'all';
+  level: 'flow' | 'repo' | 'all';
   field: 'agent' | 'model';
   wanted: string;
   reason: FellBackWhy;
@@ -71,6 +72,8 @@ export interface SlotInput {
   /** The "All" level: `jobs.agents.slots`, already cleaned by `parseAllPicks`. */
   all: Partial<Record<SlotId, SlotPick>>;
   map: RosterMap;
+  /** The picks of the flow this work belongs to. */
+  flow?: Partial<Record<SlotId, SlotPick>> | undefined;
   /** The person's own agents (file stems). The J.O.B.S built-ins (`DEFAULT_AGENT_INFO`) are always available. */
   agents: readonly string[] | undefined;
   /** The model names the roster offers now. Undefined or empty: the list could not be read, so a named model cannot be judged and is accepted. */
@@ -114,7 +117,8 @@ export function resolveSlots(input: SlotInput): SlotResolution {
   const offered = input.models && input.models.length > 0 ? new Set(input.models.map(norm)) : undefined;
   const out = {} as SlotResolution;
   for (const slot of SLOT_IDS) {
-    const levels: { level: 'repo' | 'all'; pick: SlotPick | undefined }[] = [
+    const levels: { level: 'flow' | 'repo' | 'all'; pick: SlotPick | undefined }[] = [
+      { level: 'flow', pick: input.flow?.[slot] },
       { level: 'repo', pick: repoPick(input.map, input.repo, slot) },
       { level: 'all', pick: input.all[slot] },
     ];
@@ -153,10 +157,10 @@ export function fallbackLines(resolutions: readonly { repo?: string | undefined;
   for (const { repo, res } of resolutions) {
     for (const slot of SLOT_IDS) {
       for (const f of res[slot].fellBack ?? []) {
-        const next = f.level === 'repo' ? 'the "All" pick or the J.O.B.S default' : 'the J.O.B.S default';
+        const next = f.level === 'flow' ? 'your pick in the settings or the J.O.B.S default' : f.level === 'repo' ? 'the "All" pick or the J.O.B.S default' : 'the J.O.B.S default';
         // the repo is keyed normalised: the same map entry reached by two spellings (name, ghName, other case) is one line
         const key = `${f.level}|${f.field}|${f.wanted}|${f.reason}|${f.level === 'repo' ? norm(repo ?? '') : ''}`;
-        const g = groups.get(key) ?? { text: `slots: your ${f.level === 'repo' ? `${repo ?? 'repo'} ` : '"All" '}${f.field} pick ${f.wanted} ${WHY[f.reason]}, so ${next} is used instead`, slots: new Set<string>() };
+        const g = groups.get(key) ?? { text: `slots: your ${f.level === 'flow' ? 'flow\'s ' : f.level === 'repo' ? `${repo ?? 'repo'} ` : '"All" '}${f.field} pick ${f.wanted} ${WHY[f.reason]}, so ${next} is used instead`, slots: new Set<string>() };
         g.slots.add(slot);
         groups.set(key, g);
       }
@@ -207,7 +211,7 @@ export interface SlotFeedInput extends Omit<SlotInput, 'repo'> {
  */
 export function slotFeed(input: SlotFeedInput): SlotStepPicks {
   const repos = [...new Set([...(input.runRepo !== undefined ? [input.runRepo] : []), ...(input.repos ?? [])])];
-  const base = { all: input.all, map: input.map, agents: input.agents, models: input.models };
+  const base = { all: input.all, map: input.map, flow: input.flow, agents: input.agents, models: input.models };
   const noRepo = resolveSlots({ ...base });
   const byRepo = new Map<string, SlotResolution>();
   const said = new Set<string>();

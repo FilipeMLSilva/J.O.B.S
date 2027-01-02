@@ -97,16 +97,16 @@ export async function runV210(ctx, { screensDir = 'screens' } = {}) {
   });
 
   // ------------------------------------------------------------------------------------------------------------ Y03
-  await report.feature('Y03', 'The warm card: n of 7 questions skipped; a switch asks once and saves; Turn all off (2.1.0, 2.0.1 fix 11 and 42)', async (f) => {
+  await report.feature('Y03', 'The warm card: n of 8 questions skipped; a switch asks once and saves; Turn all off (2.1.0, 2.0.1 fix 11 and 42)', async (f) => {
     // The warm autonomy card lives on the Agents screen; the Settings page no longer has the switches
     await cleanLayout(rig, { keepSidebar: false });
     await rig.bridge('jobs.openAgents').catch(() => {});
     const sid = await pageFrame(rig, "!!document.querySelector('#autonomy') && !!document.querySelector('#settings')");
     await rig.eval(sid, "document.getElementById('autonomy').scrollIntoView({ block: 'start' }); true");
     const card = await rig.eval(sid, "(() => { const c = document.getElementById('autonomy'); return { n: document.getElementById('warn-n').textContent, txt: c.innerText.replace(/\\s+/g, ' '), keys: [...c.querySelectorAll('.setting')].map((s) => s.dataset.key) }; })()");
-    f.check(card.keys.length === 7, 'the card holds SEVEN switches', card.keys.join(', '));
-    f.check(card.keys.map((k) => k.replace('jobs.autonomous.skip.', '')).join(',') === 'planning,validation,docs,commitPush,pr,decisions,openOnClick', 'they are Planning, Validation, Documentation, Commit & Push, Pull request, "let the agent decide development questions" and "open the item\'s chat on a click"', card.keys.join(', '));
-    f.check(card.n === '0' && /0 of 7 questions skipped/i.test(card.txt), 'nothing is on by default: "0 of 7 questions skipped"', card.txt.slice(0, 160));
+    f.check(card.keys.length === 8, 'the card holds EIGHT switches', card.keys.join(', '));
+    f.check(card.keys.map((k) => k.replace('jobs.autonomous.skip.', '')).join(',') === 'planning,validation,docs,commitPush,pr,reviews,decisions,openOnClick', 'they are Planning, Validation, Documentation, Commit & Push, Pull request, Reviews, Development questions and Chat on a click', card.keys.join(', '));
+    f.check(card.n === '0' && /0 of 8 questions skipped/i.test(card.txt), 'nothing is on by default: "0 of 8 questions skipped"', card.txt.slice(0, 160));
     f.check(/accountable/i.test(card.txt) && /Turn all off/.test(card.txt), 'the card says you are accountable and has Turn all off');
     await shotTo(f, rig, screensDir, 'y03-warm-card.png', 'the warm card');
     f.step('turn Planning on: the accountable warning is asked once, then it saves');
@@ -115,7 +115,7 @@ export async function runV210(ctx, { screensDir = 'screens' } = {}) {
     await clickUntil(() => rig.clickIn(sid, sw('planning')), async () => settingsJson(rig)['jobs.autonomous.skip.planning'] === true, { tries: 3, settle: 9000 });
     f.check(settingsJson(rig)['jobs.autonomous.skip.planning'] === true, 'settings.json holds jobs.autonomous.skip.planning: true after the warning was accepted', String(settingsJson(rig)['jobs.autonomous.skip.planning']));
     await sleep(1200);
-    f.check((await rig.eval(sid, "document.getElementById('warn-n').textContent")) === '1', 'the card counts "1 of 7"', await rig.eval(sid, "document.getElementById('warn-n').textContent"));
+    f.check((await rig.eval(sid, "document.getElementById('warn-n').textContent")) === '1', 'the card counts "1 of 8"', await rig.eval(sid, "document.getElementById('warn-n').textContent"));
     f.check(await rig.eval(sid, "!!document.querySelector('.pg-saved, #saved-chip:not([hidden])')"), 'a "Saved" check shows', '');
     f.step('turn Validation on (no second warning in the same "on" period)');
     const d0 = (rig.dialogLog ?? []).length;
@@ -125,14 +125,14 @@ export async function runV210(ctx, { screensDir = 'screens' } = {}) {
     await clickUntil(() => rig.clickIn(sid, '#autonomy [data-all-off]'), async () => settingsJson(rig)['jobs.autonomous.skip.planning'] !== true && settingsJson(rig)['jobs.autonomous.skip.validation'] !== true, { tries: 3, settle: 9000 });
     const s = settingsJson(rig);
     f.check(['planning', 'validation'].every((k) => s[`jobs.autonomous.skip.${k}`] !== true), 'Turn all off switched them off in settings.json', JSON.stringify(Object.fromEntries(Object.entries(s).filter(([k]) => /autonomous/.test(k)))));
-    f.check((await waitFor(() => rig.eval(sid, "document.getElementById('warn-n').textContent === '0'"), 'the card to say 0', 8000, 300).catch(() => false)), 'the card counts "0 of 7" again');
+    f.check((await waitFor(() => rig.eval(sid, "document.getElementById('warn-n').textContent === '0'"), 'the card to say 0', 8000, 300).catch(() => false)), 'the card counts "0 of 8" again');
   });
 
   // ------------------------------------------------------------------------------------------------------------ Y04
-  await report.feature('Y04', 'The chip says "Autonomous n of 7"; only all seven is "Autonomous on" (2.1.0)', async (f) => {
+  await report.feature('Y04', 'The chip says "Autonomous n of 8"; only all eight is "Autonomous on" (2.1.0)', async (f) => {
     const sid = await pageFrame(rig, "!!document.querySelector('#autonomy') && !!document.querySelector('#settings')");
     const sw = (k) => `.setting[data-key="jobs.autonomous.skip.${k}"] .pg-tgl`;
-    const keys = ['planning', 'validation', 'docs', 'commitPush', 'pr', 'decisions', 'openOnClick'];
+    const keys = ['planning', 'validation', 'docs', 'commitPush', 'pr', 'reviews', 'decisions', 'openOnClick'];
     const on = (k) => settingsJson(rig)[`jobs.autonomous.skip.${k}`] === true;
     // The chip is redrawn a moment after the settings change: read it until it says what is expected (or give the last reading back).
     const chip = async (want) => {
@@ -155,19 +155,19 @@ export async function runV210(ctx, { screensDir = 'screens' } = {}) {
     await turn('planning');
     await rig.bridge('jobs.openAgents').catch(() => {});
     await turn('validation');
-    let c = await chip(/Autonomous 2 of 7/);
-    f.check(/Autonomous 2 of 7/.test(c), 'with Planning and Validation on the chip says "Autonomous 2 of 7"', c);
-    await shotTo(f, rig, screensDir, 'y04-chip-2of7.png', 'the chip: 2 of 7');
+    let c = await chip(/Autonomous 2 of 8/);
+    f.check(/Autonomous 2 of 8/.test(c), 'with Planning and Validation on the chip says "Autonomous 2 of 8"', c);
+    await shotTo(f, rig, screensDir, 'y04-chip-2of7.png', 'the chip: 2 of 8');
     for (const k of ['docs', 'commitPush', 'pr']) {
       await rig.bridge('jobs.openAgents').catch(() => {});
       await turn(k);
     }
-    c = await chip(/Autonomous 5 of 7/);
-    f.check(/Autonomous 5 of 7/.test(c) && !/Autonomous on/.test(c), 'the five pipeline switches on, the other two off: "Autonomous 5 of 7", NOT "Autonomous on"', c);
+    c = await chip(/Autonomous 5 of 8/);
+    f.check(/Autonomous 5 of 8/.test(c) && !/Autonomous on/.test(c), 'the five pipeline switches on, the other two off: "Autonomous 5 of 8", NOT "Autonomous on"', c);
     await rig.bridge('workbench.action.focusStatusBar').catch(() => {});
     const bar5 = await rig.wbEval("[...document.querySelectorAll('.statusbar-item')].map((e) => e.textContent.trim()).filter((t) => /AUTONOMOUS/i.test(t)).join('|')");
     // Cut the AUTONOMOUS status-bar item (the cockpit's chip is the one place that says it): its check is gone; the chip checks above and below stay.
-    for (const k of ['decisions', 'openOnClick']) {
+    for (const k of ['reviews', 'decisions', 'openOnClick']) {
       await rig.bridge('jobs.openAgents').catch(() => {});
       await turn(k);
     }
@@ -209,6 +209,43 @@ export async function runV210(ctx, { screensDir = 'screens' } = {}) {
     f.check(/Back to guided setup/.test(manual) && /old step by step path/i.test(manual), 'by hand: the old step by step path, with "Back to guided setup"', manual.replace(/\s+/g, ' ').slice(0, 200));
     await clickUntil(() => rig.clickIn(sid, '[data-control="guidedMode"]'), () => rig.eval(sid, "!!document.querySelector('[data-control=\"manualMode\"]')"), { tries: 3, settle: 6000 });
     f.check(await rig.eval(sid, "!document.querySelector('[data-control=\"guidedMode\"]')"), 'Back to guided setup returns to the guided view');
+
+    f.step('the keyboard alone: Tab reaches every control in order and shows where it is, Enter and Space press it');
+    const LIVE = "[...document.querySelectorAll('button,input,select,textarea,a[href],[tabindex]')].filter((e) => !e.disabled && e.tabIndex >= 0 && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden')";
+    const NAME = "((e) => (e.dataset.control || e.dataset.act || e.id || '') + '|' + (e.getAttribute('aria-label') || e.innerText || e.name || '').replace(/\\s+/g, ' ').trim().slice(0, 40))";
+    const idle = async () => (await new Promise((r) => setTimeout(r, 800)), await waitFor(() => rig.eval(sid, "!document.querySelector('[data-control=\"cancelBusy\"]')"), 'the scan to end', 60000));
+    await idle();
+    // nothing of the page is under the pointer: it rests on the page's own empty edge (outside the page, the page still thinks the mouse is on the last button)
+    const edge = await rig.frameBox(sid);
+    await rig.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(edge.x + 4), y: Math.round(edge.y + edge.h / 2), button: 'none', buttons: 0 }, rig.wb);
+    const all = await rig.eval(sid, `${LIVE}.map(${NAME})`);
+    await rig.eval(sid, `(${LIVE}[0]?.focus({ focusVisible: true }), true)`);
+    const walked = [];
+    const bare = [];
+    for (let i = 0; i < all.length; i++) {
+      const at = await rig.eval(sid, `(() => { const e = document.activeElement; if (!e || e === document.body || !document.hasFocus()) return null; const look = () => { const c = getComputedStyle(e); return [c.outlineStyle, c.outlineWidth, c.boxShadow, c.backgroundColor, c.color].join(); }; const a = look(); e.style.transition = 'none'; e.blur(); const b = look(); e.focus({ focusVisible: true }); return { n: ${NAME}(e), ring: a !== b }; })()`);
+      if (!at) break;
+      walked.push(at.n);
+      if (!at.ring) bare.push(at.n);
+      await rig.press('Tab', 'Tab', 9);
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    f.check(all.length > 1 && JSON.stringify(walked) === JSON.stringify(all), 'Tab reaches every control, in the order they are read', `${walked.length} of ${all.length}: ${all.filter((n) => !walked.includes(n)).join(', ') || 'none missed'}`);
+    f.check(!bare.length, 'the control with the focus can be seen', bare.join(', ') || 'each looks different with the focus on it');
+    await rig.eval(sid, "(document.querySelector('[data-control=\"manualMode\"]').focus(), true)");
+    await rig.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }, rig.wb); // a button is pressed by the character
+    await rig.key('keyUp', 'Enter', 'Enter', 0, 13);
+    f.check(await waitFor(() => rig.eval(sid, "!!document.querySelector('[data-control=\"guidedMode\"]')"), 'the steps by hand', 8000).catch(() => false), 'Enter presses "Do it by hand"');
+    await rig.eval(sid, "(document.querySelector('[data-control=\"guidedMode\"]')?.focus(), true)");
+    await rig.press(' ', 'Space', 32);
+    f.check(await waitFor(() => rig.eval(sid, "!!document.querySelector('[data-control=\"manualMode\"]')"), 'the guided view', 8000).catch(() => false), 'Space presses "Back to guided setup"');
+    await idle();
+    await rig.eval(sid, "(document.querySelector('[data-step=\"scan\"] [data-control=\"goTo\"]')?.focus(), true)");
+    await rig.press(' ', 'Space', 32);
+    const key = await waitFor(() => rig.eval(sid, "(() => { const b = document.querySelector('[data-control=\"scan\"]'); if (!b || b.disabled || !b.getClientRects().length) return ''; b.focus(); return document.activeElement === b ? b.dataset.key : ''; })()"), 'the Scan step, open', 8000).catch(() => '');
+    await rig.press(' ', 'Space', 32);
+    await idle();
+    f.check(key && (await waitFor(() => rig.eval(sid, `document.activeElement?.dataset.key === ${JSON.stringify(key)}`), 'the focus to come back', 8000).catch(() => false)), 'after "Detect again" the focus is back on it, not at the top of the page', key);
   });
 
   // ------------------------------------------------------------------------------------------------------------ Y06
@@ -243,5 +280,18 @@ export async function runV210(ctx, { screensDir = 'screens' } = {}) {
     const sid = await openCockpit(rig, { clean: true });
     const rows = await rig.eval(sid, "[...document.querySelectorAll('.list .row')].map((r) => r.textContent.replace(/\s+/g, ' '))");
     f.check(!rows.some((r) => /Old install/.test(r)), 'and no "Old install" row in Needs you', rows.join(' | ').slice(0, 200));
+  });
+
+  await report.feature('Y08', 'A command that runs is counted for "Learned preferences", and nothing but its name is kept (the wrapped registerCommand)', async (f) => {
+    const file = path.join(w.data, 'User', 'globalStorage', 'filipemlsilva.jobs', 'usage.jsonl');
+    const events = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+    const runs = () => events().filter((e) => e.tool === 'jobs.showStatus').length;
+    const before = runs();
+    await rig.runPalette('J.O.B.S: Show Status');
+    const counted = await waitFor(async () => runs() > before, 'the run in usage.jsonl', 15000, 300).then(() => true, () => false);
+    f.check(counted && runs() === before + 1, 'one run of the command, one line', `${before} -> ${runs()}`);
+    const last = events().filter((e) => e.tool === 'jobs.showStatus').at(-1) ?? {};
+    f.check(Object.keys(last).every((k) => ['at', 'tool', 'mode', 'repo', 'kind', 'outcome', 'correction'].includes(k)) && !/[\\/]/.test(String(last.repo ?? '')), 'the line holds a name, a time and a closed list of words; the folder only as a hash', JSON.stringify(last));
+    await rig.escape().catch(() => {});
   });
 }

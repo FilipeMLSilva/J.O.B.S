@@ -18,7 +18,7 @@ const LIST_PAGES_TOOL = 'list_browser_pages';
 function browserTools(): BrowserToolIds | undefined {
   if (vscode.workspace.getConfiguration('workbench.browser').get<boolean>('enableChatTools') === false) return undefined;
   if (!vscode.lm || !Array.isArray(vscode.lm.tools)) return undefined;
-  return resolveBrowserTools(vscode.lm.tools.map((t) => ({ name: t.name, tags: t.tags })));
+  return resolveBrowserTools(vscode.lm.tools);
 }
 
 /** What each browser tool answered, without page content or query strings (the sign-in is diagnosable from the "J.O.B.S" output channel). */

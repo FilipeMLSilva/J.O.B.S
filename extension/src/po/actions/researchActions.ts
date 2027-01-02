@@ -33,6 +33,9 @@ function findGroup(ports: PoActionPorts, batchId: string, title: string) {
   return (ports.research?.groups?.(openIds(ports, batchId)) ?? []).find((g) => g.title.trim().toLowerCase() === want);
 }
 
+/** The person's reason as a quoted sentence: one full stop, whether or not they wrote it. */
+const reasonSaid = (p: PoParams): string => `with your reason: "${str(p, 'reason').trim().replace(/[.\s]+$/, '')}".`;
+
 /** ONE overrule of one finding on one ticket or draft, with the Refine by Devs tag for a blocker first: the single overrule and each ticket of a group go through this. */
 async function overruleOne(ctx: PoHandlerContext, key: string, findingId: string, reason: string): Promise<{ ok: boolean; message: string; unavailable?: boolean }> {
   const consent = ctx.call.consent;
@@ -124,7 +127,15 @@ export const RESEARCH_ACTIONS: readonly PoActionDef[] = [
     kind: 'write',
     description: 'Overrule one finding of the research on a ticket, with a written reason the developers see. An overruled BLOCKER also adds the Refine by Devs tag to the ticket (a label write), so a contradiction cannot be waved away unseen; the confirmation says so before the click. The reason is required. Writes to Jira only for a blocker (the tag): the person is asked first.',
     params: { key: KEY, findingId: { type: 'string', required: true, description: 'The finding id from the research (shown in the Evidence tab).', maxLength: 80 }, reason: { type: 'string', required: true, description: 'Why the finding does not hold, in the person\'s own words. The developers see it.', maxLength: 600 } },
-    confirm: (p) => `Overrule the research finding ${str(p, 'findingId')} on ${str(p, 'key')}, with your reason: "${str(p, 'reason')}". The developers see the reason. If it is a blocker, the Refine by Devs tag is added to ${str(p, 'key')} too`,
+    confirm: (p) => `Overrule the research finding ${str(p, 'findingId')} on ${str(p, 'key')}, ${reasonSaid(p)} The developers see the reason. If it is a blocker, the Refine by Devs tag is added to ${str(p, 'key')} too`,
+    // the person reads what was found, not its id; and whether the tag is written is known, not an "if"
+    describe: (p, ports) => {
+      const key = str(p, 'key');
+      const f = ports.research?.finding?.(key, str(p, 'findingId'));
+      const what = f ? `"${f.title}"` : str(p, 'findingId');
+      const tag = !f ? ` If it is a blocker, the Refine by Devs tag is added to ${key} too` : f.severity === 'blocker' ? ` It is a blocker, so the Refine by Devs tag is added to ${key} too` : '';
+      return `Overrule the research finding ${what} on ${key}, ${reasonSaid(p)} The developers see the reason.${tag}`;
+    },
     async handler(p, ctx) {
       const key = str(p, 'key');
       const r = await overruleOne(ctx, key, str(p, 'findingId'), str(p, 'reason'));
@@ -142,10 +153,10 @@ export const RESEARCH_ACTIONS: readonly PoActionDef[] = [
       group: { type: 'string', required: true, description: 'The title of the grouped finding, as the batch view lists it under "applies to N".', maxLength: 200 },
       reason: { type: 'string', required: true, description: "Why the finding does not hold for these tickets, in the person's own words. The developers see it on each ticket.", maxLength: 600 },
     },
-    confirm: (p) => `Overrule the research finding "${str(p, 'group')}" on every ticket of ${str(p, 'batchId')} it applies to, with your reason: "${str(p, 'reason')}". The reason is recorded on each ticket and the developers see it. If it is a blocker, the Refine by Devs tag is added to each ticket too`,
+    confirm: (p) => `Overrule the research finding "${str(p, 'group')}" on every ticket of ${str(p, 'batchId')} it applies to, ${reasonSaid(p)} The reason is recorded on each ticket and the developers see it. If it is a blocker, the Refine by Devs tag is added to each ticket too`,
     describe: (p, ports) => {
       const g = findGroup(ports, str(p, 'batchId'), str(p, 'group'));
-      return `Overrule the research finding "${str(p, 'group')}" on ${g ? `${g.keys.length} tickets (${g.keys.join(', ')})` : 'every ticket it applies to'} of ${str(p, 'batchId')}, with your reason: "${str(p, 'reason')}". The reason is recorded on each ticket and the developers see it. If it is a blocker, the Refine by Devs tag is added to each ticket too`;
+      return `Overrule the research finding "${str(p, 'group')}" on ${g ? `${g.keys.length} tickets (${g.keys.join(', ')})` : 'every ticket it applies to'} of ${str(p, 'batchId')}, ${reasonSaid(p)} The reason is recorded on each ticket and the developers see it. If it is a blocker, the Refine by Devs tag is added to each ticket too`;
     },
     async handler(p, ctx) {
       const batchId = str(p, 'batchId');

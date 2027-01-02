@@ -146,6 +146,10 @@ A guest who leaves checkout loses the basket and starts again, which costs us fi
   s21.fields.components = [{ name: 'Checkout' }];
   const projects = Object.keys(PROJECTS);
   for (let n = 0; n < 35; n++) watching.push(mk(`${projects[n % 6]}-${100 + n}`, { summary: `Backlog item ${n + 1}`, priority: 'Low', updated: (5 + n) * DAY, ...full(`Backlog item ${n + 1}`) }));
+  // Real-sized data on the DATA board: a title of a full sentence, one word with nowhere to break, many labels and components.
+  const real = (key, o) => Object.assign(watching.find((i) => i.key === key).fields, o);
+  real('DATA-104', { summary: 'As an analyst I want the consolidated quarterly revenue report to keep the currency each order was paid in, so that the totals of the regional teams match what finance sees at the end of the month', labels: ['reporting-and-analytics', 'quarterly-close', 'needs-finance-approval', 'multi-currency', 'regional-teams', 'data-platform-migration'], components: [{ name: 'Revenue consolidation service' }, { name: 'Currency conversion' }, { name: 'Reporting' }], assignee: { name: 'mlongname', displayName: 'Maximiliana Wolfeschlegelsteinhausen-Bergerdorff' } });
+  real('DATA-110', { summary: `reports.finance.${'consolidated_revenue_by_region_and_currency_'.repeat(3)}v2` });
   // The project's epics (Create's Epic picker): not tracker rows, only reads.
   const epics = [['SHOP-9', 'Guest checkout'], ['SHOP-5', 'Order exports'], ['SHOP-12', 'Mobile basket'], ['SHOP-14', 'Returns and refunds']].map(([key, summary]) => mk(key, { summary, type: 'Epic', status: 'In Progress', labels: [] }));
   // Possible existing tickets for the Batch's "maybe existing" hint: found by a text search only, so no row of the tracker and no count changes.

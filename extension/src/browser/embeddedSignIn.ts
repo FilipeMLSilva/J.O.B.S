@@ -99,9 +99,12 @@ export interface WaitOptions {
  * what the code set going on the page, the delayed close included, then describes the page: the page was gone, so the tool answered with an error instead
  * of the capture's answer, the sign-in took that for "not in yet" and then found its tab closed. The tab J.O.B.S opened is closed once the answer is in.
  */
-export function wrapCapture(code: string): string {
+export function wrapCapture(code: string, host?: string): string {
   return [
     'const jobsAnswer = await (async () => {',
+    // the tab can move on between J.O.B.S's look at its address and this read: only a page of the service is read
+    // (by its host, as `onTarget` looks: an http address the service moves to https is still the service)
+    ...(host ? [`if ((/^https?:\\/\\/([^/?#]*)/i.exec(page.url()) || [])[1] !== ${JSON.stringify(host)}) return { signedIn: false };`] : []),
     code,
     '})();',
     'return jobsAnswer;',
@@ -257,7 +260,7 @@ export async function waitForSignIn<T>(port: EmbeddedBrowserPort, target: SignIn
     o.progress?.('checking', url);
     let answer: unknown;
     try {
-      answer = parseJson(await port.evaluate(pageId, wrapCapture(target.captureCode), target.captureTimeoutMs));
+      answer = parseJson(await port.evaluate(pageId, wrapCapture(target.captureCode, new URL(target.url).host), target.captureTimeoutMs));
     } catch {
       continue; // still navigating, or the confirmation was declined: looked at again later
     }
@@ -345,13 +348,19 @@ export type BrowserToolIds = { open: string; read: string; run: string };
 
 const squash = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-/** The three tools among those VS Code lists (`vscode.lm.tools`): by name (exact, or ending in it, like `vscode_open_browser_page`), else by tag. */
-export function resolveBrowserTools(tools: readonly { name: string; tags?: readonly string[] }[]): BrowserToolIds | undefined {
+/** Prefixes VS Code and its own chat give their tools. A name another extension chose is not theirs, however it ends. */
+const OWN = ['', 'vscode', 'copilot'];
+
+/**
+ * The three tools among those VS Code lists (`vscode.lm.tools`), by name: exact, or with VS Code's own prefix. 2.6.0: no longer "ends in it" nor a tag, which any
+ * extension can carry: these tools read a signed-in page, so the wrong one would be handed a session.
+ */
+export function resolveBrowserTools(tools: readonly { name: string }[]): BrowserToolIds | undefined {
   const find = (names: readonly string[]): string | undefined => {
     const exact = tools.find((t) => names.includes(t.name));
     if (exact) return exact.name;
-    const wanted = names.map(squash);
-    return (tools.find((t) => wanted.some((w) => squash(t.name).endsWith(w))) ?? tools.find((t) => (t.tags ?? []).some((g) => wanted.includes(squash(g)))))?.name;
+    const wanted = new Set(names.flatMap((n) => OWN.map((p) => p + squash(n))));
+    return tools.find((t) => wanted.has(squash(t.name)))?.name;
   };
   const open = find(BROWSER_TOOL_NAMES.open);
   const read = find(BROWSER_TOOL_NAMES.read);

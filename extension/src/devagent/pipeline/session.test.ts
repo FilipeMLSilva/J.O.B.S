@@ -400,6 +400,25 @@ test('Adopting the criteria rewrites the ticket, and the remembered plan follows
   }
 });
 
+test('criteria proposed for a ticket that has none are kept with the plan until it is answered: a resume neither asks for them again nor shows others', async () => {
+  const { dir, done } = makeRepo();
+  try {
+    let memo: RunMemo | undefined;
+    const memory: RunMemory = { read: async () => memo, write: async (_k, m) => void (memo = m), clear: async () => void (memo = undefined) };
+    let calls = 0;
+    const extra = { memory, proposeCriteria: async () => [`Given proposal ${++calls}, then y.`], adoptCriteria: async () => 'written' };
+    await session(dir, writer(dir, HEALTH).engine, { by: { 'plan-approve': false }, extra }).s.run({ ticketKey: 'ABC-123' });
+    assert.equal(calls, 1);
+    const again = session(dir, writer(dir, HEALTH).engine, { extra });
+    assert.equal((await again.s.run({ ticketKey: 'ABC-123' })).kind, 'committed');
+    assert.equal(calls, 1, 'not asked (and paid) twice');
+    assert.match(again.ui.asked('plan-approve')[0]!.detail, /ACC-1: Given proposal 1, then y\./);
+    assert.equal(memo?.proposed, undefined, 'answered: nothing is left waiting');
+  } finally {
+    done();
+  }
+});
+
 test('Every stop short of the goal waits for the person; a finished run and the person\'s own "no" do not', () => {
   const nothing = { kind: 'nothing' as const, message: 'no edits' };
   assert.match(stopNeedsYou({ kind: 'not_applied', result: nothing }) ?? '', /Nothing was committed/);

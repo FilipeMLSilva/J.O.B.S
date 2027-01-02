@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The 2.0.0 real-window E2E (cockpit flows, worktree + repo pick, Expose). NOT part of `verify`; needs a desktop.
-// Usage: node scripts/e2e-v2.mjs --part all|cockpit|worktree|expose|v201|v210|v210h|v210k|v220|v230|v240 [--only X01,X03] [--out <dir>] [--screen primary|secondary]
+// Usage: node scripts/e2e-v2.mjs --part all|cockpit|flow|worktree|expose|v201|v210|v210h|v210k|v220|v230|v240 [--only X01,X03] [--out <dir>] [--screen primary|secondary]
 // Output: extension/e2e-output/v2-<part>-<UTC>/ (E2E-REPORT.md, screenshots, logs).
 import '../../scripts/use-data-tmp.mjs';
 import { guardFullRun } from './e2e/fullGuard.mjs';
@@ -58,6 +58,8 @@ const bootOpts = {
       }
     : undefined,
   cockpit: { env: { JOBS_SANDBOX_ALLOW_MERGE: '1' }, settings: { 'jobs.github.mergeMethod': 'squash' } },
+  // Flow mode (X11): the merge card is pressed for real against the stand-in GitHub
+  flow: { env: { JOBS_SANDBOX_ALLOW_MERGE: '1' }, settings: { 'jobs.github.mergeMethod': 'squash' } },
   worktree: { workspace: 'parent', settings: { 'jobs.repo': '', 'jobs.routing.repos': [] } },
   expose: { settings: { 'jobs.expose.live': false } },
   v201: { beforeLaunch: portfolio },
@@ -103,6 +105,7 @@ try {
     await (await import('./e2e/features-cockpit4.mjs')).runCockpit4(ctx);
     await (await import('./e2e/features-topbar.mjs')).runTopbar(ctx);
   }
+  if (part === 'flow') await (await import('./e2e/features-flow.mjs')).runFlow(ctx);
   if (part === 'v201') await (await import('./e2e/features-v201.mjs')).runV201(ctx);
   if (part === 'v210') await (await import('./e2e/features-v210.mjs')).runV210(ctx);
   if (part === 'v210h' || part === 'v210k') await (await import('./e2e/features-v210h.mjs')).runV210h(ctx, { kept: part === 'v210k' });

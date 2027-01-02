@@ -6,6 +6,7 @@
 import * as vscode from 'vscode';
 import { uiOptionsFor } from '../ui/assets.js';
 import { registerConfigureChat } from './configureChatVscode.js';
+import { registerFlowChat } from '../flows/chatVscode.js';
 import { navCommand } from '../ui/chrome.js';
 import { handleSettingsMessage } from './settingsCore.js';
 import { isLocalBuildVersion } from '../expose/core.js';
@@ -133,5 +134,6 @@ export async function openSettingsPanel(context: vscode.ExtensionContext, sectio
 /** One call from extension.ts: the `J.O.B.S: Settings` command. */
 export function registerSettings(context: vscode.ExtensionContext): void {
   registerConfigureChat(context);
+  registerFlowChat(context);
   context.subscriptions.push(vscode.commands.registerCommand('jobs.openSettings', (arg?: { section?: string }) => void openSettingsPanel(context, typeof arg?.section === 'string' ? arg.section : undefined)));
 }

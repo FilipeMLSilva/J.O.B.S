@@ -182,7 +182,9 @@ function withSuggested(g: Pick<PendingGate, 'step' | 'suggested'>, options: Ques
 /** The option of `q` by its id, or by its label (the chat passes the label the person picked; trailing dots and case do not matter). */
 export function optionOf(q: Pick<Question, 'options'>, idOrLabel: string): QuestionOption | undefined {
   const want = idOrLabel.trim().replace(/[.…]+$/, '').toLowerCase();
-  return q.options.find((o) => o.id.toLowerCase() === want) ?? q.options.find((o) => o.label.replace(/[.…]+$/, '').toLowerCase() === want);
+  const byLabel = q.options.filter((o) => o.label.replace(/[.…]+$/, '').toLowerCase() === want);
+  // an agent may name an option of its own "Stop": the person who says stop means the question's Stop, which does nothing further
+  return q.options.find((o) => o.id.toLowerCase() === want) ?? byLabel.find((o) => o.id === ASK_STOP) ?? byLabel[0];
 }
 
 /**

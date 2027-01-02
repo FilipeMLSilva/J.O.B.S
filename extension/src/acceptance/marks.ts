@@ -15,6 +15,10 @@ export type MarkBy = 'checker' | 'reviewer' | 'you' | 'proof';
  * verified outside the checker. `by`: `jobs` J.O.B.S's own code found it in its run record; `ai` a chat agent gave evidence code checked (a run record entry, a CI
  * run); `person` the person attested it in J.O.B.S's own question. `checked` is what code verified, in words; `sha256` the file's, for a file.
  */
+export const HANDED_OVER = 'handed over to PO mode as draft(s) ';
+/** Is this criterion "met" only because its work went to the product owner? Nothing was built or tested for it here, and what J.O.B.S publishes says so. */
+export const isHandedOver = (v: { met: boolean; reason: string; proof?: unknown }): boolean => v.met && !v.proof && v.reason.startsWith(HANDED_OVER);
+
 export interface CriterionProof {
   by: 'jobs' | 'ai' | 'person';
   /** Who, in words: "J.O.B.S (its run record)", "the Dev chat (AI)", "you (Ana Costa)". */
@@ -181,6 +185,11 @@ export class CriteriaMarks {
   /** The person's override is dropped, so the agent's verdict shows again. */
   clearYours(key: string, rows: readonly { text: string }[], index: number): void {
     this.write(key, rows, index, undefined, 'you');
+  }
+
+  /** The texts of the criteria that are met: proved, not partly met and not handed over. */
+  metTexts(key: string): string[] {
+    return (this.store.load()[key.toUpperCase()] ?? []).filter((e) => ((m) => m?.state === 'met' && !m.note?.startsWith(HANDED_OVER))(e.you ?? e.proof ?? e.agent)).map((e) => e.text);
   }
 
   /** The mark of each row, in order: yours if you set one, else the agent's, else none. */

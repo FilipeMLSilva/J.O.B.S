@@ -89,6 +89,16 @@ pub struct Bridge<R, W> {
     /// Requests that arrived while an outbound call was waiting and that the interleaved handler does not answer. They are
     /// answered in arrival order once the request in progress is done (they used to be refused as an unknown method).
     deferred: VecDeque<Message>,
+    /// What the shell said the request being served is for (its ticket and kind of work, under [`SCOPE_KEY`]). Opaque here: it goes back
+    /// with every `model/request` the request leads to, so the shell counts, caps and stops that call as the ticket's.
+    scope: Option<Value>,
+}
+
+/// The one key of `params` this transport keeps for itself; no handler sees it.
+const SCOPE_KEY: &str = "_scope";
+
+fn take_scope(params: &mut Value) -> Option<Value> {
+    params.as_object_mut()?.remove(SCOPE_KEY)
 }
 
 impl<R: Read, W: Write> Bridge<R, W> {
@@ -100,6 +110,7 @@ impl<R: Read, W: Write> Bridge<R, W> {
             shutting_down: false,
             interleaved: None,
             deferred: VecDeque::new(),
+            scope: None,
         }
     }
 
@@ -197,7 +208,13 @@ impl<R: Read, W: Write> Bridge<R, W> {
         F: FnMut(&str, &Value, &mut Self) -> Option<Result<Value, RpcErrorObject>>,
     {
         match message {
-            Message::Request { id, method, params } => {
+            Message::Request {
+                id,
+                method,
+                mut params,
+            } => {
+                let scope = take_scope(&mut params);
+                let outer = std::mem::replace(&mut self.scope, scope);
                 let outcome = match method.as_str() {
                     "initialize" => self.handle_initialize(&params),
                     "ping" => Ok(json!({ "pong": true, "nonce": params.get("nonce").cloned() })),
@@ -212,6 +229,7 @@ impl<R: Read, W: Write> Bridge<R, W> {
                         ))
                     }),
                 };
+                self.scope = outer;
                 let reply = match outcome {
                     Ok(result) => success_response(id, result),
                     Err(err) => error_response(id, err),
@@ -239,7 +257,9 @@ impl<R: Read, W: Write> Bridge<R, W> {
                 if !matches!(method.as_str(), "initialize" | "ping" | "shutdown") =>
             {
                 let mut handler = self.interleaved.take();
-                let answered = handler.as_mut().and_then(|h| h(&method, &params));
+                let mut seen = params.clone();
+                take_scope(&mut seen); // a deferred request keeps its own, for its turn
+                let answered = handler.as_mut().and_then(|h| h(&method, &seen));
                 self.interleaved = handler;
                 match answered {
                     Some(Ok(result)) => self.send(&success_response(id, result)),
@@ -324,7 +344,12 @@ impl<R: Read, W: Write> Bridge<R, W> {
         self.call_outbound("model/request", params)
     }
 
-    fn call_outbound(&mut self, method: &str, params: Value) -> Result<Value, BridgeError> {
+    fn call_outbound(&mut self, method: &str, mut params: Value) -> Result<Value, BridgeError> {
+        if method == "model/request" {
+            if let (Some(scope), Some(map)) = (&self.scope, params.as_object_mut()) {
+                map.insert(SCOPE_KEY.into(), scope.clone());
+            }
+        }
         let id = self.fresh_id();
         self.send(&request(id.clone(), method, params))?;
         loop {
@@ -473,6 +498,51 @@ mod tests {
         let model_pos = out.find("model/request").unwrap();
         let pong_pos = out.find("pong").unwrap();
         assert!(model_pos < pong_pos);
+    }
+
+    #[test]
+    fn a_model_call_carries_the_scope_of_the_request_that_led_to_it_and_no_handler_sees_it() {
+        // two requests of two tickets, the second arriving while the first waits on its model; a third with no ticket
+        let mut canned = encode(
+            r#"{"jsonrpc":"2.0","id":10,"method":"work","params":{"n":1,"_scope":{"ticket":"ABC-1"}}}"#,
+        );
+        canned.push_str(&encode(
+            r#"{"jsonrpc":"2.0","id":11,"method":"work","params":{"n":2,"_scope":{"ticket":"ABC-2","kind":"review"}}}"#,
+        ));
+        canned.push_str(&encode(r#"{"jsonrpc":"2.0","id":1,"result":{"text":"a"}}"#));
+        canned.push_str(&encode(r#"{"jsonrpc":"2.0","id":2,"result":{"text":"b"}}"#));
+        canned.push_str(&encode(
+            r#"{"jsonrpc":"2.0","id":12,"method":"work","params":{"n":3}}"#,
+        ));
+        canned.push_str(&encode(r#"{"jsonrpc":"2.0","id":3,"result":{"text":"c"}}"#));
+        let mut bridge = bridge_over(&canned);
+        let mut seen = Vec::new();
+        bridge
+            .serve_with_outbound(|m, p, out| {
+                (m == "work").then(|| {
+                    seen.push(p.clone());
+                    out.call("model/request", json!({ "prompt": "x" }))
+                        .map_err(|e| RpcErrorObject::new(-1, e.to_string()))
+                })
+            })
+            .unwrap();
+        assert_eq!(seen, vec![json!({"n":1}), json!({"n":2}), json!({"n":3})]);
+        let out = written(&bridge);
+        let scopes: Vec<Value> = out
+            .split("Content-Length")
+            .filter_map(|f| f.find('{').map(|i| &f[i..]))
+            .filter_map(|b| serde_json::from_str::<Value>(b.trim()).ok())
+            .filter(|v| v["method"] == "model/request")
+            .map(|v| v["params"]["_scope"].clone())
+            .collect();
+        assert_eq!(
+            scopes,
+            vec![
+                json!({"ticket":"ABC-1"}),
+                json!({"ticket":"ABC-2","kind":"review"}),
+                Value::Null
+            ]
+        );
     }
 
     #[test]

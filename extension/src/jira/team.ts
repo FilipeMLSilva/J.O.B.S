@@ -66,7 +66,10 @@ export function teamFieldId(jira: Pick<JiraReadPort, 'fields'> & { baseUrl?: () 
   if (!hit) {
     hit = jira.fields().then(
       (fs) => teamField(fs)?.id,
-      () => undefined,
+      () => {
+        per.delete(instance); // a failed read is not an answer: the next call asks again
+        return undefined;
+      },
     );
     per.set(instance, hit);
   }
@@ -90,6 +93,20 @@ export function teamSourceText(t: ResolvedTeam, project?: string): string {
   if (t.from) return `${t.name}, from ${t.from}`;
   return `${t.name}, remembered for ${project ?? 'this project'}`;
 }
+
+/** The team `asked` names among `teams`: by id, else by name (any case); a bare number is taken as an id. A name two teams share picks neither: it says so. */
+export function pickTeam(teams: readonly Team[], asked: string): Team | { several: Team[] } | undefined {
+  const want = asked.trim();
+  if (!want) return undefined;
+  const byId = teams.find((t) => t.id === want);
+  if (byId) return byId;
+  const named = teams.filter((t) => t.name.toLowerCase() === want.toLowerCase());
+  if (named.length > 1) return { several: named };
+  return named[0] ?? (/^\d+$/.test(want) ? { id: want, name: want } : undefined);
+}
+
+/** "two teams are called Falcon Team (ids 501, 777): give the id". */
+export const sameNameText = (asked: string, several: readonly Team[]): string => `${several.length} teams are called "${asked.trim()}" (ids ${several.map((t) => t.id).join(', ')}): give the id of the one you mean`;
 
 /** The teams of a page of tickets, the most frequent first (a tie: the one seen first, i.e. the most recent in a newest-first search), each with the newest ticket that has it. */
 export function rankTeams(issues: readonly JiraRawIssue[], fieldId: string): (Team & { count: number; from: string })[] {
@@ -126,25 +143,26 @@ export class TeamResolver {
     return (this.d.now ?? Date.now)();
   }
 
-  /** The site's Team field, or undefined (none, or the field list could not be read). */
-  async field(): Promise<{ id: string; name: string } | undefined> {
+  /** The site's Team field, or undefined (none, or the field list could not be read; `strict`: that failure is thrown, so the caller can say it). */
+  async field(strict = false): Promise<{ id: string; name: string } | undefined> {
     try {
       const f = teamField(await this.d.jira.fields());
       return f ? { id: f.id, name: f.name } : undefined;
-    } catch {
+    } catch (err) {
+      if (strict) throw err;
       return undefined;
     }
   }
 
-  /** The team a new ticket of `project` gets, or undefined when none is known and none can be derived. Never throws. */
-  async forProject(project: string): Promise<ResolvedTeam | undefined> {
+  /** The team a new ticket of `project` gets, or undefined when none is known and none can be derived. Never throws, unless `strict`: then a failed lookup does. */
+  async forProject(project: string, strict = false): Promise<ResolvedTeam | undefined> {
     const key = project.trim().toUpperCase();
     if (!key) return undefined;
     // the project's own Jira instance: its field list, its tickets, and its host in the learned mapping
-    return forTicket(key, () => this.lookUp(key));
+    return forTicket(key, () => this.lookUp(key, strict));
   }
 
-  private async lookUp(key: string): Promise<ResolvedTeam | undefined> {
+  private async lookUp(key: string, strict: boolean): Promise<ResolvedTeam | undefined> {
     try {
       const set = await this.fromSetting(key);
       if (set) return set;
@@ -160,35 +178,36 @@ export class TeamResolver {
       return { id: best.id, name: best.name, source: 'derived', ...(best.from ? { from: best.from } : {}) };
     } catch (err) {
       this.d.trace?.(`[jobs-jira] the team of ${key} could not be found: ${err instanceof Error ? err.message : String(err)}`);
+      if (strict) throw err;
       return undefined;
     }
   }
 
-  /** The teams in use on the instance's recently updated tickets, most frequent first (call it inside `forTicket` for a project's instance). Empty on any failure. */
-  async known(): Promise<Team[]> {
+  /** The teams in use on the instance's recently updated tickets, most frequent first (call it inside `forTicket` for a project's instance). Empty on any failure (`strict`: thrown). */
+  async known(strict = false): Promise<Team[]> {
     const host = this.host();
     const hit = this.knownCache.get(host);
     if (hit && this.now() - hit.at < 10 * 60_000) return hit.teams;
     try {
-      const field = await this.field();
+      const field = await this.field(strict);
       if (!field) return [];
       const page = await this.searchTeams(field, '', 'updated', KNOWN_SAMPLE);
       const teams = page ? rankTeams(page, field.id).map(({ id, name }) => ({ id, name })) : [];
       this.knownCache.set(host, { at: this.now(), teams });
       return teams;
-    } catch {
+    } catch (err) {
+      if (strict) throw err;
       return [];
     }
   }
 
-  /** A team named by the person: by id or by name (any case) among the teams in use; a bare number is taken as an id. */
+  /** A team named by the person (`pickTeam`) among the teams in use. Throws in words when the name is two teams', or when the teams could not be read. */
   async named(nameOrId: string): Promise<Team | undefined> {
-    const want = nameOrId.trim();
-    if (!want) return undefined;
-    const teams = await this.known();
-    const hit = teams.find((t) => t.id === want) ?? teams.find((t) => t.name.toLowerCase() === want.toLowerCase());
-    if (hit) return hit;
-    return /^\d+$/.test(want) ? { id: want, name: want } : undefined;
+    if (!nameOrId.trim()) return undefined;
+    // an id needs no list
+    const got = pickTeam(await this.known(!/^\d+$/.test(nameOrId.trim())), nameOrId);
+    if (got && 'several' in got) throw new Error(sameNameText(nameOrId, got.several));
+    return got;
   }
 
   /** The person picked this team for a ticket of `project`: it is what the project's next tickets get (until `jobs.jira.teams` says otherwise). */
