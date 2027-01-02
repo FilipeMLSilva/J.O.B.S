@@ -181,5 +181,6 @@ test('a basic flow started by hand is on the screen while it waits for its turn'
   const ports = { sub: () => [], since: () => undefined, credits: () => undefined };
   const [row] = rowsOf({ lanes: [], asked: [] } as never, [{ run: 'r', flow: BASICS.development, lines: [start] }], ports);
   assert.deepEqual([row?.key, row?.flow, row?.title], ['ABC-5', 'development', 'Wait']);
+  assert.deepEqual([row?.place, row?.caption, row?.waits], ['start', 'Waits for its turn', true], 'nothing of it began, so it stands at the start and is not counted as running');
   assert.deepEqual(rowsOf({ lanes: [], asked: [] } as never, [{ run: 'r', flow: BASICS.development, lines: [{ ...start, why: 'event' }] }], ports), []);
 });

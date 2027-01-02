@@ -159,10 +159,10 @@ function lane(r: WorkRow, places: readonly Place[], most: number, v: FlowView, n
   const edge = x(at) > EDGE - 4 ? 'r' : at === 0 ? 'l' : 'c';
   const time = r.since !== undefined ? span(now - r.since) : '';
   const credits = r.credits ? String(Math.ceil(r.credits)) : '';
-  const moving = r.state === 'run' && !v.stopped;
+  const moving = r.state === 'run' && !r.waits && !v.stopped;
   const [act, data] = r.place.startsWith('review.') && r.itemId ? ['flow-all', r.itemId] : r.itemId ? ['flow-lane', r.key] : ['flows-pick', r.flow];
   return [
-    `<button type="button" class="lane ${TONE[r.state]}${v.pane?.lane.key === r.key ? ' sel' : ''}" data-act="${act}" data-data="${esc(data!)}" data-t="${esc(r.key)}" data-k="lane-${esc(r.key)}" aria-label="${esc(`${r.key}, ${r.title}. ${places[at]?.name ?? ''}: ${r.caption}${time && time !== 'now' ? `, for ${time}` : ''}${left.length ? `. Left out: ${left.join(', ')}` : ''}`)}">`,
+    `<button type="button" class="lane ${r.waits ? 'tone-grey' : TONE[r.state]}${v.pane?.lane.key === r.key ? ' sel' : ''}" data-act="${act}" data-data="${esc(data!)}" data-t="${esc(r.key)}" data-k="lane-${esc(r.key)}" aria-label="${esc(`${r.key}, ${r.title}. ${places[at]?.name ?? ''}: ${r.caption}${time && time !== 'now' ? `, for ${time}` : ''}${left.length ? `. Left out: ${left.join(', ')}` : ''}`)}">`,
     `<span class="lt"><span class="t">${esc(r.title)}</span><span class="m"><span class="mono">${esc(r.key)}</span>${sub.map((s) => `<span>${esc(s)}</span>`).join('')}</span></span>`,
     `<span class="trk"><i class="w0" style="left:${x(0)}%;width:${x(n - 1) - x(0)}%"></i><i class="w1" style="left:${x(0)}%;width:${Math.round((x(at) - x(0)) * 100) / 100}%"></i>${moving && at < n - 1 ? `<i class="w2" style="left:${x(at)}%;width:${Math.round(10_000 / most) / 100}%"></i>` : ''}`,
     places.map((p, i) => `<i class="nn${out(i) ? ' out' : i < at ? ' done' : i === at ? ' now' : ''}" style="left:${x(i)}%" title="${esc(out(i) ? `${p.name} is left out in your flow` : p.name)}">${icon(p.icon, i === at ? 16 : 12)}</i>`).join(''),
@@ -178,7 +178,7 @@ function group(f: WorkBook['flows'][number], rows: readonly WorkRow[], v: FlowVi
   const next = v.next.filter((n) => n.flow === f.id);
   const shut = v.shut?.includes(f.id) === true;
   const need = rows.filter((r) => r.state === 'need' || r.state === 'merge').length;
-  const run = rows.filter((r) => r.state === 'run').length;
+  const run = rows.filter((r) => r.state === 'run' && !r.waits).length;
   const people = rows.length - need - run;
   const shown = rows.filter((r) => v.only !== 'need' || r.state === 'need' || r.state === 'merge');
   const s = (tone: string, n: number, words: string): string => (n ? `<span class="tone-${tone}"><i class="dot" aria-hidden="true"></i>${n} ${words}</span>` : '');

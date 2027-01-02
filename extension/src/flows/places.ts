@@ -31,6 +31,8 @@ export interface WorkRow {
   state: LaneState;
   caption: string;
   itemId?: string;
+  /** The person ran it by hand and nothing of it began: it waits for a place, and has none yet. */
+  waits?: true;
   /** A run of a flow of the person's that is no ticket's line. */
   run?: string;
   /** Since when it is in this step. */

@@ -92,8 +92,9 @@ export function rowsOf(v: Pick<FlowView, 'lanes' | 'reviews' | 'without' | 'aske
     const asks = Object.keys(st.asks)[0];
     const at = asks ?? ids.find((id) => st.steps[id] === 'runs') ?? ids.find((id) => st.steps[id] === 'ready');
     const key = s.subject ?? r.run;
-    const place = at ? placeKey(r.flow, at) : 'start';
-    return { key, title: text(s.given['title']) || (s.subject ?? r.flow.name), sub: s.subject ? p.sub(s.subject, undefined) : [], flow: r.flow.id, run: r.run, place, state: asks ? 'need' : 'run', caption: asks ? 'Waits for your answer' : s.why === 'hand' && at && st.steps[at] === 'ready' && !r.lines.some((l) => l.t === 'begin') ? 'Waits for its turn' : at ? stepDef(r.flow.steps[at]!.use)!.name : 'Goes on', ...more(r.run, place) };
+    const waits = s.why === 'hand' && !asks && !!at && st.steps[at] === 'ready' && !r.lines.some((l) => l.t === 'begin');
+    const place = at && !waits ? placeKey(r.flow, at) : 'start';
+    return { key, title: text(s.given['title']) || (s.subject ?? r.flow.name), sub: s.subject ? p.sub(s.subject, undefined) : [], flow: r.flow.id, run: r.run, place, state: asks ? 'need' : 'run', caption: asks ? 'Waits for your answer' : waits ? 'Waits for its turn' : at ? stepDef(r.flow.steps[at]!.use)!.name : 'Goes on', ...(waits ? { waits } : {}), ...more(r.run, place) };
   });
   return [...lanes, ...own];
 }

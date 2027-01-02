@@ -12,7 +12,7 @@ import { openCockpit, cockpitSid, clickUntil, askAny, askClick, setWindowBox, in
 
 const GATES = ['planning', 'validation', 'docs', 'commitPush', 'pr', 'reviews', 'decisions', 'openOnClick'];
 const READY = { key: 'ABC-401', summary: 'Use fetch in the client', status: 'To Do', assignee: 'alice-dev', sprint: true, issuetype: 'Story', priority: 'High', updatedDaysAgo: 1, createdDaysAgo: 10, description: 'Move the client to fetch.\n\n## Acceptance Criteria\n- src/client.js no longer requires `request`\n- src/client.js uses the built-in fetch\n- the test suite passes\n' };
-// two more that are ready: with one place, the second of them goes first only because the person ran it by hand
+// two more that are ready: the three places are taken, and the second of them goes first only because the person ran it by hand
 const LATER = { ...READY, key: 'ABC-402', summary: 'Show the version in the footer', priority: 'Medium' };
 const LAST = { ...READY, key: 'ABC-403', summary: 'Sort the list by date', priority: 'Low' };
 const switches = (on) => Object.fromEntries(GATES.map((g) => [`jobs.autonomous.skip.${g}`, on]));
@@ -36,7 +36,7 @@ export async function runFlow(ctx, { screensDir = 'screens' } = {}) {
     // the agent's own choice of repository: the ticket names a file both have, and the answer names the one whose package uses it
     const pick = { match: 'You make one decision J.O.B.S would otherwise ask the developer', answer: JSON.stringify({ pick: ['ghe.example.test/acme/widget-api'], human: false, why: 'src/client.js and its package.json are there' }), label: 'decide-choice' };
     W.setModel(w, [pick, ...TICKET_MODEL, ...W.MODEL_BASE, { match: '.', answer: 'ok, noted.', label: 'any' }]);
-    await rig.putSettings({ ...switches(false), 'jobs.flow.atOnce': 1 });
+    await rig.putSettings({ ...switches(false), 'jobs.flow.atOnce': 3 });
     await cleanLayout(rig, { keepSidebar: false });
     await openCockpit(rig, { clean: false });
 
@@ -68,7 +68,6 @@ export async function runFlow(ctx, { screensDir = 'screens' } = {}) {
       () => ev(`(() => { const e = document.querySelector('[data-t="${key}"]'); if (!e) return; const r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 30, clientY: r.top + 10 })); })()`),
       () => ev(`!!document.querySelector('.cm [data-data="run|${key}"]')`), { tries: 3, settle: 4000 });
     f.check((await menuOn('ABC-401')) && (await ev(`document.querySelector('.cm [data-data="run|ABC-401"]').disabled`)), 'one that is being worked on meets the conditions of no flow');
-    await ev(`document.querySelector('[data-act="flows-shut"]')?.click()`);
     f.check((await menuOn('ABC-403')) && !(await ev(`document.querySelector('.cm [data-data="run|ABC-403"]').disabled`)), 'the last of the ready ones can be run');
     f.check(await clickUntil(() => click('.cm [data-data="run|ABC-403"]'), () => ev(`!!document.querySelector('.cm [data-act="flows-run-on"]')`), { tries: 1, settle: 6000 }), 'the flows it meets are listed', (await text('.cm')).replace(/\s+/g, ' '));
     f.check((await ev(`[...document.querySelectorAll('.cm .mi')].map((b) => b.dataset.data).join(' ')`)) === 'development|ABC-403', 'and only those: Development');
@@ -76,9 +75,17 @@ export async function runFlow(ctx, { screensDir = 'screens' } = {}) {
     await click('.cm [data-data="development|ABC-403"]');
     f.check(await sees(`/has ABC-403/.test((document.querySelector('.tst') || {}).innerText || '')`, 'the words that it was taken', 10000), 'it says the flow has it', (await text('.tst')).replace(/\s+/g, ' '));
     f.check(await sees(`!!document.querySelector('.lane[data-t="ABC-403"]')`, 'the line of ABC-403', 15000), 'it has its line while it waits', await ev(`document.querySelector('.lane[data-t="ABC-403"]')?.getAttribute('aria-label') || ''`));
+    const line = (key) => ev(`document.querySelector('.lane[data-t="${key}"]')?.getAttribute('aria-label') || ''`).catch(() => '');
+    const began = {};
+    let most = 0;
+    const look = async () => {
+      for (const k of ['ABC-402', 'ABC-403']) { const l = await line(k); if (l && !/Waits for its turn/.test(l)) began[k] ??= Date.now(); }
+      most = Math.max(most, await ev(`document.querySelectorAll('.lane.tone-blue').length`).catch(() => 0));
+    };
     const seen = new Set();
     const end = Date.now() + ((await at().catch(() => '')) ? 300000 : 0); // nothing began: there is nothing to follow
     while (Date.now() < end) {
+      await look();
       const l = await at().catch(() => '');
       if (l && !seen.has(l)) { seen.add(l); f.ev(`${new Date().toISOString().slice(11, 19)} ${l}`); }
       if (/\. (Reviewers|Merge):/.test(l) || (await ev(`!!document.querySelector('.fl-ask')`).catch(() => false))) break;
@@ -90,9 +97,11 @@ export async function runFlow(ctx, { screensDir = 'screens' } = {}) {
     f.ev(`page: ${(await text('.fl')).replace(/\s+/g, ' ').slice(0, 1500)}`);
     f.check(!(await ev(`!!document.querySelector('.fl-ask, .askcard')`)), 'nothing stopped it to ask something it can settle itself');
 
-    const line = (key) => ev(`document.querySelector('.lane[data-t="${key}"]')?.getAttribute('aria-label') || ''`);
-    f.check(await waitFor(async () => (/Waits for its turn/.test(await line('ABC-403')) ? null : (await line('ABC-403')) || null), 'ABC-403 begins', 60000, 1000).catch(() => false), 'with the place free, the one run by hand began', await line('ABC-403'));
-    f.check(!(await line('ABC-402')), 'and the other ready one still waits behind it', await line('ABC-402'));
+    f.check(!began['ABC-403'] && !began['ABC-402'] && most <= 3, 'while the three places are taken neither of the ready ones began', `${JSON.stringify(began)}, at work at most: ${most}`);
+    await rig.putSettings({ 'jobs.flow.atOnce': 4 });
+    f.check(await waitFor(async () => (await look(), began['ABC-403'] ?? null), 'ABC-403 begins', 90000, 1000).catch(() => false), 'one more place: the one run by hand began', await line('ABC-403'));
+    for (let n = 0; n < 10; n++) { await look(); await sleep(1000); }
+    f.check(!began['ABC-402'], 'and the other ready one, of a higher priority, still waits', JSON.stringify(began));
 
     f.step('a pull request waits for the click: nothing was merged before it');
     f.check(await sees(`!!document.querySelector('.fl-merge [data-act="flow-merge"]')`, 'the merge card', 60000), 'PR #20 is offered to merge', (await text('.fl-merge')).replace(/\s+/g, ' '));
